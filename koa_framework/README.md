@@ -2,109 +2,207 @@
 
 Framework experimental para o KnowOntoAsk (KOA), extraído dos notebooks deste repositório.
 
-O objetivo é transformar o fluxo:
+## Visão Geral
 
-1. PDF / textos não estruturados → `.txt` (ingestion)
-2. `.txt` → Ontologia Prolog (onboarding)
-3. Ontologia Prolog → Ontologia enriquecida (competency questions)
-4. Ontologia Prolog → Execução Prolog (pyswip) e/ou Q&A via LLM
+O objetivo é transformar o fluxo de conhecimento não estruturado em uma base consultável:
 
-em um conjunto de módulos reutilizáveis.
+1. **PDF / textos não estruturados** → `.txt` (ingestion)
+2. **`.txt`** → Ontologia Prolog (onboarding)
+3. **Ontologia Prolog** → Ontologia enriquecida (competency questions)
+4. **Ontologia Prolog** → Execução Prolog (pyswip) e/ou Q&A via LLM
 
-## Estrutura
+## Instalação
 
-- `ingestion/`
-  - `pdf_extractor.py` – `PdfToTextExtractor`: converte PDFs em `.txt`.
-- `onboarding/`
-  - `ontology_generation.py` – `OntologyGenerationAgent`: gera Prolog a partir de texto.
-  - `semantic_refinement.py` – `SemanticRefinementAgent`: refina ontologia Prolog.
-- `competency/`
-  - `questions.py` – `CompetencyQuestionsLoader`: lê perguntas de competência de um arquivo.
-  - `enricher.py` – `CompetencyBasedEnricher`: enriquece a ontologia com base nas perguntas.
-- `prolog/`
-  - `repository.py` – `PrologRepository`: salva/carrega ontologias `.pl`.
-  - `engine.py` – `PrologEngine`: executa Prolog via `pyswip`.
-  - `llm_assistant.py` – `LLMPrologQueryAssistant`: LLM sobre o modelo Prolog.
-- (futuro) `datasources/`, `query/`, `config/`, `api/`.
+```bash
+# Instalar dependências
+pip install -r requirements.txt
 
-## Fluxo de uso básico
+# Instalar SWI-Prolog (necessário para PrologEngine)
+# Ubuntu/Debian:
+sudo apt-get install swi-prolog
 
-### 1. PDF → texto
+# macOS:
+brew install swi-prolog
+```
+
+## Configuração
+
+Defina sua chave de API do Google Gemini:
+
+```bash
+export GOOGLE_API_KEY='sua-chave-aqui'
+```
+
+## Estrutura do Framework
+
+```
+koa_framework/
+├── config/             # Configurações centralizadas
+│   ├── __init__.py
+│   └── settings.py     # Settings, modelos padrão, variáveis de ambiente
+├── ingestion/          # Extração de documentos
+│   └── pdf_extractor.py    # PdfToTextExtractor: PDFs → TXT
+├── onboarding/         # Geração de ontologia Prolog
+│   ├── ontology_generation.py   # OntologyGenerationAgent: texto → Prolog
+│   └── semantic_refinement.py   # SemanticRefinementAgent: refinamento
+├── competency/         # Perguntas de competência
+│   ├── questions.py    # CompetencyQuestionsLoader: carrega perguntas
+│   └── enricher.py     # CompetencyBasedEnricher: enriquece ontologia
+├── prolog/             # Motor Prolog
+│   ├── repository.py   # PrologRepository: salva/carrega .pl
+│   ├── engine.py       # PrologEngine: executa Prolog via pyswip
+│   └── llm_assistant.py  # LLMPrologQueryAssistant: Q&A via LLM
+└── query/              # Sistema de consulta híbrida
+    ├── intent_refinement.py  # IntentRefinementLLM: unpacking de perguntas
+    └── hybrid_engine.py      # HybridQueryEngine: execução híbrida
+```
+
+## Uso Básico
+
+### 1. Extrair texto de PDFs
 
 ```python
-from koa_framework.ingestion.pdf_extractor import PdfToTextExtractor
+from koa_framework import PdfToTextExtractor
 
 files_config = {
-    "048_2022 ETL.pdf": (5, None, 60),
+    "048_2022 ETL.pdf": (5, None, 60),  # (linha_inicial, linha_final, num_páginas)
 }
 
 extractor = PdfToTextExtractor(
-    input_dir="/caminho/para/pdfs",
-    output_dir="/caminho/para/txts",
+    input_dir="./pdfs",
+    output_dir="./txts",
     files_config=files_config,
 )
 
 txt_files = extractor.extract_all()
 ```
 
-### 2. Texto → Prolog
+### 2. Gerar ontologia Prolog
 
 ```python
+from koa_framework import OntologyGenerationAgent
 import os
-from koa_framework.onboarding.ontology_generation import OntologyGenerationAgent
 
-os.environ["GOOGLE_API_KEY"] = "SUA_CHAVE_AQUI"
+os.environ["GOOGLE_API_KEY"] = "sua-chave-aqui"
 
 agent = OntologyGenerationAgent()
 prolog_code = agent.generate_from_file(txt_files[0])
+# ou
+prolog_code = agent.generate_from_text("Texto do contrato...")
 ```
 
 ### 3. Salvar ontologia
 
 ```python
-from koa_framework.prolog.repository import PrologRepository
+from koa_framework import PrologRepository
 
-repo = PrologRepository(base_dir="/caminho/para/ontologias")
-pl_path = repo.save("048_2022_ETL", prolog_code)
+repo = PrologRepository(base_dir="./ontologias")
+pl_path = repo.save("contrato_048_2022", prolog_code)
 ```
 
 ### 4. Enriquecer com perguntas de competência
 
 ```python
-from koa_framework.competency.questions import CompetencyQuestionsLoader
-from koa_framework.competency.enricher import CompetencyBasedEnricher
+from koa_framework import CompetencyQuestionsLoader, CompetencyBasedEnricher
 
-loader = CompetencyQuestionsLoader("/caminho/KOA_competency_questions.txt")
+# Carregar perguntas
+loader = CompetencyQuestionsLoader("./competency_questions.txt")
 questions = loader.load()
 
+# Enriquecer ontologia
 enricher = CompetencyBasedEnricher()
 prolog_enriched = enricher.enrich(prolog_code, questions)
 ```
 
-### 5. Executar Prolog
+### 5. Executar consultas Prolog
 
 ```python
-from koa_framework.prolog.engine import PrologEngine
+from koa_framework import PrologEngine
 
 engine = PrologEngine()
 engine.load_from_string(prolog_enriched)
 
-result = engine.query("contract_number(Number)")
-print(result)
+# Consulta direta
+results = engine.query("contract_number(Number)")
+print(results)  # [{'Number': '048/2022'}]
 ```
 
-### 6. Fazer perguntas via LLM usando o modelo Prolog
+### 6. Consultar via LLM
 
 ```python
-from koa_framework.prolog.llm_assistant import LLMPrologQueryAssistant
+from koa_framework import LLMPrologQueryAssistant
 
 assistant = LLMPrologQueryAssistant()
-answer = assistant.answer_question(prolog_enriched, "Qual é o número do contrato?")
+answer = assistant.answer_question(
+    prolog_enriched, 
+    "Qual é o número do contrato?"
+)
 print(answer)
 ```
 
-## Notas
+### 7. Fluxo completo com Intent Refinement
 
-- Este framework depende de bibliotecas usadas nos notebooks (google-generativeai, langchain, pyswip, etc.).
-- A configuração detalhada de ambiente e instalação de dependências ainda deve ser consolidada em um `requirements.txt` e/ou documentação adicional.
-- Os exemplos assumem que você já tem os contratos e arquivos de perguntas no mesmo formato que os notebooks originais.
+```python
+from koa_framework import IntentRefinementLLM, HybridQueryEngine
+
+# Refinar pergunta do usuário
+intent_llm = IntentRefinementLLM()
+intent = intent_llm.refine("Qual contrato tem serviços de ETL?")
+
+# Executar consulta híbrida
+hqe = HybridQueryEngine(engine)
+result = hqe.run(intent)
+print(result)
+```
+
+## Configurações Avançadas
+
+### Usando configurações centralizadas
+
+```python
+from koa_framework import settings
+
+# Modelos disponíveis
+print(settings.DEFAULT_MODEL)  # "gemini-2.0-flash-lite"
+print(settings.FLASH_MODEL)    # "gemini-2.0-flash"
+
+# Validar API key
+api_key = settings.validate_api_key()  # Lança ValueError se não configurada
+```
+
+### Customizar modelos LLM
+
+```python
+# Usar modelo mais poderoso
+agent = OntologyGenerationAgent(model_name="gemini-2.0-flash")
+
+# Usar chave de API alternativa
+enricher = CompetencyBasedEnricher(api_key_env="MY_CUSTOM_API_KEY")
+```
+
+## Exemplos Completos
+
+Veja os scripts de demonstração:
+- `demo_pipeline.py` - Fluxo básico completo
+- `demo_end_to_end.py` - Fluxo com intent refinement e consulta híbrida
+
+## Referências
+
+Este framework foi extraído e refatorado dos notebooks experimentais em:
+- `notebooks/KOA_Onboarding_Gemini.ipynb`
+- `poc/KOA_Onboarding_Gemini.ipynb`
+- `testes/KOA_Query_Prolog.ipynb`
+- `testes/KOA_LLM_Prolog.ipynb`
+
+Para documentação completa, veja:
+- `framework_documentation.md` - Visão conceitual
+- `koa_framework_technical_spec.md` - Especificação técnica
+
+## Limitações e Próximos Passos
+
+- [ ] Integração com datasources SQL (módulo `datasources/` planejado)
+- [ ] API HTTP/REST (módulo `api/` planejado)
+- [ ] Testes automatizados
+- [ ] Suporte a múltiplos idiomas
+- [ ] Cache de resultados LLM
+- [ ] Métricas e observabilidade

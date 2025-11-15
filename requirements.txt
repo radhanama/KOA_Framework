@@ -1,0 +1,24 @@
+# KnowOntoAsk (KOA) Framework - Dependências
+
+# LLM - Google Gemini
+google-generativeai>=0.3.0
+
+# Langchain - Integração de modelos de linguagem
+langchain>=0.1.0
+langchain-openai>=0.0.5
+langchain-community>=0.0.20
+
+# Extração de PDFs
+pymupdf>=1.23.0
+
+# Vector Store
+chromadb>=0.4.0
+
+# Tokenização
+tiktoken>=0.5.0
+
+# Prolog Engine
+pyswip>=0.2.10
+
+# Utilidades
+pathlib2>=2.3.7; python_version < '3.4'

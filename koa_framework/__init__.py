@@ -3,6 +3,7 @@
 Expose as principais classes para uso como biblioteca.
 """
 
+from .config import Settings, settings
 from .ingestion.pdf_extractor import PdfToTextExtractor
 from .onboarding.ontology_generation import OntologyGenerationAgent
 from .onboarding.semantic_refinement import SemanticRefinementAgent
@@ -15,6 +16,8 @@ from .query.intent_refinement import IntentRefinementLLM
 from .query.hybrid_engine import HybridQueryEngine
 
 __all__ = [
+	"Settings",
+	"settings",
 	"PdfToTextExtractor",
 	"OntologyGenerationAgent",
 	"SemanticRefinementAgent",

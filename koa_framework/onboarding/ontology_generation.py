@@ -43,18 +43,18 @@ You are a knowledge representation and Prolog expert.
 Based on the following contract text, generate a formal Prolog model.
 The model must be structured into **Facts** and **Rules**, using the following predicates and formats as examples:
 
-- For the contract: contrato(contrato_ocs('...'), contrato_sap('...'), partes(...), ...).
-- For the parties: bndes(nome('...'), tipo(...), cnpj(...)). and tgv_tecnologia(nome(...), ...).
-- For clauses: clausula(nome_clausula, item, valor). or clausula_sexta :- write(...).
-- For obligations: obrigacao(contratado, manutencao_condicoes_habilitacao).
-- For inference rules: documento_fiscal_valido(...) :- ...
-- Use comments to organize the code into sections like: % Facts about the contract, % Facts about the parties, % Inference Rules.
+-   For the contract: `contrato(contrato_ocs('...'), contrato_sap('...'), partes(...), ...).`
+-   For the parties: `bndes(nome('...'), tipo(...), cnpj(...)).` and `tgv_tecnologia(nome(...), ...).`
+-   For clauses: `clausula(nome_clausula, item, valor).` or `clausula_sexta :- write(...).`
+-   For obligations: `obrigacao(contratado, manutencao_condicoes_habilitacao).`
+-   For inference rules: `documento_fiscal_valido(...) :- ...`
+-   Use comments to organize the code into sections like: `% Facts about the contract`, `% Facts about the parties`, `% Inference Rules`.
 
 The model should capture:
-1. Entities: Contract, BNDES, vendors, etc.
-2. Attributes: CNPJ, addresses, terms, values, etc.
-3. Relationships: parties of a contract, annexes of a clause, etc.
-4. Rules: logic about penalties, payments, document validity, etc.
+1.  **Entities:** Contract, BNDES, TGV Tecnologia, Pregão, etc.
+2.  **Attributes:** CNPJ, addresses, terms, values, etc.
+3.  **Relationships:** The parties of a contract, the annexes of a clause, etc.
+4.  **Rules:** Logic about penalties, payments, document validity, etc.
 
 The output should be **only the Prolog code**, without any additional explanatory text.
 

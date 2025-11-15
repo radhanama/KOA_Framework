@@ -9,12 +9,43 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+*.so
+.Python
 
 # Virtual environments
 .env/
 .venv/
 venv/
+env/
+ENV/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
 
 # OS-specific files
 .DS_Store
 Thumbs.db
+
+# Data and logs
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# API keys and secrets (extra safety)
+.env.local
+.env.*.local
+secrets/
+*.key
+
+# Prolog generated files (optional - comment out if you want to version them)
+# *.pl
+
+# Temporary files
+tmp/
+temp/
+*.tmp
