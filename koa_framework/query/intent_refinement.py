@@ -46,7 +46,7 @@ class IntentRefinementLLM:
 {system}
 
 User question:
-"""{user_question}"""
+{user_question}
 
 1. Summarize the main goal of the question.
 2. Identify the main entities involved (e.g. contract, party, clause, risk).
