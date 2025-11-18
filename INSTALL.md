@@ -46,20 +46,31 @@ venv\Scripts\activate
 
 ---
 
-## 3. Instalar Dependências Python
+## 3. Instalar o Framework via `pip`
+
+Agora que o projeto possui um `pyproject.toml`, você pode instalá-lo diretamente a partir do repositório git usando o `pip` padrão (isso também instala as dependências automaticamente):
 
 ```bash
-# Com ambiente virtual ativado:
-pip install -r requirements.txt
+# Substitua <USUARIO>/<REPO> pelo local onde o repositório está hospedado
+pip install "koa-framework @ git+https://github.com/<USUARIO>/<REPO>.git"
 ```
 
-**Dependências instaladas:**
+Durante o desenvolvimento local você também pode instalar em modo editável:
+
+```bash
+pip install -e .
+```
+
+### Dependências que serão instaladas automaticamente
+
 - google-generativeai (Gemini LLM)
 - langchain (framework LLM)
+- langchain-openai e langchain-community (ecossistema LangChain)
 - pymupdf (extração de PDF)
 - chromadb (vector store)
 - tiktoken (tokenização)
 - pyswip (binding Python-Prolog)
+- pathlib2 (compatibilidade com versões antigas do Python)
 
 ---
 
