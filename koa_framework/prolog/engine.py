@@ -1,5 +1,7 @@
 import re
 from typing import List, Dict
+import tempfile
+import os
 
 from pyswip import Prolog
 
@@ -12,6 +14,12 @@ class PrologEngine:
 
     def __init__(self):
         self.prolog = Prolog()
+        # Desabilitar trace/debug do Prolog para não poluir a saída
+        try:
+            list(self.prolog.query("notrace"))
+            list(self.prolog.query("nodebug"))
+        except:
+            pass  # Se falhar, continuar mesmo assim
 
     @staticmethod
     def _extract_predicates(prolog_code: str) -> List[str]:
@@ -26,22 +34,64 @@ class PrologEngine:
         )
         return predicates
 
-    def load_from_string(self, prolog_code: str) -> None:
-        """Faz assertz de todos os predicados do código Prolog."""
+    def load_from_string(self, prolog_code: str, use_temp_file: bool = True) -> None:
+        """
+        Carrega código Prolog na base de conhecimento.
+        
+        Args:
+            prolog_code: Código Prolog com fatos e regras
+            use_temp_file: Se True, usa arquivo temporário (MUITO mais rápido para grandes bases)
+                          Se False, usa assertz individual (lento mas útil para debug)
+        """
+        if use_temp_file:
+            # MÉTODO RÁPIDO: Salvar em arquivo temporário e consultar
+            # Isso é MUITO mais eficiente que assertz individual
+            try:
+                with tempfile.NamedTemporaryFile(mode='w', suffix='.pl', delete=False) as f:
+                    f.write(prolog_code)
+                    temp_path = f.name
+                
+                # Consultar o arquivo (carrega tudo de uma vez)
+                list(self.prolog.query(f"consult('{temp_path}')"))
+                
+                # Remover arquivo temporário
+                os.unlink(temp_path)
+                
+            except Exception as e:
+                print(f"❌ Erro ao carregar via arquivo temporário: {e}")
+                print("⚠️  Tentando método alternativo (assertz)...")
+                self._load_via_assertz(prolog_code)
+        else:
+            # MÉTODO LENTO: assertz individual (útil para debug)
+            self._load_via_assertz(prolog_code)
+    
+    def _load_via_assertz(self, prolog_code: str) -> None:
+        """Método alternativo: assertz individual de cada predicado."""
         predicates = self._extract_predicates(prolog_code)
-        for pred in predicates:
+        total = len(predicates)
+        
+        print(f"📝 Carregando {total} predicados via assertz...")
+        
+        for i, pred in enumerate(predicates):
+            if i % 100 == 0:
+                print(f"  Progresso: {i}/{total} predicados carregados...")
+            
             term = pred.rstrip().rstrip(".")
             try:
-                self.prolog.assertz(term)
+                list(self.prolog.query(f"assertz(({term}))"))
             except Exception as e:
                 # Em linha com os notebooks: logar e continuar
-                print(f"Falha ao assertar o predicado: {pred}\nErro: {e}")
+                print(f"⚠️  Falha ao assertar predicado {i}: {e}")
 
     def query(self, query_str: str, max_results: int | None = None) -> List[Dict[str, object]]:
         """Executa uma consulta Prolog e devolve os resultados como lista de dicts."""
         results = []
-        for i, sol in enumerate(self.prolog.query(query_str)):
-            results.append(dict(sol))
-            if max_results is not None and i + 1 >= max_results:
-                break
+        try:
+            for i, sol in enumerate(self.prolog.query(query_str)):
+                results.append(dict(sol))
+                if max_results is not None and i + 1 >= max_results:
+                    break
+        except Exception as e:
+            print(f"⚠️  Erro na query Prolog '{query_str}': {e}")
+        
         return results
