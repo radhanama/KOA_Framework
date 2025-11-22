@@ -12,12 +12,13 @@ class OntologyGenerationAgent:
     - poc/KOA_Onboarding_Gemini.ipynb
     """
 
-    def __init__(self, model_name: str = "gemini-2.0-flash-lite", api_key_env: str = "GOOGLE_API_KEY"):
+    def __init__(self, model_name: str = "gemini-2.0-flash-lite", api_key_env: str = "GEMINI_API_KEY"):
         self.model_name = model_name
         self.api_key_env = api_key_env
-        api_key = os.environ.get(self.api_key_env)
+        # Tenta GEMINI_API_KEY primeiro, depois GOOGLE_API_KEY como fallback
+        api_key = os.environ.get(self.api_key_env) or os.environ.get("GOOGLE_API_KEY")
         if not api_key:
-            raise ValueError(f"Environment variable {self.api_key_env} must be set with the Gemini API key.")
+            raise ValueError(f"Environment variable {self.api_key_env} or GOOGLE_API_KEY must be set with the Gemini API key.")
         genai.configure(api_key=api_key)
 
     def _build_prompt_basic(self, content: str) -> str:
