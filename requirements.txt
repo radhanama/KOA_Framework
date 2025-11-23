@@ -22,3 +22,4 @@ pyswip>=0.2.10
 
 # Utilidades
 pathlib2>=2.3.7; python_version < '3.4'
+neo4j>=5.0.0

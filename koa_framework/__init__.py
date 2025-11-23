@@ -15,6 +15,16 @@ from .prolog.llm_assistant import LLMPrologQueryAssistant
 from .query.intent_refinement import IntentRefinementLLM
 from .query.hybrid_engine import HybridQueryEngine
 
+# Graph database support (Neo4j)
+from .graph import (
+    Neo4jEngine,
+    GraphQueryResult,
+    SemanticGraphBuilder,
+    SemanticRelation,
+    SemanticQueryEngine,
+    SemanticSearchResult,
+)
+
 __all__ = [
 	"Settings",
 	"settings",
@@ -28,4 +38,11 @@ __all__ = [
 	"LLMPrologQueryAssistant",
 	"IntentRefinementLLM",
 	"HybridQueryEngine",
+	# Graph module
+	"Neo4jEngine",
+	"GraphQueryResult",
+	"SemanticGraphBuilder",
+	"SemanticRelation",
+	"SemanticQueryEngine",
+	"SemanticSearchResult",
 ]
