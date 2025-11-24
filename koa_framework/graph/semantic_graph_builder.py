@@ -262,14 +262,15 @@ class SemanticGraphBuilder:
                 # Normaliza tipo do relacionamento
                 tipo_normalizado = normalize_relationship_type(relation.tipo)
                 
-                # Cria relacionamento
+                # Cria relacionamento com metadata LLM
                 self.engine.create_relationship(
                     "Conceito", "id", relation.origem,
                     "Conceito", "id", relation.destino,
                     tipo_normalizado,
                     rel_properties={
                         'explicacao': relation.explicacao,
-                        'confianca': relation.confianca
+                        'confianca': relation.confianca,
+                        'source': 'llm'  # Marca como gerado por LLM
                     },
                     merge=True
                 )

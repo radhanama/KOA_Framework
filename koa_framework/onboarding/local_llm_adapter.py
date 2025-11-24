@@ -23,7 +23,7 @@ class LocalLLMAdapter:
     
     def __init__(
         self, 
-        model_name: str = "Qwen/Qwen2.5-7B-Instruct",
+        model_name: str = "Qwen/Qwen2.5-3B-Instruct",
         force_cpu: bool = True
     ):
         """
@@ -102,14 +102,14 @@ class GeneratedResponse:
 
 
 def create_local_llm_model(
-    model_name: str = "Qwen/Qwen2.5-7B-Instruct",
+    model_name: str = "Qwen/Qwen2.5-3B-Instruct",
     force_cpu: bool = True
 ) -> LocalLLMAdapter:
     """
     Factory para criar modelo LLM local.
     
     Args:
-        model_name: Nome do modelo HuggingFace
+        model_name: Nome do modelo HuggingFace (padrão: Qwen2.5-3B, balanço qualidade/velocidade)
         force_cpu: Força uso de CPU
     
     Returns:

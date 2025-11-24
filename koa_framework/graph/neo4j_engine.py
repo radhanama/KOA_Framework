@@ -242,16 +242,24 @@ class Neo4jEngine:
         operation = "MERGE" if merge else "CREATE"
         
         # Propriedades do relacionamento
-        if rel_properties:
+        if rel_properties and not merge:
+            # Para CREATE, adiciona propriedades na criação
             props_str = ", ".join([f"{k}: ${k}" for k in rel_properties.keys()])
             rel_props_clause = f" {{{props_str}}}"
+            set_clause = ""
+        elif rel_properties and merge:
+            # Para MERGE, usa SET para garantir atualização
+            rel_props_clause = ""
+            props_str = ", ".join([f"r.{k} = ${k}" for k in rel_properties.keys()])
+            set_clause = f"\n        SET {props_str}"
         else:
             rel_props_clause = ""
+            set_clause = ""
         
         cypher = f"""
         MATCH (from:{from_label} {{{from_id_prop}: $from_id}})
         MATCH (to:{to_label} {{{to_id_prop}: $to_id}})
-        {operation} (from)-[r:{rel_type}{rel_props_clause}]->(to)
+        {operation} (from)-[r:{rel_type}{rel_props_clause}]->(to){set_clause}
         RETURN r
         """
         
