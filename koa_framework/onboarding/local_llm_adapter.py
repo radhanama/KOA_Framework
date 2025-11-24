@@ -36,6 +36,9 @@ class LocalLLMAdapter:
         self.model_name = model_name
         self.force_cpu = force_cpu
         self._llm = None
+        self._model = None
+        self._tokenizer = None
+        self._device = None
         
         logger.info(f"🤖 Inicializando LocalLLM: {model_name}")
         if force_cpu:
@@ -43,22 +46,37 @@ class LocalLLMAdapter:
     
     @property
     def llm(self):
-        """Lazy loading do modelo."""
+        """Lazy loading do modelo HuggingFace."""
         if self._llm is None:
-            # Import aqui para evitar importar se não for usar
-            import sys
-            project_root = Path(__file__).parent.parent.parent.parent
-            if str(project_root) not in sys.path:
-                sys.path.insert(0, str(project_root))
+            import torch
+            from transformers import AutoTokenizer, AutoModelForCausalLM
             
-            from app.search_engines.koa.llm.local_llm import LocalLLM
+            logger.info(f"📥 Carregando modelo HuggingFace: {self.model_name}")
             
-            logger.info(f"📥 Carregando modelo: {self.model_name}")
-            self._llm = LocalLLM(
-                model_name=self.model_name,
-                force_cpu=self.force_cpu
+            # Define device
+            if self.force_cpu or not torch.cuda.is_available():
+                device = "cpu"
+                logger.info("  💻 Usando CPU")
+            else:
+                device = "cuda"
+                logger.info("  🚀 Usando GPU")
+            
+            # Carrega tokenizer e modelo
+            self._tokenizer = AutoTokenizer.from_pretrained(
+                self.model_name,
+                trust_remote_code=True
             )
-            logger.info("✅ Modelo carregado")
+            
+            self._model = AutoModelForCausalLM.from_pretrained(
+                self.model_name,
+                torch_dtype=torch.float32 if device == "cpu" else torch.float16,
+                trust_remote_code=True,
+                device_map=device
+            )
+            
+            self._device = device
+            self._llm = True  # Marca como carregado
+            logger.info("✅ Modelo carregado com sucesso")
         
         return self._llm
     
@@ -75,12 +93,15 @@ class LocalLLMAdapter:
         Returns:
             Objeto compatível com response do Gemini
         """
+        # Garante que modelo está carregado
+        _ = self.llm
+        
         # Extrai parâmetros de geração se fornecidos
         temperature = kwargs.get('temperature', 0.7)
         max_tokens = kwargs.get('max_output_tokens', 2000)
         
-        # Gera usando LLM local
-        text = self.llm.generate(
+        # Gera usando modelo HuggingFace
+        text = self._generate_text(
             prompt=prompt,
             temperature=temperature,
             max_tokens=max_tokens
@@ -88,6 +109,57 @@ class LocalLLMAdapter:
         
         # Retorna objeto compatível
         return GeneratedResponse(text=text)
+    
+    def generate(self, prompt: str, system_prompt: str = None, temperature: float = 0.7, max_tokens: int = 2000) -> str:
+        """
+        Método direto de geração (compatibilidade com LocalLLM).
+        
+        Args:
+            prompt: Prompt principal
+            system_prompt: Prompt de sistema (opcional)
+            temperature: Temperatura de geração
+            max_tokens: Máximo de tokens
+        
+        Returns:
+            Texto gerado
+        """
+        # Garante que modelo está carregado
+        _ = self.llm
+        
+        # Se tem system prompt, combina
+        if system_prompt:
+            full_prompt = f"{system_prompt}\n\n{prompt}"
+        else:
+            full_prompt = prompt
+        
+        return self._generate_text(
+            prompt=full_prompt,
+            temperature=temperature,
+            max_tokens=max_tokens
+        )
+    
+    def _generate_text(self, prompt: str, temperature: float = 0.7, max_tokens: int = 2000) -> str:
+        """Geração interna usando HuggingFace."""
+        import torch
+        
+        # Prepara input
+        inputs = self._tokenizer(prompt, return_tensors="pt").to(self._device)
+        
+        # Gera
+        with torch.no_grad():
+            outputs = self._model.generate(
+                **inputs,
+                max_new_tokens=max_tokens,
+                temperature=temperature,
+                do_sample=temperature > 0,
+                pad_token_id=self._tokenizer.eos_token_id
+            )
+        
+        # Decodifica apenas a parte gerada (remove o prompt)
+        generated_ids = outputs[0][inputs['input_ids'].shape[1]:]
+        generated_text = self._tokenizer.decode(generated_ids, skip_special_tokens=True)
+        
+        return generated_text.strip()
 
 
 class GeneratedResponse:
