@@ -87,18 +87,34 @@ Constrói ontologia semântica usando LLM:
 
 ```python
 def my_llm_discover_func(conceitos, area=None):
-    """Chama LLM (Gemini/GPT) para descobrir relacionamentos."""
-    # Prompt para LLM
-    prompt = f"Descubra relacionamentos entre: {conceitos}"
+    """Chama LLM (Gemini/GPT) para descobrir relacionamentos DINAMICAMENTE.
+    
+    A LLM tem liberdade total para criar tipos de relacionamento contextualmente
+    apropriados - não há lista pré-definida.
+    """
+    prompt = f"""Analise estes conceitos e identifique relacionamentos semânticos:
+    
+    Conceitos: {', '.join(conceitos)}
+    {f'Área: {area}' if area else ''}
+    
+    Crie tipos de relacionamento precisos e contextuais.
+    Exemplos: FUNDAMENTA, APLICA, ESTUDA, MELHORA, etc.
+    Seja criativo e preciso - não se limite a tipos genéricos.
+    
+    Retorne JSON: {{"relacoes": [{{"origem": "...", "destino": "...", 
+                                     "tipo": "TIPO_DINAMICO", 
+                                     "explicacao": "...", "confianca": 0.9}}]}}
+    """
+    
     response = gemini.generate(prompt)
     
-    # Retorna lista de relacionamentos
+    # Retorna lista de relacionamentos descobertos
     return [
         {
-            'tipo': 'hierarquia',
+            'tipo': 'FUNDAMENTA_TEORICAMENTE',  # Tipo criado pela LLM
             'origem': 'neural_networks',
             'destino': 'deep_learning',
-            'explicacao': 'Redes neurais são base do DL',
+            'explicacao': 'Redes neurais fundamentam teoricamente o deep learning',
             'confianca': 0.95
         }
     ]
@@ -173,25 +189,36 @@ network = query_engine.explore_concept_network("ai", depth=2)
 O framework **NÃO limita** os tipos de relacionamentos. O LLM descobre livremente:
 
 ```python
-# Tipos descobertos pelo LLM (exemplos):
-- HIERARQUIA: "X é tipo de Y"
-- APLICACAO: "X é aplicado em Y"
-- METODOLOGIA: "X usa metodologia Y"
-- CAUSALIDADE: "X causa Y"
-- IMPACTO: "X impacta Y"
-- BENEFICIA: "X beneficia Y"
-- PRESERVA: "X preserva Y"
-- ALTERNATIVA: "X é alternativa a Y"
-# ... e qualquer outro que o LLM identificar
+# Tipos descobertos DINAMICAMENTE pelo LLM (exemplos contextuais):
+# A LLM cria os tipos mais adequados para cada domínio - não há lista pré-definida
+
+# Exemplos de relacionamentos que a LLM pode descobrir:
+- FUNDAMENTA: "X fundamenta teoricamente Y"
+- APLICA: "X é aplicado para resolver Y"
+- ESTUDA: "X estuda aspectos de Y"
+- MELHORA: "X melhora a performance de Y"
+- DEPENDE_DE: "X depende tecnicamente de Y"
+- COMPLEMENTA: "X complementa funcionalmente Y"
+- SUBSTITUI: "X pode substituir Y em certos contextos"
+- INSPIRA: "X inspira o desenvolvimento de Y"
+# ... e QUALQUER outro tipo que a LLM julgue relevante e preciso
+
+# O framework NÃO limita os tipos - a LLM tem liberdade total
 ```
 
-Os tipos são **normalizados automaticamente**:
+Os tipos são **normalizados automaticamente** para padrão Neo4j:
 
 ```python
-"hierarquia" -> HIERARQUIA
-"tipo de" -> TIPO_DE
-"aplicação prática" -> APLICACAO_PRATICA
+"fundamenta teoricamente" -> FUNDAMENTA_TEORICAMENTE
+"é aplicado em" -> E_APLICADO_EM  
+"melhora performance" -> MELHORA_PERFORMANCE
 ```
+
+**Vantagens da Descoberta Dinâmica:**
+- ✅ Tipos contextualmente precisos para cada domínio
+- ✅ Vocabulário adaptado ao corpus específico
+- ✅ Relacionamentos emergentes não previstos
+- ✅ Sem limitações artificiais
 
 ## 📊 Modelo de Dados Neo4j
 
@@ -349,9 +376,12 @@ builder.add_document(
 ### 2. Busca Semântica Expandida
 
 ```python
-# Busca "sustentabilidade" encontra também:
-# - Artigos sobre "energia renovável" (via BENEFICIA)
-# - Artigos sobre "biodiversidade" (via PRESERVA)
+# Busca "sustentabilidade" encontra também artigos relacionados através de
+# relacionamentos descobertos dinamicamente pela LLM, como:
+# - "energia renovável" (via PROMOVE ou FUNDAMENTA)
+# - "biodiversidade" (via PROTEGE ou CONSERVA)
+# - "economia circular" (via APLICA ou IMPLEMENTA)
+# Os tipos exatos dependem do que a LLM descobrir no corpus específico
 # - Artigos sobre "economia circular" (via APLICACAO)
 results = query_engine.search_semantic("sustentabilidade", max_depth=2)
 ```

@@ -1,6 +1,9 @@
 """Componentes relacionados às competências da KOA."""
 
+from .enricher import CompetencyBasedEnricher
+from .questions import CompetencyQuestionsLoader
+
 __all__ = [
-    "enricher",
-    "questions",
+    "CompetencyBasedEnricher",
+    "CompetencyQuestionsLoader",
 ]

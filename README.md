@@ -34,9 +34,13 @@ pip install -e .
 ```python
 from koa_framework import PrologEngine, OntologyGenerationAgent
 
-# Gera ontologia Prolog
-agent = OntologyGenerationAgent(model_name="gemini-2.0-flash-exp")
-ontology = agent.generate_ontology(text="Seu documento aqui...")
+# Gera ontologia Prolog usando Gemini API
+agent = OntologyGenerationAgent(use_local_llm=False)
+ontology = agent.generate_from_text("Seu documento aqui...")
+
+# OU usando LLM local (offline, gratuito, lento)
+agent_local = OntologyGenerationAgent(use_local_llm=True)
+ontology = agent_local.generate_from_text("Seu documento aqui...")
 
 # Executa queries
 engine = PrologEngine()
@@ -47,15 +51,28 @@ results = engine.query("beneficia(X, meio_ambiente)")
 #### 2. Com Neo4j (novo! 🆕)
 
 ```python
-from koa_framework.graph import Neo4jEngine, SemanticGraphBuilder, SemanticQueryEngine
+from koa_framework.graph import (
+    Neo4jEngine, 
+    SemanticGraphBuilder, 
+    SemanticQueryEngine,
+    create_local_llm_discover_function  # 🆕 LLM Local
+)
 
 # Conecta ao Neo4j
 engine = Neo4jEngine()
 
+# Opção A: Gemini API (rápido)
+def my_gemini_function(concepts, area=None):
+    # Sua função que chama Gemini...
+    return relationships
+
+# Opção B: LLM Local (offline, lento) 🆕
+llm_discover_func = create_local_llm_discover_function(force_cpu=True)
+
 # Constrói ontologia semântica
 builder = SemanticGraphBuilder(
     engine=engine,
-    llm_discover_func=my_gemini_function
+    llm_discover_func=llm_discover_func  # Gemini OU Local
 )
 
 builder.add_document(
@@ -64,7 +81,7 @@ builder.add_document(
     conceitos=["deep_learning", "computer_vision"]
 )
 
-# Descobre relacionamentos via LLM
+# Descobre relacionamentos via LLM (local ou remoto)
 builder.discover_relations(conceitos=["deep_learning", "ai", "ml"])
 
 # Busca semântica
