@@ -18,31 +18,43 @@ class LocalLLMAdapter:
     """
     Adapter que permite usar LLM local no lugar do Gemini.
     
+    Suporta:
+    - HuggingFace (CPU/GPU via transformers)
+    - Ollama (GPU via servidor local)
+    
     Interface compatível com genai.GenerativeModel do Gemini.
     """
     
     def __init__(
         self, 
         model_name: str = "Qwen/Qwen2.5-3B-Instruct",
-        force_cpu: bool = True
+        force_cpu: bool = False,
+        use_ollama: bool = True
     ):
         """
         Inicializa adapter com LocalLLM.
         
         Args:
-            model_name: Nome do modelo HuggingFace
-            force_cpu: Força uso de CPU mesmo se GPU disponível
+            model_name: Nome do modelo (HuggingFace ou Ollama)
+            force_cpu: Força uso de CPU (apenas HuggingFace)
+            use_ollama: Se True, usa Ollama (GPU). Se False, usa HuggingFace
         """
         self.model_name = model_name
         self.force_cpu = force_cpu
+        self.use_ollama = use_ollama
         self._llm = None
         self._model = None
         self._tokenizer = None
         self._device = None
+        self._ollama_client = None
         
-        logger.info(f"🤖 Inicializando LocalLLM: {model_name}")
-        if force_cpu:
-            logger.info("  💻 Modo CPU forçado")
+        if use_ollama:
+            logger.info(f"🚀 Inicializando Ollama: {model_name}")
+            logger.info("  🎮 Usando GPU via Ollama")
+        else:
+            logger.info(f"🤖 Inicializando HuggingFace: {model_name}")
+            if force_cpu:
+                logger.info("  💻 Modo CPU forçado")
     
     @property
     def llm(self):
@@ -82,7 +94,7 @@ class LocalLLMAdapter:
     
     def generate_content(self, prompt: str, **kwargs) -> 'GeneratedResponse':
         """
-        Gera conteúdo usando LLM local.
+        Gera conteúdo usando LLM local (Ollama ou HuggingFace).
         
         Interface compatível com genai.GenerativeModel.generate_content()
         
@@ -93,19 +105,33 @@ class LocalLLMAdapter:
         Returns:
             Objeto compatível com response do Gemini
         """
-        # Garante que modelo está carregado
-        _ = self.llm
-        
-        # Extrai parâmetros de geração se fornecidos
-        temperature = kwargs.get('temperature', 0.7)
-        max_tokens = kwargs.get('max_output_tokens', 2000)
-        
-        # Gera usando modelo HuggingFace
-        text = self._generate_text(
-            prompt=prompt,
-            temperature=temperature,
-            max_tokens=max_tokens
-        )
+        if self.use_ollama:
+            # Usa Ollama
+            if self._ollama_client is None:
+                import ollama
+                self._ollama_client = ollama
+            
+            response = self._ollama_client.generate(
+                model=self.model_name,
+                prompt=prompt
+            )
+            
+            text = response['response']
+        else:
+            # Usa HuggingFace
+            # Garante que modelo está carregado
+            _ = self.llm
+            
+            # Extrai parâmetros de geração se fornecidos
+            temperature = kwargs.get('temperature', 0.7)
+            max_tokens = kwargs.get('max_output_tokens', 2000)
+            
+            # Gera usando modelo HuggingFace
+            text = self._generate_text(
+                prompt=prompt,
+                temperature=temperature,
+                max_tokens=max_tokens
+            )
         
         # Retorna objeto compatível
         return GeneratedResponse(text=text)
@@ -123,20 +149,44 @@ class LocalLLMAdapter:
         Returns:
             Texto gerado
         """
-        # Garante que modelo está carregado
-        _ = self.llm
-        
-        # Se tem system prompt, combina
-        if system_prompt:
-            full_prompt = f"{system_prompt}\n\n{prompt}"
+        if self.use_ollama:
+            # Usa Ollama
+            if self._ollama_client is None:
+                import ollama
+                self._ollama_client = ollama
+            
+            # Se tem system prompt, combina
+            if system_prompt:
+                full_prompt = f"{system_prompt}\n\n{prompt}"
+            else:
+                full_prompt = prompt
+            
+            response = self._ollama_client.generate(
+                model=self.model_name,
+                prompt=full_prompt,
+                options={
+                    'temperature': temperature,
+                    'num_predict': max_tokens
+                }
+            )
+            
+            return response['response']
         else:
-            full_prompt = prompt
-        
-        return self._generate_text(
-            prompt=full_prompt,
-            temperature=temperature,
-            max_tokens=max_tokens
-        )
+            # Usa HuggingFace
+            # Garante que modelo está carregado
+            _ = self.llm
+            
+            # Se tem system prompt, combina
+            if system_prompt:
+                full_prompt = f"{system_prompt}\n\n{prompt}"
+            else:
+                full_prompt = prompt
+            
+            return self._generate_text(
+                prompt=full_prompt,
+                temperature=temperature,
+                max_tokens=max_tokens
+            )
     
     def _generate_text(self, prompt: str, temperature: float = 0.7, max_tokens: int = 2000) -> str:
         """Geração interna usando HuggingFace."""

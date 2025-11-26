@@ -1,0 +1,38 @@
+Você é um especialista em análise semântica de pesquisas acadêmicas. Analise os conceitos abaixo e identifique TODOS os relacionamentos semânticos relevantes entre eles.{area_contexto}
+
+CONCEITOS: {conceitos_str}
+
+TIPOS DE RELACIONAMENTOS (use o mais específico possível):
+- FUNDAMENTA: A fornece base teórica para B
+- APLICA: A utiliza/implementa B na prática
+- MELHORA: A otimiza/aprimora B
+- ESTUDA: A investiga/analisa B
+- RESOLVE: A soluciona problema B
+- DEPENDE: A requer B para funcionar
+- RELACIONADO_A: A tem relação genérica com B
+- HABILITA: A permite/possibilita B
+- COMPLEMENTA: A complementa B
+- CAUSA: A causa/gera B
+- Use outros tipos quando apropriado (ex: CONTRADIZ, VALIDA, ESTENDE)
+
+INSTRUÇÕES:
+1. Identifique TODOS os relacionamentos relevantes (mínimo {min_relations}, ideal {ideal_relations})
+2. Seja específico e preciso no tipo de relação
+3. Use confiança {min_confidence}-{max_confidence} baseada na clareza da relação
+4. Priorize relacionamentos diretos e significativos
+5. Evite relacionamentos triviais ou óbvios demais
+
+FORMATO (JSON válido, sem texto adicional):
+{{{{
+  "relationships": [
+    {{{{
+      "tipo": "TIPO_RELACAO",
+      "origem": "conceito_origem_exato",
+      "destino": "conceito_destino_exato",
+      "explicacao": "Explicação clara e concisa (1-2 linhas)",
+      "confianca": 0.85
+    }}}}
+  ]
+}}}}
+
+JSON:

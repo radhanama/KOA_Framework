@@ -10,13 +10,17 @@ from typing import List, Dict, Any, Optional
 import sys
 from pathlib import Path
 
+from ..config import KOAConfig
+from ..prompts import PromptManager
+
 
 logger = logging.getLogger(__name__)
 
 
 def create_local_llm_discover_function(
-    model_name: str = "TinyLlama/TinyLlama-1.1B-Chat-v1.0",
-    force_cpu: bool = True
+    model_name: Optional[str] = None,
+    force_cpu: Optional[bool] = None,
+    use_ollama: Optional[bool] = None
 ):
     """
     Cria função de descoberta de relacionamentos usando LLM local.
@@ -25,31 +29,35 @@ def create_local_llm_discover_function(
         func(conceitos: List[str], area_conhecimento: Optional[str] = None) -> List[Dict]
     
     Args:
-        model_name: Nome do modelo HuggingFace (padrão: Qwen2.5-3B, balanço qualidade/velocidade)
-        force_cpu: Força uso de CPU
+        model_name: Nome do modelo (usa config se None)
+        force_cpu: Força uso de CPU (usa config se None)
+        use_ollama: Usa Ollama (usa config se None)
     
     Returns:
         Função de descoberta compatível com SemanticGraphBuilder
     """
+    # Usa config se não especificado
+    if model_name is None:
+        model_name = KOAConfig.get_model_name()
+    if force_cpu is None:
+        force_cpu = KOAConfig.get_force_cpu()
+    if use_ollama is None:
+        use_ollama = KOAConfig.get_use_ollama()
+    
     # Lazy import e inicialização do LLM
     _llm_instance = None
+    _prompt_manager = PromptManager()
     
     def _get_llm():
         nonlocal _llm_instance
         if _llm_instance is None:
-            # Import LocalLLM - adiciona quempuc ao path
-            koa_framework_root = Path(__file__).parent.parent.parent
-            quempuc_root = koa_framework_root.parent
-            
-            if str(quempuc_root) not in sys.path:
-                sys.path.insert(0, str(quempuc_root))
-            
-            from app.search_engines.koa.llm.local_llm import LocalLLM
+            from koa_framework.onboarding.local_llm_adapter import LocalLLMAdapter
             
             logger.info(f"🤖 Carregando LLM local para descoberta: {model_name}")
-            _llm_instance = LocalLLM(
+            _llm_instance = LocalLLMAdapter(
                 model_name=model_name,
-                force_cpu=force_cpu
+                force_cpu=force_cpu,
+                use_ollama=use_ollama
             )
             logger.info("✅ LLM local carregado")
         
@@ -81,57 +89,34 @@ def create_local_llm_discover_function(
         
         # Monta prompt
         conceitos_str = ", ".join([f'"{c}"' for c in conceitos])
-        area_ctx = f"\nÁrea de conhecimento: {area_conhecimento}" if area_conhecimento else ""
+        area_contexto = f"\nÁrea de conhecimento: {area_conhecimento}" if area_conhecimento else ""
         
-        system_prompt = """Você é um especialista em análise semântica e ontologias acadêmicas.
-Sua tarefa é identificar relacionamentos semânticos entre conceitos de pesquisa."""
+        # Config de parâmetros
+        min_relations = KOAConfig.get_semantic_min_relations()
+        ideal_relations = KOAConfig.get_semantic_ideal_relations()
+        min_confidence = KOAConfig.get_semantic_min_confidence()
+        max_confidence = KOAConfig.get_semantic_max_confidence()
         
-        prompt = f"""Você é um especialista em análise semântica de pesquisas acadêmicas. Analise os conceitos abaixo e identifique TODOS os relacionamentos semânticos relevantes entre eles.{area_ctx}
-
-CONCEITOS: {conceitos_str}
-
-TIPOS DE RELACIONAMENTOS (use o mais específico possível):
-- FUNDAMENTA: A fornece base teórica para B
-- APLICA: A utiliza/implementa B na prática
-- MELHORA: A otimiza/aprimora B
-- ESTUDA: A investiga/analisa B
-- RESOLVE: A soluciona problema B
-- DEPENDE: A requer B para funcionar
-- RELACIONADO_A: A tem relação genérica com B
-- HABILITA: A permite/possibilita B
-- COMPLEMENTA: A complementa B
-- CAUSA: A causa/gera B
-- Use outros tipos quando apropriado (ex: CONTRADIZ, VALIDA, ESTENDE)
-
-INSTRUÇÕES:
-1. Identifique TODOS os relacionamentos relevantes (mínimo 5, ideal 10-20)
-2. Seja específico e preciso no tipo de relação
-3. Use confiança 0.7-0.95 baseada na clareza da relação
-4. Priorize relacionamentos diretos e significativos
-5. Evite relacionamentos triviais ou óbvios demais
-
-FORMATO (JSON válido, sem texto adicional):
-{{
-  "relationships": [
-    {{
-      "tipo": "TIPO_RELACAO",
-      "origem": "conceito_origem_exato",
-      "destino": "conceito_destino_exato",
-      "explicacao": "Explicação clara e concisa (1-2 linhas)",
-      "confianca": 0.85
-    }}
-  ]
-}}
-
-JSON:"""
+        # Carrega prompts dos templates
+        system_prompt = _prompt_manager.get_prompt('semantic_system')
+        
+        prompt = _prompt_manager.get_prompt(
+            'semantic_discovery',
+            conceitos_str=conceitos_str,
+            area_contexto=area_contexto,
+            min_relations=min_relations,
+            ideal_relations=ideal_relations,
+            min_confidence=min_confidence,
+            max_confidence=max_confidence
+        )
         
         try:
-            # Gera resposta (com max_tokens maior para mais relacionamentos)
+            # Gera resposta (com max_tokens da config)
             response = llm.generate(
                 prompt=prompt,
                 system_prompt=system_prompt,
-                temperature=0.3,  # Baixa para consistência
-                max_tokens=4000  # Aumentado para permitir mais relacionamentos
+                temperature=KOAConfig.get_temperature(),
+                max_tokens=KOAConfig.get_max_tokens()
             )
             
             # Limpa resposta

@@ -1,0 +1,43 @@
+Analise este artigo científico e identifique relacionamentos semânticos que respondam às competency questions.
+
+ARTIGO:
+Título: {titulo}
+Autores: {autores_text}
+Área: {area}
+Abstract: {abstract_preview}
+
+COMPETENCY QUESTIONS:
+{questions_text}
+
+Identifique relacionamentos que ajudem a responder estas questões, como:
+
+1. **Expertise**: Autor DOMINA conceito, Autor ESPECIALISTA_EM área
+2. **Colaboração**: Autor1 COLABORA_COM Autor2 (se coautores)
+3. **Conceitos**: Conceito1 RELACIONADO_A Conceito2, Conceito APLICA tecnologia
+4. **Hierarquia**: Conceito_específico É_TIPO_DE Conceito_geral
+5. **Temporal**: Tecnologia_nova EVOLUI_DE Tecnologia_antiga
+6. **Domínio**: Conceito PERTENCE_A_DOMÍNIO área
+7. **Problema**: Conceito RESOLVE problema
+
+FORMATO DE SAÍDA (JSON válido):
+{{{{
+  "relations": [
+    {{{{
+      "tipo": "TIPO_RELACAO",
+      "origem": "nome_origem",
+      "origem_tipo": "Professor|Conceito|Area",
+      "destino": "nome_destino",
+      "destino_tipo": "Professor|Conceito|Area|Problema",
+      "explicacao": "Explicação clara (1 linha)",
+      "confianca": 0.85,
+      "competency_question_id": "CQ01|CQ02|..."
+    }}}}
+  ]
+}}}}
+
+IMPORTANTE:
+- Foque em relacionamentos que respondem às competency questions
+- Use tipos de relação específicos e descritivos
+- Confiança baseada na clareza da evidência (0.7-0.95)
+- Identifique 5-15 relacionamentos relevantes
+- origem_tipo e destino_tipo devem ser: Professor, Conceito, Area, Problema, ou Domínio

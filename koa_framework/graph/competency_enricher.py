@@ -14,6 +14,9 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
 
+from ..config import KOAConfig
+from ..prompts import PromptManager
+
 logger = logging.getLogger(__name__)
 
 
@@ -47,12 +50,12 @@ class CompetencyGraphEnricher:
         engine = Neo4jEngine()
         enricher = CompetencyGraphEnricher(
             engine=engine,
-            questions_path="competency_questions.txt",
-            model_name="Qwen/Qwen2.5-3B-Instruct"
+            questions_path="competency_questions.txt"
+            # Configurações de LLM vêm do KOAConfig (variáveis de ambiente)
         )
         
         # Processa produções e gera relacionamentos
-        stats = enricher.enrich_from_productions(limit=100)
+        stats = enricher.enrich_from_productions()
         print(f"Criados {stats['relations_created']} relacionamentos")
         ```
     """
@@ -61,8 +64,9 @@ class CompetencyGraphEnricher:
         self,
         engine,  # Neo4jEngine
         questions_path: Optional[str] = None,
-        model_name: str = "Qwen/Qwen2.5-3B-Instruct",
-        force_cpu: bool = True
+        model_name: Optional[str] = None,
+        force_cpu: Optional[bool] = None,
+        use_ollama: Optional[bool] = None
     ):
         """
         Inicializa enricher.
@@ -70,14 +74,29 @@ class CompetencyGraphEnricher:
         Args:
             engine: Instância de Neo4jEngine
             questions_path: Caminho para arquivo de competency questions
-            model_name: Modelo LLM local a usar
-            force_cpu: Força uso de CPU
+                           (usa KOA_COMPETENCY_QUESTIONS_PATH se None)
+            model_name: Modelo LLM (usa config se None)
+            force_cpu: Força uso de CPU (usa config se None)
+            use_ollama: Usa Ollama ao invés de HuggingFace (usa config se None)
         """
         self.engine = engine
+        
+        # Usa configuração se não especificado
+        if questions_path is None:
+            questions_path = KOAConfig.get_competency_questions_path()
         self.questions = self._load_questions(questions_path) if questions_path else []
-        self.model_name = model_name
-        self.force_cpu = force_cpu
+        
+        self.model_name = model_name if model_name is not None else KOAConfig.get_model_name()
+        self.force_cpu = force_cpu if force_cpu is not None else KOAConfig.get_force_cpu()
+        self.use_ollama = use_ollama if use_ollama is not None else KOAConfig.get_use_ollama()
+        
         self._llm = None
+        self._prompt_manager = PromptManager()
+        
+        # Carrega config de prompts
+        prompts_dir = KOAConfig.get_prompts_dir()
+        if prompts_dir:
+            self._prompt_manager = PromptManager(Path(prompts_dir))
     
     def _load_questions(self, path: str) -> List[str]:
         """Carrega competency questions de arquivo."""
@@ -103,9 +122,14 @@ class CompetencyGraphEnricher:
         if self._llm is None:
             from koa_framework.onboarding.local_llm_adapter import LocalLLMAdapter
             logger.info(f"🤖 Inicializando LLM local: {self.model_name}")
+            if self.use_ollama:
+                logger.info("  🎮 Usando Ollama (GPU)")
+            else:
+                logger.info(f"  🖥️  Usando HuggingFace (CPU: {self.force_cpu})")
             self._llm = LocalLLMAdapter(
                 model_name=self.model_name,
-                force_cpu=self.force_cpu
+                force_cpu=self.force_cpu,
+                use_ollama=self.use_ollama
             )
             logger.info("✅ LLM local carregado")
         return self._llm
@@ -113,18 +137,24 @@ class CompetencyGraphEnricher:
     def enrich_from_productions(
         self,
         limit: Optional[int] = None,
-        batch_size: int = 10
+        batch_size: Optional[int] = None
     ) -> Dict[str, Any]:
         """
         Processa produções e gera relacionamentos baseados em competency questions.
         
         Args:
             limit: Limite de produções a processar (None = todas)
-            batch_size: Número de produções por batch
+            batch_size: Número de produções por batch (None = usa config)
         
         Returns:
             Estatísticas do processamento
         """
+        # Usa config se não especificado
+        if batch_size is None:
+            batch_size = KOAConfig.get_competency_batch_size()
+        if limit is None:
+            limit = KOAConfig.get_competency_limit()
+        
         logger.info("🔍 Buscando produções no Neo4j...")
         
         # Busca produções com abstract
@@ -224,61 +254,24 @@ class CompetencyGraphEnricher:
         questions_text = "\n".join([f"  {i+1}. {q}" for i, q in enumerate(self.questions)])
         autores_text = ", ".join([a['nome'] for a in autores if a.get('nome')])
         
-        system_prompt = """Você é um especialista em análise semântica de artigos acadêmicos.
-Sua tarefa é identificar relacionamentos semânticos que respondem às competency questions fornecidas."""
+        # Carrega prompts dos templates
+        system_prompt = self._prompt_manager.get_prompt('competency_system')
         
-        prompt = f"""Analise este artigo científico e identifique relacionamentos semânticos que respondam às competency questions.
-
-ARTIGO:
-Título: {titulo}
-Autores: {autores_text}
-Área: {area}
-Abstract: {abstract[:500]}...
-
-COMPETENCY QUESTIONS:
-{questions_text}
-
-Identifique relacionamentos que ajudem a responder estas questões, como:
-
-1. **Expertise**: Autor DOMINA conceito, Autor ESPECIALISTA_EM área
-2. **Colaboração**: Autor1 COLABORA_COM Autor2 (se coautores)
-3. **Conceitos**: Conceito1 RELACIONADO_A Conceito2, Conceito APLICA tecnologia
-4. **Hierarquia**: Conceito_específico É_TIPO_DE Conceito_geral
-5. **Temporal**: Tecnologia_nova EVOLUI_DE Tecnologia_antiga
-6. **Domínio**: Conceito PERTENCE_A_DOMÍNIO área
-7. **Problema**: Conceito RESOLVE problema
-
-FORMATO DE SAÍDA (JSON válido):
-{{
-  "relations": [
-    {{
-      "tipo": "TIPO_RELACAO",
-      "origem": "nome_origem",
-      "origem_tipo": "Professor|Conceito|Area",
-      "destino": "nome_destino",
-      "destino_tipo": "Professor|Conceito|Area|Problema",
-      "explicacao": "Explicação clara (1 linha)",
-      "confianca": 0.85,
-      "competency_question_id": "CQ01|CQ02|..."
-    }}
-  ]
-}}
-
-IMPORTANTE:
-- Foque em relacionamentos que respondem às competency questions
-- Use tipos de relação específicos e descritivos
-- Confiança baseada na clareza da evidência (0.7-0.95)
-- Identifique 5-15 relacionamentos relevantes
-- origem_tipo e destino_tipo devem ser: Professor, Conceito, Area, Problema, ou Domínio
-
-JSON:"""
+        prompt = self._prompt_manager.get_prompt(
+            'competency_analysis',
+            titulo=titulo,
+            autores_text=autores_text,
+            area=area,
+            abstract_preview=abstract[:500] if abstract else '',
+            questions_text=questions_text
+        )
         
         try:
             response = llm.generate(
                 prompt=prompt,
                 system_prompt=system_prompt,
-                temperature=0.3,
-                max_tokens=3000
+                temperature=KOAConfig.get_temperature(),
+                max_tokens=KOAConfig.get_max_tokens()
             )
             
             # Parse resposta
