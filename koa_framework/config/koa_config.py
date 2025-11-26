@@ -148,4 +148,23 @@ class KOAConfig:
     @staticmethod
     def get_enable_competency_enrichment() -> bool:
         """Habilita competency enrichment."""
-        return os.getenv("KOA_ENABLE_COMPETENCY_ENRICHMENT", "true").lower() == "true"
+        return os.getenv("KOA_ENABLE_COMPETENCY_ENRICHMENT", 
+                        os.getenv("ENABLE_COMPETENCY_ENRICHMENT", "true")).lower() == "true"
+    
+    @staticmethod
+    def get_enable_semantic_enrichment() -> bool:
+        """Habilita semantic enrichment."""
+        return os.getenv("KOA_ENABLE_SEMANTIC_ENRICHMENT",
+                        os.getenv("ENABLE_SEMANTIC_ENRICHMENT", "true")).lower() == "true"
+    
+    @staticmethod
+    def get_enable_neo4j_graph() -> bool:
+        """Habilita criação do grafo Neo4j."""
+        return os.getenv("KOA_ENABLE_NEO4J_GRAPH",
+                        os.getenv("ENABLE_NEO4J_GRAPH", "true")).lower() == "true"
+    
+    @staticmethod
+    def get_enable_concept_extraction() -> bool:
+        """Habilita extração de conceitos."""
+        return os.getenv("KOA_ENABLE_CONCEPT_EXTRACTION",
+                        os.getenv("ENABLE_CONCEPT_EXTRACTION", "true")).lower() == "true"
