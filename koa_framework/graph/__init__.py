@@ -9,7 +9,9 @@ from .neo4j_engine import Neo4jEngine, GraphQueryResult, normalize_relationship_
 from .semantic_graph_builder import SemanticGraphBuilder, SemanticRelation
 from .semantic_query_engine import SemanticQueryEngine, SemanticSearchResult
 from .local_llm_relations import create_local_llm_discover_function
+
 from .competency_enricher import CompetencyGraphEnricher, CompetencyRelation
+from .unified_enricher import UnifiedEnricher
 
 __all__ = [
     'Neo4jEngine',
@@ -18,8 +20,10 @@ __all__ = [
     'SemanticGraphBuilder',
     'SemanticRelation',
     'SemanticQueryEngine',
+
     'SemanticSearchResult',
     'create_local_llm_discover_function',
     'CompetencyGraphEnricher',
     'CompetencyRelation',
+    'UnifiedEnricher',
 ]

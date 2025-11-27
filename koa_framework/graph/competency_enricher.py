@@ -1,31 +1,29 @@
-"""
-Competency-based Graph Enrichment usando LLM Local.
+"""Compatibility wrapper for legacy `CompetencyGraphEnricher`.
 
-Este módulo implementa a mesma funcionalidade que o CompetencyBasedEnricher
-faz para Prolog, mas para Neo4j usando LLM local.
-
-Lê competency questions e usa LLM para inferir relacionamentos semânticos
-que respondem a essas questões, salvando diretamente no Neo4j.
+This module previously contained a full implementation. To centralize the
+logic we delegate to `UnifiedEnricher`. This file preserves the public API
+(`CompetencyGraphEnricher`) so older importers keep working.
 """
 
+from typing import Optional, Dict, Any, List
 import json
 import logging
-from pathlib import Path
-from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
+from pathlib import Path
 
-from ..config import KOAConfig
-from ..prompts import PromptManager
+from .unified_enricher import UnifiedEnricher
+from koa_framework.config import KOAConfig
+from koa_framework.prompts import PromptManager
 
+# Logger local
 logger = logging.getLogger(__name__)
 
 
 @dataclass
 class CompetencyRelation:
-    """Relacionamento inferido a partir de competency question."""
     tipo: str
     origem: str
-    origem_tipo: str  # Professor, Conceito, Producao, etc
+    origem_tipo: str
     destino: str
     destino_tipo: str
     explicacao: str
@@ -35,30 +33,30 @@ class CompetencyRelation:
 
 
 class CompetencyGraphEnricher:
+    """Thin compatibility wrapper delegating to `UnifiedEnricher`.
+
+    Provides the legacy methods `enrich_from_productions()` and
+    `print_statistics()` by delegating execution to the unified implementation.
     """
-    Enriquece grafo Neo4j baseado em Competency Questions usando LLM local.
-    
-    Similar ao CompetencyBasedEnricher do módulo Prolog, mas:
-    - Usa Neo4j ao invés de Prolog
-    - Usa LLM local ao invés de Gemini
-    - Gera relacionamentos semânticos diretamente no grafo
-    
-    Example:
-        ```python
-        from koa_framework.graph import Neo4jEngine, CompetencyGraphEnricher
-        
-        engine = Neo4jEngine()
-        enricher = CompetencyGraphEnricher(
-            engine=engine,
-            questions_path="competency_questions.txt"
-            # Configurações de LLM vêm do KOAConfig (variáveis de ambiente)
-        )
-        
-        # Processa produções e gera relacionamentos
-        stats = enricher.enrich_from_productions()
-        print(f"Criados {stats['relations_created']} relacionamentos")
-        ```
-    """
+
+    def __init__(self, engine=None, questions_path: Optional[str] = None, **kwargs):
+        self.engine = engine
+        self.questions_path = questions_path
+        self._ue = UnifiedEnricher()
+
+    def enrich_from_productions(self) -> Dict[str, Any]:
+        stats, _ = self._ue.run_competency_enrichment(self.engine, questions_path=self.questions_path)
+        return stats or {}
+
+    def print_statistics(self):
+        try:
+            _, enricher = self._ue.run_competency_enrichment(self.engine, questions_path=self.questions_path)
+            if hasattr(enricher, 'print_statistics'):
+                enricher.print_statistics()
+        except Exception:
+            pass
+
+
     
     def __init__(
         self,

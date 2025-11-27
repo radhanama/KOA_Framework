@@ -168,3 +168,26 @@ class KOAConfig:
         """Habilita extração de conceitos."""
         return os.getenv("KOA_ENABLE_CONCEPT_EXTRACTION",
                         os.getenv("ENABLE_CONCEPT_EXTRACTION", "true")).lower() == "true"
+
+    @staticmethod
+    def get_enable_neo4j_enrichment() -> bool:
+        """Habilita o fluxo unificado de enriquecimento Neo4j.
+
+        Mantém compatibilidade com flags antigas relacionadas ao Neo4j.
+        """
+        # Nova variável preferencial
+        if os.getenv("KOA_ENABLE_NEO4J_ENRICHMENT") is not None:
+            return os.getenv("KOA_ENABLE_NEO4J_ENRICHMENT", "false").lower() == "true"
+
+        return False
+
+    @staticmethod
+    def get_enable_prolog_enrichment() -> bool:
+        """Habilita o fluxo unificado de enriquecimento Prolog.
+
+        Mantém compatibilidade com flags antigas relacionadas ao Prolog/ontologia.
+        """
+        if os.getenv("KOA_ENABLE_PROLOG_ENRICHMENT") is not None:
+            return os.getenv("KOA_ENABLE_PROLOG_ENRICHMENT", "false").lower() == "true"
+
+        return False
