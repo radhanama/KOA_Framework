@@ -118,3 +118,66 @@ Prolog Model:
         with open(file_path, "r", encoding=encoding) as f:
             content = f.read()
         return self.generate_from_text(content, rich_prompt=rich_prompt)
+
+
+class OntologyGenerator:
+    """
+    Generator for creating bootstrap ontologies from knowledge representations.
+    This class is used by the OntologyBootstrapJob.
+    """
+    
+    def __init__(self):
+        pass
+    
+    def generate_from_knowledge(self, knowledge_content: str) -> str:
+        """
+        Generate a Turtle (TTL) ontology from a knowledge representation.
+        
+        This method analyzes the knowledge content (typically in Prolog format)
+        and creates an OWL/Turtle schema that defines the structure.
+        
+        Uses the robust Prolog parser from Notebook 2.
+        
+        Args:
+            knowledge_content: The knowledge representation content
+        
+        Returns:
+            TTL (Turtle) ontology content
+        """
+        from koa_framework.utils.prolog_parser import PrologParser
+        
+        # Use robust Prolog parser from Notebook 2
+        predicates = PrologParser.extract_predicates(knowledge_content)
+        
+        # Generate TTL ontology
+        ttl_lines = [
+            "@prefix : <http://koa.framework/ontology#> .",
+            "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+            "@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .",
+            "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
+            "@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .",
+            "",
+            "<http://koa.framework/ontology> rdf:type owl:Ontology .",
+            ""
+        ]
+        
+        # Add classes and properties based on predicates
+        for predicate_name, arities in sorted(predicates.items()):
+            for arity in sorted(arities):
+                if arity == 1:
+                    # Unary predicates become classes or datatype properties
+                    ttl_lines.append(f":{predicate_name} rdf:type owl:DatatypeProperty ;")
+                    ttl_lines.append(f"    rdfs:label \"{predicate_name}\" .")
+                    ttl_lines.append("")
+                elif arity == 2:
+                    # Binary predicates become object properties
+                    ttl_lines.append(f":{predicate_name} rdf:type owl:ObjectProperty ;")
+                    ttl_lines.append(f"    rdfs:label \"{predicate_name}\" .")
+                    ttl_lines.append("")
+                else:
+                    # Higher arity predicates become classes
+                    ttl_lines.append(f":{predicate_name} rdf:type owl:Class ;")
+                    ttl_lines.append(f"    rdfs:label \"{predicate_name}\" .")
+                    ttl_lines.append("")
+        
+        return "\n".join(ttl_lines)

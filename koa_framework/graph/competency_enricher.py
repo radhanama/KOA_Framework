@@ -56,8 +56,82 @@ class CompetencyGraphEnricher:
         except Exception:
             pass
 
-
+    def generate_bridge(self, semantic_requirements_file: str, ontology_bootstrap_file: str) -> str:
+        """
+        Generate a semantic bridge ontology that connects competency questions to domain ontology.
+        
+        This method creates an OWL/Turtle ontology that maps high-level concepts from 
+        competency questions to low-level predicates in the domain ontology.
+        
+        Args:
+            semantic_requirements_file: Path to YAML file with competency questions
+            ontology_bootstrap_file: Path to TTL file with domain ontology
+        
+        Returns:
+            TTL (Turtle) content for the semantic bridge ontology
+        """
+        import yaml
+        
+        # Load semantic requirements
+        with open(semantic_requirements_file, 'r', encoding='utf-8') as f:
+            requirements = yaml.safe_load(f)
+        
+        # Load bootstrap ontology
+        with open(ontology_bootstrap_file, 'r', encoding='utf-8') as f:
+            bootstrap_ttl = f.read()
+        
+        # Extract predicates from bootstrap ontology
+        predicates = self._extract_predicates_from_ttl(bootstrap_ttl)
+        
+        # Generate bridge using LLM
+        questions = requirements.get('competency_questions', [])
+        bridge_content = self._generate_bridge_with_llm(questions, predicates, bootstrap_ttl)
+        
+        return bridge_content
     
+    def _extract_predicates_from_ttl(self, ttl_content: str) -> list:
+        """Extract predicate names from TTL ontology."""
+        import re
+        predicates = []
+        # Simple extraction - look for definitions like ":predicate_name rdf:type"
+        pattern = r':(\w+)\s+rdf:type\s+(owl:\w+)'
+        matches = re.findall(pattern, ttl_content)
+        for match in matches:
+            predicates.append(match[0])
+        return predicates
+    
+    def _generate_bridge_with_llm(self, questions: list, predicates: list, bootstrap_ttl: str) -> str:
+        """Use LLM to generate semantic bridge ontology."""
+        from koa_framework.onboarding.local_llm_adapter import LocalLLMAdapter
+        
+        llm = LocalLLMAdapter()
+        
+        system_prompt = """You are an ontology engineer specializing in creating semantic bridges.
+Create an OWL/Turtle ontology that maps competency questions to domain predicates."""
+        
+        prompt = f"""Create a semantic bridge ontology that connects these competency questions to the domain predicates.
+
+Competency Questions:
+{chr(10).join(f'- {q}' for q in questions)}
+
+Available Domain Predicates:
+{chr(10).join(f'- {p}' for p in predicates)}
+
+Bootstrap Ontology (for reference):
+{bootstrap_ttl[:1000]}...
+
+Generate an OWL/Turtle file that defines:
+1. High-level concepts from the questions
+2. Mappings between question concepts and domain predicates
+3. SPARQL query patterns for answering the questions
+
+Output only the Turtle/TTL content:"""
+        
+        return llm.generate(prompt, system_prompt=system_prompt, max_tokens=3000)
+
+
+class CompetencyEnricher:
+    """Alias for CompetencyGraphEnricher for backward compatibility."""
     def __init__(
         self,
         engine,  # Neo4jEngine

@@ -211,6 +211,29 @@ class LocalLLMAdapter:
         
         return generated_text.strip()
 
+    def generate_knowledge(self, text_content: str) -> str:
+        """
+        Generate knowledge representation from text content.
+        This method is used by the OnboardingJob to create structured knowledge.
+        
+        Args:
+            text_content: Raw text content from documents
+        
+        Returns:
+            Structured knowledge representation (format depends on the persister)
+        """
+        system_prompt = """You are a knowledge extraction system. 
+Convert the given text into a structured knowledge representation in Prolog format.
+Extract entities, relationships, and attributes."""
+        
+        prompt = f"""Convert the following text into Prolog facts:
+
+{text_content}
+
+Output only valid Prolog facts."""
+        
+        return self.generate(prompt, system_prompt=system_prompt)
+
 
 class GeneratedResponse:
     """Mock de resposta do Gemini para compatibilidade."""

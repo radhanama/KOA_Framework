@@ -58,3 +58,84 @@ class HybridQueryEngine:
             "prolog_query": prolog_query,
             "results": results,
         }
+
+
+class HybridEngine:
+    """
+    Simplified hybrid query engine for the pipeline.
+    This version is persister-agnostic and can work with any knowledge representation.
+    """
+    
+    def __init__(self):
+        self.knowledge_base = {}
+        self.semantic_bridge = None
+        self.prolog_engine = None
+    
+    def load_knowledge(self, knowledge: Dict[str, str]) -> None:
+        """
+        Load knowledge from any persister.
+        
+        Args:
+            knowledge: Dictionary mapping document IDs to knowledge content
+        """
+        self.knowledge_base = knowledge
+        print(f"  Loaded {len(knowledge)} knowledge documents")
+        
+        # Initialize Prolog engine if knowledge is in Prolog format
+        # This is detected by checking if content contains Prolog syntax
+        if knowledge and self._is_prolog_format(next(iter(knowledge.values()))):
+            self._initialize_prolog_engine()
+    
+    def _is_prolog_format(self, content: str) -> bool:
+        """Check if content appears to be in Prolog format."""
+        # Simple heuristic: check for common Prolog patterns
+        return ':-' in content or content.strip().endswith('.')
+    
+    def _initialize_prolog_engine(self) -> None:
+        """Initialize Prolog engine with loaded knowledge."""
+        try:
+            self.prolog_engine = PrologEngine()
+            for doc_id, content in self.knowledge_base.items():
+                # Load Prolog facts/rules
+                self.prolog_engine.consult_string(content)
+            print("  Prolog engine initialized")
+        except Exception as e:
+            print(f"  Warning: Could not initialize Prolog engine: {e}")
+    
+    def load_semantic_bridge(self, bridge_file: str) -> None:
+        """
+        Load semantic bridge ontology.
+        
+        Args:
+            bridge_file: Path to the semantic bridge TTL file
+        """
+        with open(bridge_file, 'r') as f:
+            self.semantic_bridge = f.read()
+        print(f"  Loaded semantic bridge from {bridge_file}")
+    
+    def query(self, question: str) -> Dict[str, Any]:
+        """
+        Execute a query against the knowledge base.
+        
+        Args:
+            question: Natural language question
+        
+        Returns:
+            Dictionary with query results
+        """
+        # This is a simplified implementation
+        # In production, this would use the semantic bridge to translate
+        # the question into appropriate queries
+        
+        if self.prolog_engine:
+            # Try to query Prolog engine
+            try:
+                # This is a placeholder - real implementation would parse the question
+                # and generate appropriate Prolog queries
+                results = {"status": "ready", "engine": "prolog"}
+            except Exception as e:
+                results = {"status": "error", "error": str(e)}
+        else:
+            results = {"status": "ready", "engine": "generic"}
+        
+        return results
