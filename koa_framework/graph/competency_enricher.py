@@ -33,24 +33,33 @@ class CompetencyRelation:
 
 
 class CompetencyGraphEnricher:
-    """Thin compatibility wrapper delegating to `UnifiedEnricher`.
+    """Thin compatibility wrapper delegating to `CompetencyEnricher`.
 
     Provides the legacy methods `enrich_from_productions()` and
-    `print_statistics()` by delegating execution to the unified implementation.
+    `print_statistics()` by delegating execution to the actual implementation.
     """
 
     def __init__(self, engine=None, questions_path: Optional[str] = None, **kwargs):
         self.engine = engine
         self.questions_path = questions_path
-        self._ue = UnifiedEnricher()
+        # Usa CompetencyEnricher diretamente para evitar recursão
+        self._enricher = None  # Lazy initialization
 
-    def enrich_from_productions(self) -> Dict[str, Any]:
-        stats, _ = self._ue.run_competency_enrichment(self.engine, questions_path=self.questions_path)
-        return stats or {}
+    def _get_enricher(self):
+        """Lazy initialization to avoid circular imports."""
+        if self._enricher is None:
+            self._enricher = CompetencyEnricher(
+                engine=self.engine,
+                questions_path=self.questions_path
+            )
+        return self._enricher
+
+    def enrich_from_productions(self, limit: Optional[int] = None, batch_size: Optional[int] = None) -> Dict[str, Any]:
+        return self._get_enricher().enrich_from_productions(limit=limit, batch_size=batch_size)
 
     def print_statistics(self):
         try:
-            _, enricher = self._ue.run_competency_enrichment(self.engine, questions_path=self.questions_path)
+            enricher = self._get_enricher()
             if hasattr(enricher, 'print_statistics'):
                 enricher.print_statistics()
         except Exception:
