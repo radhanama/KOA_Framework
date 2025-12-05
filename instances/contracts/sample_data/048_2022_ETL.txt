@@ -1,0 +1,40 @@
+CONTRATO 048/2022 - PRESTAÇÃO DE SERVIÇOS DE ETL
+
+CONTRATANTE: Empresa XYZ Tecnologia LTDA
+CNPJ: 12.345.678/0001-90
+
+CONTRATADA: Tech Solutions Informática S/A
+CNPJ: 98.765.432/0001-10
+
+OBJETO: Prestação de serviços especializados de ETL (Extract, Transform, Load) 
+para integração de sistemas corporativos.
+
+VALOR TOTAL: R$ 150.000,00 (cento e cinquenta mil reais)
+
+FORMA DE PAGAMENTO: Mensal, no valor de R$ 12.500,00
+
+PRAZO DE VIGÊNCIA: 12 (doze) meses, contados a partir de 01/01/2022
+
+DATA DE INÍCIO: 01/01/2022
+DATA DE TÉRMINO: 31/12/2022
+
+CLÁUSULAS:
+
+CLÁUSULA PRIMEIRA - DO OBJETO
+O presente contrato tem por objeto a prestação de serviços de ETL para 
+migração e integração de dados entre os sistemas SAP e Salesforce.
+
+CLÁUSULA SEGUNDA - DO VALOR E PAGAMENTO
+O valor total do contrato é de R$ 150.000,00, pagos mensalmente mediante 
+apresentação de nota fiscal e relatório de atividades.
+
+CLÁUSULA TERCEIRA - DO PRAZO
+O prazo de vigência é de 12 meses, podendo ser prorrogado mediante termo aditivo.
+
+CLÁUSULA QUARTA - DAS OBRIGAÇÕES DA CONTRATADA
+- Executar os serviços de ETL conforme cronograma acordado
+- Fornecer documentação técnica completa
+- Garantir disponibilidade de 99.5% do sistema
+
+CLÁUSULA QUINTA - DAS PENALIDADES
+Em caso de descumprimento, aplicam-se multas de 2% sobre o valor mensal.

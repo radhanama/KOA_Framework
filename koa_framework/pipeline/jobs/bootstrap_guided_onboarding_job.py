@@ -1,6 +1,7 @@
 from koa_framework.pipeline.job import Job
 from koa_framework.pipeline.box import Box
 from koa_framework.onboarding.local_llm_adapter import LocalLLMAdapter
+from koa_framework.onboarding.ontology_generation import OntologyGenerationAgent
 from koa_framework.persistence.persister import Persister
 import os
 
@@ -27,7 +28,11 @@ class BootstrapGuidedOnboardingJob(Job):
         self.persister = persister
         self.example_ontology_path = example_ontology_path
         self.use_local_llm = use_local_llm
-        self.llm_adapter = LocalLLMAdapter() if use_local_llm else None
+        # Use LocalLLMAdapter for local, OntologyGenerationAgent for API
+        if use_local_llm:
+            self.llm_adapter = LocalLLMAdapter(use_ollama=True)
+        else:
+            self.llm_adapter = None  # Will use OntologyGenerationAgent per file
     
     def validate(self, box: Box) -> bool:
         """

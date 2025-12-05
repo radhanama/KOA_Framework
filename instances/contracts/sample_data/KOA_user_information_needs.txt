@@ -1,0 +1,45 @@
+PERGUNTAS DE COMPETÊNCIA - ANÁLISE DE CONTRATOS
+
+# Informações Básicas do Contrato
+1. Qual o valor total do contrato?
+2. Qual a data de início do contrato?
+3. Qual a data de término do contrato?
+4. Qual o prazo de vigência do contrato?
+5. Quem é o contratante?
+6. Quem é a contratada?
+7. Qual o CNPJ do contratante?
+8. Qual o CNPJ da contratada?
+
+# Objeto e Escopo
+9. Qual o objeto do contrato?
+10. Quais são os serviços contratados?
+11. Quantas licenças são previstas?
+12. O contrato inclui suporte técnico?
+
+# Aspectos Financeiros
+13. Qual a forma de pagamento?
+14. Qual o modelo de cobrança?
+15. Existem multas por atraso de pagamento?
+
+# Obrigações e Responsabilidades
+16. Quais são as obrigações da contratada?
+17. Quais são as obrigações do contratante?
+18. Quais são as penalidades previstas?
+
+# Aspectos Legais e Compliance
+19. O contrato está em conformidade com a LGPD?
+20. O contrato possui cláusulas de rescisão?
+21. Qual o prazo de rescisão?
+22. O contrato prevê renovação?
+23. Quais são as condições de renovação?
+
+# SLA e Qualidade
+24. Qual o SLA (Service Level Agreement) previsto?
+25. Quais são os indicadores de qualidade?
+26. Existem penalidades por descumprimento de SLA?
+
+# Garantias e Seguros
+27. O contrato exige garantias?
+28. Qual o tipo de garantia exigida?
+29. O contrato exige seguros?
+30. Quais seguros são obrigatórios?

@@ -1,0 +1,37 @@
+CONTRATO 195/2022 - LICENCIAMENTO SQL SERVER
+
+CONTRATANTE: Corporação ABC Sistemas LTDA
+CNPJ: 11.222.333/0001-44
+
+CONTRATADA: Microsoft Licenciamento Brasil
+CNPJ: 55.666.777/0001-88
+
+OBJETO: Licenciamento de SQL Server Enterprise Edition para ambiente de produção
+
+VALOR TOTAL: R$ 280.000,00 (duzentos e oitenta mil reais)
+
+FORMA DE PAGAMENTO: Pagamento anual antecipado
+
+PRAZO DE VIGÊNCIA: 24 (vinte e quatro) meses
+
+DATA DE INÍCIO: 15/03/2022
+DATA DE TÉRMINO: 14/03/2024
+
+QUANTIDADE DE LICENÇAS: 10 (dez) licenças
+
+CLÁUSULAS:
+
+CLÁUSULA PRIMEIRA - ESPECIFICAÇÕES TÉCNICAS
+SQL Server Enterprise Edition 2022, incluindo suporte técnico Premium.
+
+CLÁUSULA SEGUNDA - SUPORTE
+Suporte técnico 24/7 com SLA de 2 horas para problemas críticos.
+
+CLÁUSULA TERCEIRA - ATUALIZAÇÕES
+Direito a todas as atualizações e patches de segurança durante a vigência.
+
+CLÁUSULA QUARTA - COMPLIANCE
+O software está em conformidade com as normas LGPD para proteção de dados.
+
+CLÁUSULA QUINTA - RESCISÃO
+Possibilidade de rescisão com aviso prévio de 60 dias, sem multas.

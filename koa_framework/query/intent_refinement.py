@@ -2,6 +2,7 @@ import os
 from typing import Dict, Any
 
 import google.generativeai as genai
+from koa_framework.config import KOAConfig
 
 
 class IntentRefinementLLM:
@@ -36,9 +37,12 @@ class IntentRefinementLLM:
         - "filters" (lista de dicts)
         - "expected_answer_type" (ex.: "lista", "valor_unico", "explicacao")
         """
+        domain_description = KOAConfig.get_domain_description()
+        entity_examples = KOAConfig.get_entity_examples()
+        
         system = (
-            "You are an assistant that unpacks and structures user questions "
-            "about contracts and ontologies in Prolog. "
+            f"You are an assistant that unpacks and structures user questions "
+            f"about {domain_description}. "
             "Return a JSON object only."
         )
 
@@ -49,8 +53,8 @@ User question:
 {user_question}
 
 1. Summarize the main goal of the question.
-2. Identify the main entities involved (e.g. contract, party, clause, risk).
-3. Identify filters (such as date ranges, contract ids, parties, domains).
+2. Identify the main entities involved (e.g. {entity_examples}).
+3. Identify filters (such as date ranges, ids, specific values, domains).
 4. Infer the expected answer type (single value, list of values, explanation).
 
 Return the result as a JSON object with keys:

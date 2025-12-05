@@ -47,9 +47,9 @@ from .query.clarification_engine import ClarificationEngine, ConversationalQuery
 from .graph import (
     Neo4jEngine,
     GraphQueryResult,
-    SemanticGraphBuilder,
+    BaseSemanticGraphBuilder,
     SemanticRelation,
-    SemanticQueryEngine,
+    BaseSemanticQueryEngine,
     SemanticSearchResult,
 )
 
@@ -87,8 +87,8 @@ __all__ = [
     # Graph module
     "Neo4jEngine",
     "GraphQueryResult",
-    "SemanticGraphBuilder",
+    "BaseSemanticGraphBuilder",
     "SemanticRelation",
-    "SemanticQueryEngine",
+    "BaseSemanticQueryEngine",
     "SemanticSearchResult",
 ]

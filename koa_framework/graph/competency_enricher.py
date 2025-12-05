@@ -33,29 +33,47 @@ class CompetencyRelation:
 
 
 class CompetencyGraphEnricher:
-    """Thin compatibility wrapper delegating to `CompetencyEnricher`.
+    """Thin compatibility wrapper delegating to a competency enricher.
 
     Provides the legacy methods `enrich_from_productions()` and
     `print_statistics()` by delegating execution to the actual implementation.
+    
+    For academic domain, pass AcademicCompetencyEnricher as enricher_class.
     """
 
-    def __init__(self, engine=None, questions_path: Optional[str] = None, **kwargs):
+    def __init__(self, engine=None, questions_path: Optional[str] = None, enricher_class=None, **kwargs):
         self.engine = engine
         self.questions_path = questions_path
-        # Usa CompetencyEnricher diretamente para evitar recursão
+        self.enricher_class = enricher_class
+        # Usa enricher_class fornecido ou BaseCompetencyEnricher como fallback
         self._enricher = None  # Lazy initialization
 
     def _get_enricher(self):
         """Lazy initialization to avoid circular imports."""
         if self._enricher is None:
-            self._enricher = CompetencyEnricher(
-                engine=self.engine,
-                questions_path=self.questions_path
-            )
+            if self.enricher_class:
+                # Use provided enricher class (e.g., AcademicCompetencyEnricher)
+                self._enricher = self.enricher_class(
+                    engine=self.engine,
+                    questions_path=self.questions_path
+                )
+            else:
+                # Default to BaseCompetencyEnricher (will fail if abstract methods not implemented)
+                import warnings
+                warnings.warn(
+                    "CompetencyGraphEnricher initialized without enricher_class. "
+                    "For academic domain, pass AcademicCompetencyEnricher. "
+                    "Using BaseCompetencyEnricher which requires abstract method implementation.",
+                    UserWarning
+                )
+                self._enricher = BaseCompetencyEnricher(
+                    engine=self.engine,
+                    questions_path=self.questions_path
+                )
         return self._enricher
 
     def enrich_from_productions(self, limit: Optional[int] = None, batch_size: Optional[int] = None) -> Dict[str, Any]:
-        return self._get_enricher().enrich_from_productions(limit=limit, batch_size=batch_size)
+        return self._get_enricher().enrich_from_nodes(limit=limit, batch_size=batch_size)
 
     def print_statistics(self):
         try:
@@ -139,8 +157,12 @@ Output only the Turtle/TTL content:"""
         return llm.generate(prompt, system_prompt=system_prompt, max_tokens=3000)
 
 
-class CompetencyEnricher:
-    """Alias for CompetencyGraphEnricher for backward compatibility."""
+class BaseCompetencyEnricher:
+    """Base class for Competency Enrichers.
+    
+    Provides the skeleton for fetching nodes and analyzing them with LLM.
+    Subclasses must implement _fetch_nodes and _analyze_node.
+    """
     def __init__(
         self,
         engine,  # Neo4jEngine
@@ -215,17 +237,17 @@ class CompetencyEnricher:
             logger.info("✅ LLM local carregado")
         return self._llm
     
-    def enrich_from_productions(
+    def enrich_from_nodes(
         self,
         limit: Optional[int] = None,
         batch_size: Optional[int] = None
     ) -> Dict[str, Any]:
         """
-        Processa produções e gera relacionamentos baseados em competency questions.
+        Processa nós e gera relacionamentos baseados em competency questions.
         
         Args:
-            limit: Limite de produções a processar (None = todas)
-            batch_size: Número de produções por batch (None = usa config)
+            limit: Limite de nós a processar (None = todas)
+            batch_size: Número de nós por batch (None = usa config)
         
         Returns:
             Estatísticas do processamento
@@ -236,36 +258,38 @@ class CompetencyEnricher:
         if limit is None:
             limit = KOAConfig.get_competency_limit()
         
-        logger.info("🔍 Buscando produções no Neo4j...")
+        logger.info("🔍 Buscando nós no Neo4j...")
         
-        # Busca produções com abstract
-        productions = self._fetch_productions(limit)
-        total = len(productions)
+        # Busca nós
+        nodes = self._fetch_nodes(limit)
+        total = len(nodes)
         
         if total == 0:
-            logger.warning("Nenhuma produção encontrada")
-            return {'productions_processed': 0, 'relations_created': 0}
+            logger.warning("Nenhum nó encontrado")
+            return {'nodes_processed': 0, 'relations_created': 0}
         
-        logger.info(f"📚 Encontradas {total} produções para processar")
+        logger.info(f"📚 Encontrados {total} nós para processar")
         
         all_relations = []
         processed = 0
         
         # Processa em batches
         for i in range(0, total, batch_size):
-            batch = productions[i:i + batch_size]
-            logger.info(f"\n📦 Processando batch {i//batch_size + 1} ({len(batch)} produções)...")
+            batch = nodes[i:i + batch_size]
+            logger.info(f"\n📦 Processando batch {i//batch_size + 1} ({len(batch)} nós)...")
             
-            for prod in batch:
+            for node in batch:
                 try:
-                    relations = self._analyze_production(prod)
+                    relations = self._analyze_node(node)
                     all_relations.extend(relations)
                     processed += 1
                     
                     if relations:
-                        logger.info(f"   ✅ {prod['titulo'][:50]}... → {len(relations)} relações")
+                        # Use generic label for logging (first non-empty value)
+                        label = node.get('id') or node.get('name') or 'Node'
+                        logger.info(f"   ✅ {str(label)[:50]}... → {len(relations)} relações")
                 except Exception as e:
-                    logger.error(f"   ❌ Erro ao processar {prod.get('titulo', 'N/A')}: {e}")
+                    logger.error(f"   ❌ Erro ao processar {node.get('id', 'N/A')}: {e}")
                     continue
         
         # Salva relacionamentos no Neo4j
@@ -273,132 +297,29 @@ class CompetencyEnricher:
         saved = self._save_relations(all_relations)
         
         stats = {
-            'productions_processed': processed,
+            'nodes_processed': processed,
             'relations_discovered': len(all_relations),
             'relations_created': saved,
             'competency_questions_used': len(self.questions)
         }
         
         logger.info("\n📊 Estatísticas:")
-        logger.info(f"   • Produções processadas: {stats['productions_processed']}")
+        logger.info(f"   • Nós processados: {stats['nodes_processed']}")
         logger.info(f"   • Relações descobertas: {stats['relations_discovered']}")
         logger.info(f"   • Relações criadas: {stats['relations_created']}")
         
         return stats
     
-    def _fetch_productions(self, limit: Optional[int]) -> List[Dict]:
-        """Busca produções do Neo4j."""
-        query = """
-        MATCH (prod:Producao)
-        WHERE prod.abstract IS NOT NULL 
-          AND prod.abstract <> '' 
-          AND prod.abstract <> 'N/A'
-          AND size(prod.abstract) > 100
-        OPTIONAL MATCH (prof:Professor)-[:PRODUZIU]->(prod)
-        WITH prod, collect({
-            nome: prof.nome,
-            lattes: prof.lattes
-        }) as autores
-        RETURN 
-            prod.ontologyId as id,
-            prod.titulo as titulo,
-            prod.abstract as abstract,
-            prod.tipo as tipo,
-            prod.ano as ano,
-            prod.area as area,
-            autores
-        ORDER BY prod.ano DESC
-        """ + (f"LIMIT {limit}" if limit else "")
-        
-        result = self.engine.query(query)
-        return [dict(r) for r in result]
+    def _fetch_nodes(self, limit: Optional[int]) -> List[Dict]:
+        """Busca nós do Neo4j. Deve ser implementado pela subclasse."""
+        raise NotImplementedError("Subclasses devem implementar _fetch_nodes")
     
-    def _analyze_production(self, production: Dict) -> List[CompetencyRelation]:
+    def _analyze_node(self, node: Dict) -> List[CompetencyRelation]:
         """
-        Analisa uma produção usando competency questions e LLM.
-        
-        Args:
-            production: Dicionário com dados da produção
-        
-        Returns:
-            Lista de CompetencyRelation descobertos
+        Analisa um nó usando competency questions e LLM.
+        Deve ser implementado pela subclasse.
         """
-        llm = self._get_llm()
-        
-        # Monta contexto da produção
-        titulo = production.get('titulo', '')
-        abstract = production.get('abstract', '')
-        autores = production.get('autores', [])
-        area = production.get('area', '')
-        
-        # Monta prompt com competency questions
-        questions_text = "\n".join([f"  {i+1}. {q}" for i, q in enumerate(self.questions)])
-        autores_text = ", ".join([a['nome'] for a in autores if a.get('nome')])
-        
-        # Carrega prompts dos templates
-        system_prompt = self._prompt_manager.get_prompt('competency_system')
-        
-        prompt = self._prompt_manager.get_prompt(
-            'competency_analysis',
-            titulo=titulo,
-            autores_text=autores_text,
-            area=area,
-            abstract_preview=abstract[:500] if abstract else '',
-            questions_text=questions_text
-        )
-        
-        try:
-            response = llm.generate(
-                prompt=prompt,
-                system_prompt=system_prompt,
-                temperature=KOAConfig.get_temperature(),
-                max_tokens=KOAConfig.get_max_tokens()
-            )
-            
-            # Parse resposta
-            response = response.strip()
-            if response.startswith("```"):
-                response = response.split("```")[1]
-                if response.startswith("json"):
-                    response = response[4:]
-                response = response.strip()
-            
-            data = json.loads(response)
-            relations_data = data.get('relations', [])
-            
-            # Converte para CompetencyRelation
-            relations = []
-            for rel_data in relations_data:
-                try:
-                    relation = CompetencyRelation(
-                        tipo=rel_data['tipo'],
-                        origem=rel_data['origem'],
-                        origem_tipo=rel_data['origem_tipo'],
-                        destino=rel_data['destino'],
-                        destino_tipo=rel_data['destino_tipo'],
-                        explicacao=rel_data['explicacao'],
-                        confianca=rel_data['confianca'],
-                        competency_question_id=rel_data.get('competency_question_id', 'CQ_GERAL'),
-                        metadata={
-                            'producao_id': production['id'],
-                            'producao_titulo': titulo,
-                            'ano': production.get('ano')
-                        }
-                    )
-                    relations.append(relation)
-                except KeyError as e:
-                    logger.debug(f"Relação inválida (falta campo {e}): {rel_data}")
-                    continue
-            
-            return relations
-        
-        except json.JSONDecodeError as e:
-            logger.error(f"Erro ao parsear JSON: {e}")
-            logger.debug(f"Resposta: {response[:300]}...")
-            return []
-        except Exception as e:
-            logger.error(f"Erro ao analisar produção: {e}")
-            return []
+        raise NotImplementedError("Subclasses devem implementar _analyze_node")
     
     def _save_relations(self, relations: List[CompetencyRelation]) -> int:
         """
@@ -427,7 +348,7 @@ class CompetencyEnricher:
                     r.explicacao = $explicacao,
                     r.confianca = $confianca,
                     r.competency_question_id = $cq_id,
-                    r.producao_fonte = $producao_id,
+                    r.source_node_id = $source_id,
                     r.created_at = datetime()
                 RETURN r
                 """
@@ -438,7 +359,7 @@ class CompetencyEnricher:
                     'explicacao': rel.explicacao,
                     'confianca': rel.confianca,
                     'cq_id': rel.competency_question_id,
-                    'producao_id': rel.metadata.get('producao_id')
+                    'source_id': rel.metadata.get('source_node_id') or rel.metadata.get('producao_id')  # backward compat
                 })
                 
                 if result and len(result) > 0:
@@ -452,9 +373,10 @@ class CompetencyEnricher:
     
     def _ensure_node(self, nome: str, tipo: str):
         """Garante que nó existe (cria se não existir)."""
-        # Para alguns tipos, o nó já deve existir (Professor, Producao)
-        # Para outros (Conceito, Area, Problema), podemos criar
-        if tipo in ['Conceito', 'Area', 'Problema', 'Domínio']:
+        # Some types should already exist (main domain nodes)
+        # Others (Conceito, Area, Problema, Domínio) can be created on-the-fly
+        creatable_types = ['Conceito', 'Area', 'Problema', 'Domínio', 'Topic', 'Category']
+        if tipo in creatable_types:
             query = f"""
             MERGE (n:{tipo} {{nome: $nome}})
             ON CREATE SET n.id = $id, n.created_by = 'competency_enricher'

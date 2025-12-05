@@ -27,7 +27,7 @@ class LocalLLMAdapter:
     
     def __init__(
         self, 
-        model_name: str = "Qwen/Qwen2.5-3B-Instruct",
+        model_name: str = "qwen2.5:3b",  # Nome do modelo no formato Ollama
         force_cpu: bool = False,
         use_ollama: bool = True
     ):
@@ -35,7 +35,7 @@ class LocalLLMAdapter:
         Inicializa adapter com LocalLLM.
         
         Args:
-            model_name: Nome do modelo (HuggingFace ou Ollama)
+            model_name: Nome do modelo (Ollama format: qwen2.5:3b ou HuggingFace: Qwen/Qwen2.5-3B-Instruct)
             force_cpu: Força uso de CPU (apenas HuggingFace)
             use_ollama: Se True, usa Ollama (GPU). Se False, usa HuggingFace
         """

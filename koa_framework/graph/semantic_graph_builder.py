@@ -1,17 +1,23 @@
 """
-Semantic Graph Builder - Constrói ontologias semânticas em Neo4j usando LLM.
+Semantic Graph Builder - Base class for building semantic ontologies in Neo4j using LLM.
 
-Equivalente ao semantic_ontology_builder.py mas integrado ao KOA Framework.
-Permite descoberta genérica de relacionamentos via LLM.
+This is a generic base class. Domain-specific implementations should:
+1. Inherit from BaseSemanticGraphBuilder
+2. Implement abstract methods for document/node handling
+3. Define domain-specific properties and relationships
+
+Use KOAConfig for domain customization.
 """
 
 from typing import List, Dict, Any, Optional, Callable
 from dataclasses import dataclass
+from abc import ABC, abstractmethod
 import json
 import logging
 from pathlib import Path
 
 from .neo4j_engine import Neo4jEngine, normalize_relationship_type
+from koa_framework.config import KOAConfig
 
 
 logger = logging.getLogger(__name__)
@@ -36,40 +42,31 @@ class SemanticRelation:
         }
 
 
-class SemanticGraphBuilder:
+class BaseSemanticGraphBuilder(ABC):
     """
-    Constrói ontologia semântica em Neo4j usando LLM.
+    Base class for building semantic ontologies in Neo4j using LLM.
     
-    Fluxo:
-    1. Extrai conceitos de documentos/artigos
-    2. LLM descobre relacionamentos entre conceitos
-    3. Armazena em Neo4j como grafo semântico
+    Flow:
+    1. Extract concepts from documents/nodes
+    2. LLM discovers relationships between concepts
+    3. Store in Neo4j as semantic graph
     
-    Tipos de relacionamento são descobertos LIVREMENTE pelo LLM,
-    não limitados a categorias pré-definidas.
+    Relationship types are discovered FREELY by LLM,
+    not limited to predefined categories.
+    
+    Subclasses must implement:
+    - _create_domain_indexes(): Create domain-specific indexes
+    - add_document(): Add document with domain-specific properties
     
     Example:
         ```python
-        from koa_framework.graph import Neo4jEngine, SemanticGraphBuilder
-        
-        engine = Neo4jEngine()
-        builder = SemanticGraphBuilder(
-            engine=engine,
-            llm_discover_func=my_gemini_function
-        )
-        
-        # Adiciona artigo
-        builder.add_document(
-            doc_id="art_123",
-            titulo="Deep Learning Applications",
-            conceitos=["deep_learning", "neural_networks", "computer_vision"]
-        )
-        
-        # Descobre relacionamentos
-        builder.discover_relations(["deep_learning", "machine_learning", "ai"])
-        
-        # Estatísticas
-        stats = builder.get_statistics()
+        class AcademicGraphBuilder(BaseSemanticGraphBuilder):
+            def _create_domain_indexes(self):
+                self.engine.create_index("Producao", "ontologyId")
+            
+            def add_document(self, doc_id, titulo, conceitos, **kwargs):
+                # Domain-specific implementation
+                ...
         ```
     """
     
@@ -96,14 +93,22 @@ class SemanticGraphBuilder:
         self._create_indexes()
     
     def _create_indexes(self):
-        """Cria índices necessários."""
+        """Creates necessary indexes (generic + domain-specific)."""
         try:
+            # Generic indexes
             self.engine.create_constraint("Conceito", "id", "UNIQUE")
             self.engine.create_index("Conceito", "nome")
-            self.engine.create_index("Producao", "ontologyId")
-            logger.info("Indexes created")
+            logger.info("Generic indexes created")
+            
+            # Domain-specific indexes
+            self._create_domain_indexes()
         except Exception as e:
             logger.warning(f"Could not create indexes: {e}")
+    
+    @abstractmethod
+    def _create_domain_indexes(self):
+        """Creates domain-specific indexes. Must be implemented by subclasses."""
+        pass
     
     # =========================================================================
     # Document/Concept Management
@@ -143,56 +148,27 @@ class SemanticGraphBuilder:
                 merge=True
             )
     
+    @abstractmethod
     def add_document(
         self,
         doc_id: str,
-        titulo: str,
         conceitos: List[str],
-        abstract: Optional[str] = None,
-        ano: Optional[int] = None,
-        tipo: str = "Artigo",
-        relevancia: float = 1.0,
-        area_conhecimento: Optional[str] = None
+        **kwargs
     ):
         """
-        Adiciona documento e seus conceitos ao grafo.
+        Adds document and its concepts to the graph.
+        
+        Domain-specific implementation must:
+        1. Create document node with domain properties
+        2. Add concepts using add_concept()
+        3. Create relationships between document and concepts
         
         Args:
-            doc_id: ID único do documento
-            titulo: Título
-            conceitos: Lista de IDs de conceitos
-            abstract: Resumo
-            ano: Ano de publicação
-            tipo: Tipo de produção
-            relevancia: Relevância base dos conceitos
-            area_conhecimento: Área de conhecimento
+            doc_id: Unique document ID
+            conceitos: List of concept IDs
+            **kwargs: Domain-specific properties (title, abstract, year, etc.)
         """
-        # Cria node de produção
-        prod_props = {
-            'ontologyId': doc_id,
-            'titulo': titulo,
-            'tipo': tipo
-        }
-        if abstract:
-            prod_props['abstract'] = abstract
-        if ano:
-            prod_props['anoPublicado'] = ano
-        
-        self.engine.create_node("Producao", prod_props, merge=True)
-        
-        # Adiciona conceitos e relacionamentos MENCIONA
-        for conceito_id in conceitos:
-            # Cria conceito
-            self.add_concept(conceito_id, area_conhecimento=area_conhecimento)
-            
-            # Cria relacionamento MENCIONA
-            self.engine.create_relationship(
-                "Producao", "ontologyId", doc_id,
-                "Conceito", "id", conceito_id,
-                "MENCIONA",
-                rel_properties={'relevancia': relevancia},
-                merge=True
-            )
+        pass
     
     # =========================================================================
     # Semantic Relations Discovery
@@ -330,23 +306,26 @@ class SemanticGraphBuilder:
     
     def get_statistics(self) -> Dict[str, Any]:
         """
-        Retorna estatísticas da ontologia semântica.
+        Returns statistics of the semantic ontology.
         
         Returns:
-            Dict com estatísticas detalhadas
+            Dict with detailed statistics
         """
         stats = {}
         
-        # Contagens básicas
-        stats['total_conceitos'] = self.engine.get_node_count("Conceito")
-        stats['total_producoes'] = self.engine.get_node_count("Producao")
-        stats['total_areas'] = self.engine.get_node_count("AreaConhecimento")
-        stats['total_mencoes'] = self.engine.get_relationship_count("MENCIONA")
+        # Basic counts
+        node_label = KOAConfig.get_node_label()
+        relation_type = KOAConfig.get_relation_type()
         
-        # Descobre todos os tipos de relacionamentos semânticos
-        query = """
+        stats['total_conceitos'] = self.engine.get_node_count("Conceito")
+        stats['total_documents'] = self.engine.get_node_count(node_label)
+        stats['total_areas'] = self.engine.get_node_count("AreaConhecimento")
+        stats['total_main_relations'] = self.engine.get_relationship_count(relation_type)
+        
+        # Discover all semantic relationship types
+        query = f"""
         MATCH ()-[r]->()
-        WHERE type(r) <> 'MENCIONA' AND type(r) <> 'PERTENCE_A'
+        WHERE type(r) <> '{relation_type}' AND type(r) <> 'PERTENCE_A'
         RETURN type(r) as tipo, count(r) as total
         ORDER BY total DESC
         LIMIT 20
@@ -358,10 +337,10 @@ class SemanticGraphBuilder:
             for r in result
         ]
         
-        # Total de relacionamentos semânticos
-        query_total = """
+        # Total semantic relationships
+        query_total = f"""
         MATCH ()-[r]->()
-        WHERE type(r) <> 'MENCIONA' AND type(r) <> 'PERTENCE_A'
+        WHERE type(r) <> '{relation_type}' AND type(r) <> 'PERTENCE_A'
         RETURN count(r) as total
         """
         result_total = self.engine.query(query_total)
@@ -383,19 +362,21 @@ class SemanticGraphBuilder:
         return stats
     
     def print_statistics(self):
-        """Imprime estatísticas formatadas."""
+        """Prints formatted statistics."""
         stats = self.get_statistics()
+        node_label = KOAConfig.get_node_label()
+        relation_type = KOAConfig.get_relation_type()
         
         print("\n" + "="*80)
-        print("ESTATÍSTICAS DA ONTOLOGIA SEMÂNTICA")
+        print("SEMANTIC ONTOLOGY STATISTICS")
         print("="*80)
         
-        print(f"\n📊 Contagens:")
-        print(f"  - Conceitos: {stats['total_conceitos']}")
-        print(f"  - Produções: {stats['total_producoes']}")
-        print(f"  - Áreas de conhecimento: {stats['total_areas']}")
-        print(f"  - Menções (MENCIONA): {stats['total_mencoes']}")
-        print(f"  - Relações semânticas: {stats['total_relacoes_semanticas']}")
+        print(f"\n📊 Counts:")
+        print(f"  - Concepts: {stats['total_conceitos']}")
+        print(f"  - Documents ({node_label}): {stats['total_documents']}")
+        print(f"  - Knowledge areas: {stats['total_areas']}")
+        print(f"  - Main relations ({relation_type}): {stats['total_main_relations']}")
+        print(f"  - Semantic relations: {stats['total_relacoes_semanticas']}")
         
         print(f"\n🔗 Top 10 tipos de relacionamentos descobertos:")
         for i, rel in enumerate(stats['top_relation_types'][:10], 1):

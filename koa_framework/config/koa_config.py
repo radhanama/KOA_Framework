@@ -191,3 +191,30 @@ class KOAConfig:
             return os.getenv("KOA_ENABLE_PROLOG_ENRICHMENT", "false").lower() == "true"
 
         return False
+    
+    # ===== Domain Configuration =====
+    
+    @staticmethod
+    def get_node_label() -> str:
+        """Main node label (ex: Document, Contract, Production)."""
+        return os.getenv("KOA_NODE_LABEL", "Document")
+    
+    @staticmethod
+    def get_relation_type() -> str:
+        """Main relationship type (ex: MENTIONS, CONTAINS)."""
+        return os.getenv("KOA_RELATION_TYPE", "MENTIONS")
+    
+    @staticmethod
+    def get_domain_description() -> str:
+        """Descrição do domínio para prompts (ex: 'contracts and ontologies', 'academic productions')."""
+        return os.getenv("KOA_DOMAIN_DESCRIPTION", "knowledge graphs and documents")
+    
+    @staticmethod
+    def get_entity_examples() -> str:
+        """Exemplos de entidades para prompts (ex: 'contract, party', 'article, author')."""
+        return os.getenv("KOA_ENTITY_EXAMPLES", "document, entity, concept, domain")
+    
+    @staticmethod
+    def get_entity_examples() -> str:
+        """Exemplos de entidades para prompts (ex: 'contract, party', 'article, author')."""
+        return os.getenv("KOA_ENTITY_EXAMPLES", "article, author, concept, area")
