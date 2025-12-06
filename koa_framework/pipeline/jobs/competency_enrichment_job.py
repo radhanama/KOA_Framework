@@ -17,17 +17,17 @@ class CompetencyEnrichmentJob(Job):
     Processa nós e gera relacionamentos baseados em perguntas
     de competência usando LLM local.
     
+    Extrai do Box:
+    - neo4j_driver: Driver Neo4j
+    - questions_path (opcional): Caminho do arquivo de perguntas
+    - enricher_class (opcional): Classe do enricher de competência
+    
     Para domínio acadêmico, passe AcademicCompetencyEnricher como enricher_class.
     """
     
-    def __init__(self, questions_path: str = None, enricher_class=None):
-        """
-        Args:
-            questions_path: Caminho para arquivo de competency questions (None = usa config)
-            enricher_class: Classe do enricher específico (e.g., AcademicCompetencyEnricher)
-        """
-        self.questions_path = questions_path
-        self.enricher_class = enricher_class
+    def __init__(self):
+        """Inicializa job sem parâmetros (tudo vem do Box)."""
+        pass
     
     def validate(self, box: Box) -> bool:
         """Valida se há driver Neo4j disponível no box."""
@@ -37,7 +37,10 @@ class CompetencyEnrichmentJob(Job):
         """Executa o enriquecimento baseado em competency questions."""
         logger.info("=== Competency Question Enrichment ===")
         
+        # Extrair do Box
         driver = box.artifacts['neo4j_driver']
+        questions_path = box.artifacts.get('questions_path')
+        enricher_class = box.artifacts.get('enricher_class')
         
         # Criar Neo4jEngine do KOA Framework
         logger.info("🔌 Conectando via KOA Neo4jEngine...")
@@ -47,8 +50,8 @@ class CompetencyEnrichmentJob(Job):
         logger.info("🔧 Inicializando UnifiedEnricher...")
         ue = BaseUnifiedEnricher(config=KOAConfig(), prompt_manager=PromptManager())
         
-        if self.enricher_class:
-            logger.info(f"🔧 Usando enricher: {self.enricher_class.__name__}")
+        if enricher_class:
+            logger.info(f"🔧 Usando enricher: {enricher_class.__name__}")
         else:
             logger.info("⚠️  Nenhum enricher_class fornecido, usando BaseCompetencyEnricher")
             logger.info("⚠️  Para domínio acadêmico, passe AcademicCompetencyEnricher")
@@ -56,8 +59,8 @@ class CompetencyEnrichmentJob(Job):
         # Executar competency enrichment
         stats, enricher = ue.run_competency_enrichment(
             engine=engine,
-            questions_path=self.questions_path,
-            enricher_class=self.enricher_class
+            questions_path=questions_path,
+            enricher_class=enricher_class
         )
         
         logger.info(f"\n✓ Competency Enrichment concluído:")

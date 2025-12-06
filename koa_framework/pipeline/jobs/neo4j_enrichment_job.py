@@ -14,21 +14,16 @@ class Neo4jEnrichmentJob(Job):
     """
     Job para construção de grafo semântico no Neo4j.
     
-    Aceita qualquer enricher que implemente run_neo4j_semantic_graph().
-    Para uso acadêmico, use AcademicUnifiedEnricher do QuemPUC.
+    Extrai do Box:
+    - neo4j_driver: Driver Neo4j
+    - enricher (opcional): Enricher específico do domínio
+    - batch_size (opcional): Tamanho dos batches
+    - limit (opcional): Limite de documentos
     """
     
-    def __init__(self, enricher=None, batch_size: int = None, limit: int = None):
-        """
-        Args:
-            enricher: Enricher instance (deve ter run_neo4j_semantic_graph())
-                     Se None, usa BaseUnifiedEnricher (genérico)
-            batch_size: Tamanho dos batches para descoberta semântica (None = usa config)
-            limit: Limite de documentos a processar (None = usa config ou todas)
-        """
-        self.enricher = enricher
-        self.batch_size = batch_size or KOAConfig.get_neo4j_batch_size()
-        self.limit = limit if limit is not None else KOAConfig.get_neo4j_limit()
+    def __init__(self):
+        """Inicializa job sem parâmetros (tudo vem do Box)."""
+        pass
     
     def validate(self, box: Box) -> bool:
         """Valida se há driver Neo4j disponível no box."""
@@ -38,26 +33,32 @@ class Neo4jEnrichmentJob(Job):
         """Executa a construção do grafo semântico."""
         logger.info("=== Construção de Grafo Semântico no Neo4j ===")
         
+        # Extrair do Box
         driver = box.artifacts['neo4j_driver']
+        enricher = box.artifacts.get('enricher')
+        batch_size = box.artifacts.get('batch_size') or KOAConfig.get_neo4j_batch_size()
+        limit = box.artifacts.get('limit')
+        if limit is None:
+            limit = KOAConfig.get_neo4j_limit()
         
         # Usar enricher fornecido ou criar um genérico
-        if self.enricher is None:
+        if enricher is None:
             logger.info("⚠️  Nenhum enricher fornecido, usando BaseUnifiedEnricher genérico")
             logger.info("⚠️  Para domínio acadêmico, use AcademicUnifiedEnricher")
-            self.enricher = BaseUnifiedEnricher(config=KOAConfig(), prompt_manager=PromptManager())
+            enricher = BaseUnifiedEnricher(config=KOAConfig(), prompt_manager=PromptManager())
         
         # Executar enriquecimento Neo4j
-        logger.info(f"🔧 Usando enricher: {type(self.enricher).__name__}")
+        logger.info(f"🔧 Usando enricher: {type(enricher).__name__}")
         
-        if not hasattr(self.enricher, 'run_neo4j_semantic_graph'):
+        if not hasattr(enricher, 'run_neo4j_semantic_graph'):
             raise AttributeError(
-                f"Enricher {type(self.enricher).__name__} must implement run_neo4j_semantic_graph()"
+                f"Enricher {type(enricher).__name__} must implement run_neo4j_semantic_graph()"
             )
         
-        documents_processed = self.enricher.run_neo4j_semantic_graph(
+        documents_processed = enricher.run_neo4j_semantic_graph(
             driver=driver,
-            batch_size=self.batch_size,
-            limit=self.limit
+            batch_size=batch_size,
+            limit=limit
         )
         
         logger.info(f"✓ {documents_processed} documentos processados")
