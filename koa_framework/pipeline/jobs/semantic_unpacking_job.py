@@ -1,7 +1,26 @@
 from koa_framework.pipeline.job import Job
 from koa_framework.pipeline.box import Box
-from koa_framework.competency.questions import CompetencyQuestionParser
 import os
+import yaml
+
+
+class CompetencyQuestionParser:
+    """Simple parser for competency questions."""
+    
+    def parse_to_yaml(self, input_file: str) -> str:
+        """Parse competency questions file to YAML format."""
+        with open(input_file, 'r', encoding='utf-8') as f:
+            lines = [line.strip() for line in f if line.strip()]
+        
+        # Create YAML structure
+        data = {
+            'competency_questions': lines,
+            'domain': 'contracts',
+            'language': 'pt-BR'
+        }
+        
+        return yaml.dump(data, allow_unicode=True, default_flow_style=False)
+
 
 class SemanticUnpackingJob(Job):
     """

@@ -5,9 +5,6 @@ from .semantic_bridge_job import SemanticBridgeJob
 from .query_engine_job import QueryEngineJob
 from .semantic_refinement_job import SemanticRefinementJob
 from .bootstrap_guided_onboarding_job import BootstrapGuidedOnboardingJob
-from .neo4j_enrichment_job import Neo4jEnrichmentJob
-from .prolog_enrichment_job import PrologEnrichmentJob
-from .competency_enrichment_job import CompetencyEnrichmentJob
 
 __all__ = [
     'OnboardingJob',
@@ -17,7 +14,4 @@ __all__ = [
     'QueryEngineJob',
     'SemanticRefinementJob',
     'BootstrapGuidedOnboardingJob',
-    'Neo4jEnrichmentJob',
-    'PrologEnrichmentJob',
-    'CompetencyEnrichmentJob',
 ]
