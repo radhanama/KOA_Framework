@@ -4,7 +4,9 @@
 
 ## 🎯 Visão Geral
 
-KOA Framework combina **ontologias** (Prolog e Neo4j) com **LLMs** para criar sistemas de Q&A semânticos sobre domínios específicos.
+KOA Framework é um **framework domain-agnostic** que combina **ontologias** (Prolog e Neo4j) com **LLMs** para criar sistemas de Q&A semânticos sobre domínios específicos.
+
+O framework fornece abstrações genéricas, enquanto **instances** implementam a lógica específica de cada domínio (acadêmico, jurídico, etc).
 
 ### 🏗️ Arquitetura de Pipeline
 
@@ -27,6 +29,24 @@ Documentos → Onboarding → Bootstrap → Semantic → Bridge → Query
 - **SemanticBridgeJob**: Mapeia perguntas para ontologia
 - **QueryEngineJob**: Inicializa motor de consultas
 
+### 🏛️ Domain-Agnostic Architecture
+
+**Core Framework** (`koa_framework/`): Fornece componentes genéricos reutilizáveis
+**Instances** (`instances/`): Implementações específicas de domínio
+
+```
+KOA_Framework/
+├── koa_framework/      # Core genérico (SEM lógica de domínio)
+│   ├── graph/         # Graph operations (generic)
+│   ├── query/         # Query engine (configurable)
+│   └── config/        # Configuration (environment-based)
+└── instances/         # Domain-specific implementations
+    ├── academic/      # Domínio acadêmico (Produções, Professores)
+    └── contracts/     # Domínio jurídico (Contratos, Cláusulas)
+```
+
+Ver `instances/README.md` para detalhes sobre criação de novas instances.
+
 ### Módulos Principais
 
 ```
@@ -42,8 +62,9 @@ koa_framework/
 ├── onboarding/       # Geração de ontologias via LLM
 ├── competency/       # Perguntas de competência
 ├── prolog/          # Motor Prolog
-├── graph/           # Graph databases (Neo4j)
+├── graph/           # Graph databases (Neo4j) - Generic
 ├── query/           # 🆕 Busca híbrida + Clarification Engine
+├── config/          # 🆕 Configuração baseada em environment
 └── utils/           # 🆕 Utilitários (Prolog parser, etc.)
 ```
 
@@ -96,6 +117,62 @@ result = pipeline.run(Box())
 
 print(f"Ontologia salva em: {result.ontology_bootstrap_file}")
 ```
+
+## 🏢 Instâncias de Domínio
+
+O KOA Framework separa código genérico de implementações específicas:
+
+```
+koa_framework/  → Framework genérico (domain-agnostic)
+instances/      → Implementações de domínio (produção-ready)
+examples/       → Tutoriais e demonstrações
+```
+
+### Instância de Contratos 📋
+
+Implementação completa para análise de contratos públicos brasileiros:
+
+```bash
+# Executar pipeline de contratos
+cd instances/contracts
+python run_pipeline.py
+
+# Opções disponíveis:
+# 1. Pipeline completo (6 etapas)
+# 2. Pipeline parcial (escolher etapas)
+# 3. Apenas criar dados de exemplo
+```
+
+**Características:**
+- ✅ Prompts otimizados para contratos brasileiros
+- ✅ Conhecimento de Lei 8.666/93, Lei 14.133/2021, LGPD
+- ✅ Formato brasileiro (CNPJ, R$, DD/MM/YYYY)
+- ✅ 30 perguntas de competência pré-configuradas
+- ✅ Pronto para produção
+
+**Documentação:** Ver `instances/contracts/README.md`
+
+### Criar Nova Instância
+
+```bash
+# 1. Criar estrutura
+mkdir -p instances/my_domain
+
+# 2. Usar template
+cp -r instances/contracts/* instances/my_domain/
+
+# 3. Customizar
+# - config.py (configurações do domínio)
+# - prompts.py (prompts específicos)
+# - run_pipeline.py (workflow)
+
+# 4. Executar
+python instances/my_domain/run_pipeline.py
+```
+
+**Guia completo:** Ver `INSTANCES_GUIDE.md`
+
+---
     ),
     SemanticBridgeJob(output_dir="./bridge"),
     QueryEngineJob()

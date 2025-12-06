@@ -49,3 +49,5 @@ secrets/
 tmp/
 temp/
 *.tmp
+
+data

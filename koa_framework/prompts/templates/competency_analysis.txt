@@ -1,43 +1,43 @@
-Analise este artigo científico e identifique relacionamentos semânticos que respondam às competency questions.
+Analyze this document and identify semantic relationships that answer the competency questions.
 
-ARTIGO:
-Título: {titulo}
-Autores: {autores_text}
-Área: {area}
-Abstract: {abstract_preview}
+DOCUMENT:
+Title: {titulo}
+Authors/Contributors: {autores_text}
+Category: {area}
+Content: {abstract_preview}
 
 COMPETENCY QUESTIONS:
 {questions_text}
 
-Identifique relacionamentos que ajudem a responder estas questões, como:
+Identify relationships that help answer these questions, such as:
 
-1. **Expertise**: Autor DOMINA conceito, Autor ESPECIALISTA_EM área
-2. **Colaboração**: Autor1 COLABORA_COM Autor2 (se coautores)
-3. **Conceitos**: Conceito1 RELACIONADO_A Conceito2, Conceito APLICA tecnologia
-4. **Hierarquia**: Conceito_específico É_TIPO_DE Conceito_geral
-5. **Temporal**: Tecnologia_nova EVOLUI_DE Tecnologia_antiga
-6. **Domínio**: Conceito PERTENCE_A_DOMÍNIO área
-7. **Problema**: Conceito RESOLVE problema
+1. **Expertise**: Entity MASTERS concept, Entity EXPERT_IN domain
+2. **Collaboration**: Entity1 COLLABORATES_WITH Entity2
+3. **Concepts**: Concept1 RELATED_TO Concept2, Concept APPLIES technology
+4. **Hierarchy**: Specific_concept IS_TYPE_OF General_concept
+5. **Temporal**: New_item EVOLVES_FROM Old_item
+6. **Domain**: Concept BELONGS_TO_DOMAIN category
+7. **Problem**: Concept SOLVES problem
 
-FORMATO DE SAÍDA (JSON válido):
+OUTPUT FORMAT (valid JSON):
 {{{{
   "relations": [
     {{{{
-      "tipo": "TIPO_RELACAO",
-      "origem": "nome_origem",
-      "origem_tipo": "Professor|Conceito|Area",
-      "destino": "nome_destino",
-      "destino_tipo": "Professor|Conceito|Area|Problema",
-      "explicacao": "Explicação clara (1 linha)",
+      "tipo": "RELATION_TYPE",
+      "origem": "source_name",
+      "origem_tipo": "Entity|Concept|Domain",
+      "destino": "target_name",
+      "destino_tipo": "Entity|Concept|Domain|Problem",
+      "explicacao": "Clear explanation (1 line)",
       "confianca": 0.85,
       "competency_question_id": "CQ01|CQ02|..."
     }}}}
   ]
 }}}}
 
-IMPORTANTE:
-- Foque em relacionamentos que respondem às competency questions
-- Use tipos de relação específicos e descritivos
-- Confiança baseada na clareza da evidência (0.7-0.95)
-- Identifique 5-15 relacionamentos relevantes
-- origem_tipo e destino_tipo devem ser: Professor, Conceito, Area, Problema, ou Domínio
+IMPORTANT:
+- Focus on relationships that answer the competency questions
+- Use specific and descriptive relation types
+- Confidence based on evidence clarity (0.7-0.95)
+- Identify 5-15 relevant relationships
+- origem_tipo and destino_tipo should be: Entity, Concept, Domain, Problem, or Category

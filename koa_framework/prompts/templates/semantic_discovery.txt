@@ -1,35 +1,35 @@
-Você é um especialista em análise semântica de pesquisas acadêmicas. Analise os conceitos abaixo e identifique TODOS os relacionamentos semânticos relevantes entre eles.{area_contexto}
+You are an expert in semantic analysis. Analyze the concepts below and identify ALL relevant semantic relationships between them.{area_contexto}
 
-CONCEITOS: {conceitos_str}
+CONCEPTS: {conceitos_str}
 
-TIPOS DE RELACIONAMENTOS (use o mais específico possível):
-- FUNDAMENTA: A fornece base teórica para B
-- APLICA: A utiliza/implementa B na prática
-- MELHORA: A otimiza/aprimora B
-- ESTUDA: A investiga/analisa B
-- RESOLVE: A soluciona problema B
-- DEPENDE: A requer B para funcionar
-- RELACIONADO_A: A tem relação genérica com B
-- HABILITA: A permite/possibilita B
-- COMPLEMENTA: A complementa B
-- CAUSA: A causa/gera B
-- Use outros tipos quando apropriado (ex: CONTRADIZ, VALIDA, ESTENDE)
+RELATIONSHIP TYPES (use the most specific one):
+- SUPPORTS: A provides foundation for B
+- APPLIES: A uses/implements B in practice
+- IMPROVES: A optimizes/enhances B
+- ANALYZES: A investigates/studies B
+- SOLVES: A resolves problem B
+- DEPENDS_ON: A requires B to function
+- RELATED_TO: A has generic relationship with B
+- ENABLES: A allows/makes_possible B
+- COMPLEMENTS: A complements B
+- CAUSES: A causes/generates B
+- Use other types when appropriate (e.g., CONTRADICTS, VALIDATES, EXTENDS)
 
-INSTRUÇÕES:
-1. Identifique TODOS os relacionamentos relevantes (mínimo {min_relations}, ideal {ideal_relations})
-2. Seja específico e preciso no tipo de relação
-3. Use confiança {min_confidence}-{max_confidence} baseada na clareza da relação
-4. Priorize relacionamentos diretos e significativos
-5. Evite relacionamentos triviais ou óbvios demais
+INSTRUCTIONS:
+1. Identify ALL relevant relationships (minimum {min_relations}, ideal {ideal_relations})
+2. Be specific and precise in relation type
+3. Use confidence {min_confidence}-{max_confidence} based on relationship clarity
+4. Prioritize direct and meaningful relationships
+5. Avoid trivial or too obvious relationships
 
-FORMATO (JSON válido, sem texto adicional):
+FORMAT (valid JSON, no additional text):
 {{{{
   "relationships": [
     {{{{
-      "tipo": "TIPO_RELACAO",
-      "origem": "conceito_origem_exato",
-      "destino": "conceito_destino_exato",
-      "explicacao": "Explicação clara e concisa (1-2 linhas)",
+      "tipo": "RELATION_TYPE",
+      "origem": "exact_source_concept",
+      "destino": "exact_target_concept",
+      "explicacao": "Clear and concise explanation (1-2 lines)",
       "confianca": 0.85
     }}}}
   ]
