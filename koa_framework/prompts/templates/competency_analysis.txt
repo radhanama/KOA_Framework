@@ -9,35 +9,47 @@ Content: {abstract_preview}
 COMPETENCY QUESTIONS:
 {questions_text}
 
-Identify relationships that help answer these questions, such as:
+Identify semantic relationships that help answer these questions.
 
-1. **Expertise**: Entity MASTERS concept, Entity EXPERT_IN domain
-2. **Collaboration**: Entity1 COLLABORATES_WITH Entity2
-3. **Concepts**: Concept1 RELATED_TO Concept2, Concept APPLIES technology
-4. **Hierarchy**: Specific_concept IS_TYPE_OF General_concept
-5. **Temporal**: New_item EVOLVES_FROM Old_item
-6. **Domain**: Concept BELONGS_TO_DOMAIN category
-7. **Problem**: Concept SOLVES problem
+**HOW TO CREATE RELATIONSHIP TYPES:**
+
+1. Read the document and identify how concepts connect
+2. Extract the VERB/ACTION from the text that describes the connection
+3. Use that verb in UPPERCASE Portuguese as the relationship type
+
+Common patterns (use these OR create new ones based on content):
+- Actions: UTILIZA, APLICA, EMPREGA, ADOTA, IMPLEMENTA
+- Effects: GERA, PRODUZ, CAUSA, RESULTA_EM, PROVOCA  
+- Support: FACILITA, AUXILIA, APOIA, SUPORTA, PERMITE
+- Analysis: ESTUDA, ANALISA, INVESTIGA, EXAMINA, EXPLORA
+- Influence: INFLUENCIA, AFETA, IMPACTA, MODIFICA, TRANSFORMA
+- Definition: DEFINE, CARACTERIZA, REPRESENTA, IDENTIFICA
+- Problems: RESOLVE, SOLUCIONA, ATENDE, ENFRENTA
+
+**IMPORTANT**: These are just examples. CREATE NEW types based on the actual text.
+Each document may have unique relationship types not listed above.
 
 OUTPUT FORMAT (valid JSON):
 {{{{
   "relations": [
     {{{{
-      "tipo": "RELATION_TYPE",
+      "tipo": "RELATION_TYPE_FROM_CONTENT",
       "origem": "source_name",
       "origem_tipo": "Entity|Concept|Domain",
       "destino": "target_name",
       "destino_tipo": "Entity|Concept|Domain|Problem",
-      "explicacao": "Clear explanation (1 line)",
+      "explicacao": "Clear explanation showing why this relation exists in the document",
       "confianca": 0.85,
       "competency_question_id": "CQ01|CQ02|..."
     }}}}
   ]
 }}}}
 
-IMPORTANT:
-- Focus on relationships that answer the competency questions
-- Use specific and descriptive relation types
-- Confidence based on evidence clarity (0.7-0.95)
-- Identify 5-15 relevant relationships
-- origem_tipo and destino_tipo should be: Entity, Concept, Domain, Problem, or Category
+CRITICAL RULES:
+1. Relationship types MUST be derived from the document's semantic content
+2. Use Portuguese verbs that describe the actual relationship in the text
+3. DO NOT limit to predefined types - CREATE new ones based on the document
+4. Each relation type should capture a specific semantic meaning from the content
+5. Confidence based on evidence clarity (0.7-0.95)
+6. Identify 5-15 relevant relationships
+7. origem_tipo and destino_tipo: Entity, Concept, Domain, Problem, or Category
