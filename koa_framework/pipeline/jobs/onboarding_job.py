@@ -9,39 +9,50 @@ import os
 class OnboardingJob(Job):
     """
     Job for onboarding documents and persisting the knowledge.
+    
+    Expects in Box:
+        - input_dir: Directory with input documents
+        - persister: Persister instance
+        - use_local_llm: Boolean flag for LLM choice
+        - custom_prompt: Optional custom prompt (default: ONBOARDING_GENERATE_MODEL)
     """
-    def __init__(self, input_dir: str, persister: Persister, use_local_llm: bool = False, custom_prompt: str = None):
-        self.input_dir = input_dir
-        self.persister = persister
-        self.use_local_llm = use_local_llm
-        self.custom_prompt = custom_prompt or ONBOARDING_GENERATE_MODEL
-        # Use LocalLLMAdapter for local, OntologyGenerationAgent for API
-        if use_local_llm:
-            self.llm_adapter = LocalLLMAdapter(use_ollama=True)
-        else:
-            self.llm_adapter = None  # Will use OntologyGenerationAgent per file 
+    def __init__(self):
+        pass
 
     def validate(self, box: Box) -> bool:
         """
         Validates if the input directory exists.
         """
-        return os.path.isdir(self.input_dir)
+        input_dir = getattr(box, 'input_dir', None)
+        return input_dir and os.path.isdir(input_dir)
 
     def execute(self, box: Box) -> Box:
         """
         Executes the onboarding process.
         """
         print("Executing Onboarding Job...")
+        
+        # Get configuration from Box
+        input_dir = box.input_dir
+        persister = box.persister
+        use_local_llm = getattr(box, 'use_local_llm', False)
+        custom_prompt = getattr(box, 'custom_prompt', ONBOARDING_GENERATE_MODEL)
+        
+        # Initialize LLM adapter
+        if use_local_llm:
+            llm_adapter = LocalLLMAdapter(use_ollama=True)
+        else:
+            llm_adapter = None  # Will use OntologyGenerationAgent per file
 
-        for filename in os.listdir(self.input_dir):
+        for filename in os.listdir(input_dir):
             if filename.endswith(".txt"):
-                file_path = os.path.join(self.input_dir, filename)
+                file_path = os.path.join(input_dir, filename)
                 
                 # Generate knowledge using appropriate method
-                if self.use_local_llm:
+                if use_local_llm:
                     with open(file_path, 'r') as f:
                         text_content = f.read()
-                    knowledge_content = self.llm_adapter.generate_knowledge(text_content)
+                    knowledge_content = llm_adapter.generate_knowledge(text_content)
                 else:
                     # Use OntologyGenerationAgent for API-based generation
                     agent = OntologyGenerationAgent(use_local_llm=False)
@@ -49,10 +60,10 @@ class OnboardingJob(Job):
                 
                 # Use the persister to save the knowledge
                 document_id = os.path.splitext(filename)[0]
-                self.persister.save(document_id, knowledge_content)
+                persister.save(document_id, knowledge_content)
                 print(f"  Persisted knowledge for {filename}")
 
         # Store the persister in the box for other jobs to use
-        box.artifacts['persister'] = self.persister
+        box.artifacts['persister'] = persister
         print("Onboarding Job finished.")
         return box

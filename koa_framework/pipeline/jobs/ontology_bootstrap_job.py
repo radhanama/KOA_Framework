@@ -7,10 +7,13 @@ import os
 class OntologyBootstrapJob(Job):
     """
     Job for creating a bootstrap ontology from persisted knowledge.
+    
+    Expects in Box:
+        - output_dir: Directory to save bootstrap file
+        - artifacts['persister']: Persister with knowledge
     """
-    def __init__(self, output_dir: str):
-        self.output_dir = output_dir
-        self.ontology_generator = OntologyGenerator()
+    def __init__(self):
+        pass
 
     def validate(self, box: Box) -> bool:
         """
@@ -23,8 +26,10 @@ class OntologyBootstrapJob(Job):
         Executes the ontology bootstrap process.
         """
         print("Executing Ontology Bootstrap Job...")
-        if not os.path.exists(self.output_dir):
-            os.makedirs(self.output_dir)
+        
+        output_dir = box.output_dir
+        if not os.path.exists(output_dir):
+            os.makedirs(output_dir)
 
         persister = box.artifacts['persister']
         all_knowledge = persister.load_all()
@@ -37,10 +42,11 @@ class OntologyBootstrapJob(Job):
         template_knowledge = next(iter(all_knowledge.values()))
         
         # The generator now receives the raw knowledge content
-        ttl_content = self.ontology_generator.generate_from_knowledge(template_knowledge)
+        ontology_generator = OntologyGenerator()
+        ttl_content = ontology_generator.generate_from_knowledge(template_knowledge)
         
         bootstrap_filename = "koa_ontology_bootstrap.ttl"
-        bootstrap_filepath = os.path.join(self.output_dir, bootstrap_filename)
+        bootstrap_filepath = os.path.join(output_dir, bootstrap_filename)
         
         with open(bootstrap_filepath, 'w') as f:
             f.write(ttl_content)

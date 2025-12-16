@@ -30,10 +30,15 @@ class SemanticBridgeJob(Job):
     The semantic bridge is NOT the CompetencyEnricher class. That class
     requires Neo4j and is for graph-based enrichment. This job follows
     the notebook 5 approach of using LLM to generate OWL/Turtle directly.
+    
+    Expects in Box:
+        - semantic_requirements_file: Path to YAML file
+        - ontology_bootstrap_file: Path to bootstrap ontology
+        - output_dir: Directory to save bridge
+        - use_local_llm: Boolean flag for generation mode
     """
-    def __init__(self, output_file: str, use_local_llm: bool = False):
-        self.output_file = output_file
-        self.use_local_llm = use_local_llm
+    def __init__(self):
+        pass
 
     def validate(self, box: Box) -> bool:
         """
@@ -50,12 +55,16 @@ class SemanticBridgeJob(Job):
         2. Simple mode: Keyword-based mapping (fast, no LLM needed)
         """
         print("Executing Semantic Bridge Job...")
-        output_dir = os.path.dirname(self.output_file)
+        
+        output_dir = box.output_dir
+        output_file = os.path.join(output_dir, "KOA_semantic_bridge.ttl")
+        use_local_llm = getattr(box, 'use_local_llm', False)
+        
         if output_dir and not os.path.exists(output_dir):
             os.makedirs(output_dir)
 
         # Choose generation method
-        if self.use_local_llm:
+        if use_local_llm:
             # Use LLM to generate semantic bridge (like notebook 5)
             bridge_content = self._generate_bridge_with_llm(
                 box.semantic_requirements_file,
@@ -70,11 +79,11 @@ class SemanticBridgeJob(Job):
             )
         
         # Save to file
-        with open(self.output_file, 'w') as f:
+        with open(output_file, 'w') as f:
             f.write(bridge_content)
         
-        box.semantic_bridge_file = self.output_file
-        print(f"  Generated semantic bridge file: {self.output_file}")
+        box.semantic_bridge_file = output_file
+        print(f"  Generated semantic bridge file: {output_file}")
         print("Semantic Bridge Job finished.")
         return box
     

@@ -12,27 +12,17 @@ class BootstrapGuidedOnboardingJob(Job):
     This implements the approach from Notebook 3:
     - Uses the bootstrap ontology schema to guide knowledge extraction
     - Produces more consistent ontologies aligned with predefined structure
+    
+    Expects in Box:
+        - input_dir: Directory with input documents
+        - persister: Persister instance
+        - ontology_bootstrap_file: Path to bootstrap ontology
+        - use_local_llm: Boolean flag for LLM choice
+        - example_ontology_path: Optional example ontology (optional)
     """
     
-    def __init__(self, input_dir: str, persister: Persister, example_ontology_path: str = None, use_local_llm: bool = False):
-        """
-        Initialize bootstrap-guided onboarding.
-        
-        Args:
-            input_dir: Directory with input text documents
-            persister: Persister for saving generated knowledge
-            example_ontology_path: Optional path to example ontology for few-shot learning
-            use_local_llm: Whether to use local LLM instead of API
-        """
-        self.input_dir = input_dir
-        self.persister = persister
-        self.example_ontology_path = example_ontology_path
-        self.use_local_llm = use_local_llm
-        # Use LocalLLMAdapter for local, OntologyGenerationAgent for API
-        if use_local_llm:
-            self.llm_adapter = LocalLLMAdapter(use_ollama=True)
-        else:
-            self.llm_adapter = None  # Will use OntologyGenerationAgent per file
+    def __init__(self):
+        pass
     
     def validate(self, box: Box) -> bool:
         """
@@ -40,8 +30,9 @@ class BootstrapGuidedOnboardingJob(Job):
         - Input directory exists
         - Bootstrap ontology exists in the box
         """
+        input_dir = getattr(box, 'input_dir', None)
         return (
-            os.path.isdir(self.input_dir) and
+            input_dir and os.path.isdir(input_dir) and
             box.ontology_bootstrap_file and
             os.path.isfile(box.ontology_bootstrap_file)
         )
@@ -52,21 +43,33 @@ class BootstrapGuidedOnboardingJob(Job):
         """
         print("Executing Bootstrap-Guided Onboarding Job...")
         
+        # Get configuration from Box
+        input_dir = box.input_dir
+        persister = box.persister
+        use_local_llm = getattr(box, 'use_local_llm', False)
+        example_ontology_path = getattr(box, 'example_ontology_path', None)
+        
+        # Initialize LLM adapter
+        if use_local_llm:
+            llm_adapter = LocalLLMAdapter(use_ollama=True)
+        else:
+            llm_adapter = None  # Will use OntologyGenerationAgent per file
+        
         # Load bootstrap ontology
         with open(box.ontology_bootstrap_file, 'r') as f:
             bootstrap_schema = f.read()
         
         # Load example ontology if provided
         example_ontology = None
-        if self.example_ontology_path and os.path.isfile(self.example_ontology_path):
-            with open(self.example_ontology_path, 'r') as f:
+        if example_ontology_path and os.path.isfile(example_ontology_path):
+            with open(example_ontology_path, 'r') as f:
                 example_ontology = f.read()
-            print(f"  Using example ontology from {self.example_ontology_path}")
+            print(f"  Using example ontology from {example_ontology_path}")
         
         # Process each document
-        for filename in os.listdir(self.input_dir):
+        for filename in os.listdir(input_dir):
             if filename.endswith(".txt"):
-                file_path = os.path.join(self.input_dir, filename)
+                file_path = os.path.join(input_dir, filename)
                 with open(file_path, 'r') as f:
                     text_content = f.read()
                 
@@ -74,16 +77,18 @@ class BootstrapGuidedOnboardingJob(Job):
                 knowledge_content = self._generate_guided_knowledge(
                     text_content,
                     bootstrap_schema,
-                    example_ontology
+                    example_ontology,
+                    use_local_llm,
+                    llm_adapter
                 )
                 
                 # Save using persister
                 document_id = os.path.splitext(filename)[0]
-                self.persister.save(document_id, knowledge_content)
+                persister.save(document_id, knowledge_content)
                 print(f"  Generated bootstrap-guided ontology for {filename}")
         
         # Store persister in box
-        box.artifacts['persister'] = self.persister
+        box.artifacts['persister'] = persister
         print("Bootstrap-Guided Onboarding Job finished.")
         return box
     
@@ -91,7 +96,9 @@ class BootstrapGuidedOnboardingJob(Job):
         self, 
         text_content: str, 
         bootstrap_schema: str,
-        example_ontology: str = None
+        example_ontology: str,
+        use_local_llm: bool,
+        llm_adapter
     ) -> str:
         """
         Generate knowledge using bootstrap schema as a guide.
@@ -121,8 +128,14 @@ TEXT TO ANALYZE:
 
 Generate knowledge following the bootstrap schema structure:"""
         
-        return self.llm_adapter.generate(
-            prompt, 
-            system_prompt=system_prompt,
-            max_tokens=3000
+        if use_local_llm:
+            return llm_adapter.generate(
+                prompt, 
+                system_prompt=system_prompt,
+                max_tokens=3000
+            )
+        else:
+            # Use API-based generation
+            agent = OntologyGenerationAgent(use_local_llm=False)
+            return agent.generate_from_text(text_content, bootstrap_schema=bootstrap_schema
         )

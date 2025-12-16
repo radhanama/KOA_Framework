@@ -25,31 +25,39 @@ class CompetencyQuestionParser:
 class SemanticUnpackingJob(Job):
     """
     Job for unpacking semantic requirements from a text file into YAML.
+    
+    Expects in Box:
+        - competency_questions_file: Path to questions file
+        - output_dir: Directory to save YAML
     """
-    def __init__(self, input_file: str, output_dir: str):
-        self.input_file = input_file
-        self.output_dir = output_dir
-        self.parser = CompetencyQuestionParser()
+    def __init__(self):
+        pass
 
     def validate(self, box: Box) -> bool:
         """
         Validates if the input file exists.
         """
-        return os.path.isfile(self.input_file)
+        input_file = getattr(box, 'competency_questions_file', None)
+        return input_file and os.path.isfile(input_file)
 
     def execute(self, box: Box) -> Box:
         """
         Executes the semantic unpacking process.
         """
         print("Executing Semantic Unpacking Job...")
-        if not os.path.exists(self.output_dir):
-            os.makedirs(self.output_dir)
+        
+        input_file = box.competency_questions_file
+        output_dir = box.output_dir
+        
+        if not os.path.exists(output_dir):
+            os.makedirs(output_dir)
 
         # Simplified logic from notebook 4
-        yaml_content = self.parser.parse_to_yaml(self.input_file)
+        parser = CompetencyQuestionParser()
+        yaml_content = parser.parse_to_yaml(input_file)
         
         yaml_filename = "koa_semantic_requirements.yml"
-        yaml_filepath = os.path.join(self.output_dir, yaml_filename)
+        yaml_filepath = os.path.join(output_dir, yaml_filename)
         
         with open(yaml_filepath, 'w') as f:
             f.write(yaml_content)

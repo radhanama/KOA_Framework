@@ -56,21 +56,21 @@ def create_sample_data():
     # Diretório com os dados de exemplo
     sample_data_dir = Path(__file__).parent / "sample_data"
     
-    # Arquivos de contrato
-    contract_files = {
-        "048_2022_ETL.txt": "contrato_048_2022_ETL.txt",
-        "195_2022_SQL_SERVER.txt": "contrato_195_2022_SQL_SERVER.txt",
-        "225_2024_AWS.txt": "contrato_225_2024_AWS.txt",
-        "278_2023_ORACLE.txt": "contrato_278_2023_ORACLE.txt",
-    }
+    # Arquivos de contrato (mantém o nome original sem prefixo)
+    contract_files = [
+        "048_2022_ETL.txt",
+        "195_2022_SQL_SERVER.txt",
+        "225_2024_AWS.txt",
+        "278_2023_ORACLE.txt",
+    ]
     
     # Garantir que o diretório de contratos existe
     Path(CONTRACTS_DIR).mkdir(parents=True, exist_ok=True)
     
     # Carregar e salvar cada contrato
-    for source_file, target_file in contract_files.items():
-        source_path = sample_data_dir / source_file
-        target_path = Path(CONTRACTS_DIR) / target_file
+    for filename in contract_files:
+        source_path = sample_data_dir / filename
+        target_path = Path(CONTRACTS_DIR) / filename
         
         # Ler conteúdo do arquivo de exemplo
         with open(source_path, 'r', encoding='utf-8') as f:
@@ -90,8 +90,8 @@ def create_sample_data():
         f.write(questions_content)
     
     print(f"\n✅ Dados de exemplo criados:")
-    for target_file in contract_files.values():
-        print(f"   - {target_file}")
+    for filename in contract_files:
+        print(f"   - {filename}")
     print(f"   - {Path(COMPETENCY_QUESTIONS_FILE).name}")
 
 

@@ -123,41 +123,22 @@ class CompleteOnboardingPipeline:
         
         jobs = [
             # Etapa 1: Onboarding inicial (Notebook 1)
-            OnboardingJob(
-                input_dir=str(self.input_dir),
-                persister=self.persister,
-                use_local_llm=self.use_local_llm
-            ),
+            OnboardingJob(),
             
             # Etapa 2: Bootstrap da ontologia (Notebook 2)
-            OntologyBootstrapJob(
-                output_dir=str(self.output_dir)
-            ),
+            OntologyBootstrapJob(),
             
             # Etapa 3: Onboarding guiado pelo bootstrap (Notebook 3)
-            BootstrapGuidedOnboardingJob(
-                input_dir=str(self.input_dir),
-                persister=self.persister,
-                use_local_llm=self.use_local_llm
-            ),
+            BootstrapGuidedOnboardingJob(),
             
             # Etapa 4: Unpacking semântico (Notebook 4)
-            SemanticUnpackingJob(
-                input_file=str(self.competency_questions_file),
-                output_dir=str(self.output_dir)
-            ),
+            SemanticUnpackingJob(),
             
             # Etapa 5: Ponte semântica (Notebook 5)
-            SemanticBridgeJob(
-                output_file=str(self.output_dir / "KOA_semantic_bridge.ttl"),
-                use_local_llm=self.use_local_llm
-            ),
+            SemanticBridgeJob(),
             
             # Etapa 6: Query engine com clarificação (Notebook 6)
-            QueryEngineJob(
-                prolog_models_dir=str(self.output_dir),
-                use_local_llm=self.use_local_llm
-            )
+            QueryEngineJob()
         ]
         
         return Pipeline(jobs=jobs)
@@ -174,6 +155,15 @@ class CompleteOnboardingPipeline:
         """
         if initial_box is None:
             initial_box = Box()
+        
+        # Configurar Box com parâmetros do pipeline
+        initial_box.input_dir = str(self.input_dir)
+        initial_box.output_dir = str(self.output_dir)
+        initial_box.competency_questions_file = str(self.competency_questions_file)
+        initial_box.domain = self.domain
+        initial_box.language = self.language
+        initial_box.use_local_llm = self.use_local_llm
+        initial_box.persister = self.persister
         
         # Executar pipeline
         result_box = self.pipeline.run(initial_box)
@@ -225,11 +215,21 @@ class CompleteOnboardingPipeline:
         if not 1 <= until_step <= 6:
             raise ValueError("until_step deve estar entre 1 e 6")
         
+        # Criar Box inicial configurado
+        initial_box = Box()
+        initial_box.input_dir = str(self.input_dir)
+        initial_box.output_dir = str(self.output_dir)
+        initial_box.competency_questions_file = str(self.competency_questions_file)
+        initial_box.domain = self.domain
+        initial_box.language = self.language
+        initial_box.use_local_llm = self.use_local_llm
+        initial_box.persister = self.persister
+        
         # Executar apenas os jobs necessários
         partial_jobs = self.pipeline.jobs[:until_step]
         partial_pipeline = Pipeline(jobs=partial_jobs)
         
-        return partial_pipeline.run(Box())
+        return partial_pipeline.run(initial_box)
 
 
 def create_pipeline(

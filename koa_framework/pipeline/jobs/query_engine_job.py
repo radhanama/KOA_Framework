@@ -6,10 +6,14 @@ from koa_framework.persistence.persister import Persister
 class QueryEngineJob(Job):
     """
     Job for initializing the hybrid query engine.
+    
+    Expects in Box:
+        - artifacts['persister']: Persister with knowledge
+        - semantic_bridge_file: Path to semantic bridge
+        - use_local_llm: Boolean flag for LLM choice (optional)
     """
-    def __init__(self, prolog_models_dir: str = None, use_local_llm: bool = False):
-        self.prolog_models_dir = prolog_models_dir
-        self.use_local_llm = use_local_llm
+    def __init__(self):
+        pass
     
     def validate(self, box: Box) -> bool:
         """
