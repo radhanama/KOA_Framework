@@ -15,6 +15,7 @@ from .local_llm_relations import create_local_llm_discover_function
 
 from .competency_enricher import CompetencyGraphEnricher, CompetencyRelation, BaseCompetencyEnricher
 from .unified_enricher import BaseUnifiedEnricher
+from .semantic_enricher import BaseSemanticEnricher, SemanticRelation as ExtractedRelation
 
 __all__ = [
     'Neo4jEngine',
@@ -29,4 +30,6 @@ __all__ = [
     'CompetencyRelation',
     'BaseCompetencyEnricher',
     'BaseUnifiedEnricher',
+    'BaseSemanticEnricher',
+    'ExtractedRelation',
 ]
