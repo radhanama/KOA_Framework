@@ -8,6 +8,9 @@ from .bootstrap_guided_onboarding_job import BootstrapGuidedOnboardingJob
 from .neo4j_enrichment_job import Neo4jEnrichmentJob
 from .prolog_enrichment_job import PrologEnrichmentJob
 from .competency_enrichment_job import CompetencyEnrichmentJob
+from .load_prolog_kb_job import LoadPrologKBJob
+from .merge_deduplicate_job import MergeDeduplicateJob
+from .text_to_prolog_job import TextToPrologJob
 
 __all__ = [
     'OnboardingJob',
@@ -20,4 +23,7 @@ __all__ = [
     'Neo4jEnrichmentJob',
     'PrologEnrichmentJob',
     'CompetencyEnrichmentJob',
+    'LoadPrologKBJob',
+    'MergeDeduplicateJob',
+    'TextToPrologJob',
 ]
