@@ -32,11 +32,11 @@ class GenericGraphBuilderJob(Job):
             entity_label: Label for related entities
             relationship_type: Type of relationship to create
         """
-        super().__init__()
         self.engine = Neo4jEngine(driver=neo4j_driver) if neo4j_driver else None
         self.node_label = node_label
         self.entity_label = entity_label
         self.relationship_type = relationship_type
+        self.stats = {"processed": 0, "successful": 0, "failed": 0}
         self._create_indexes()
     
     def _create_indexes(self):
@@ -47,6 +47,17 @@ class GenericGraphBuilderJob(Job):
             logger.info(f"Indexes created for {self.node_label} and {self.entity_label}")
         except Exception as e:
             logger.warning(f"Indexes may already exist: {e}")
+    
+    def validate(self, box: Box) -> bool:
+        """Validate KOA Job prerequisites."""
+        return self.engine is not None
+    
+    def execute(self, box: Box) -> Box:
+        """Execute KOA Job."""
+        items = box.artifacts.get('items', [])
+        results = self.run(items)
+        box.artifacts['graph_builder_results'] = results
+        return box
     
     @abstractmethod
     def validate_item(self, item: Dict[str, Any]) -> bool:
@@ -143,6 +154,17 @@ class GenericGraphBuilderJob(Job):
                 self.stats['successful'] += 1
             else:
                 self.stats['failed'] += 1
+        
+        logger.info(f"Completed: {self.stats}")
+        return self.stats.copy()
+    
+    def get_stats(self) -> Dict[str, int]:
+        """Get job execution statistics."""
+        return self.stats.copy()
+    
+    def reset_stats(self):
+        """Reset statistics counters."""
+        self.stats = {"processed": 0, "successful": 0, "failed": 0}
         
         logger.info(f"Completed: {self.stats}")
         return self.get_stats()
