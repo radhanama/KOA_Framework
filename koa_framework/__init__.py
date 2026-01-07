@@ -38,6 +38,7 @@ from .prolog.llm_assistant import LLMPrologQueryAssistant
 from .query.intent_refinement import IntentRefinementLLM
 from .query.hybrid_engine import HybridQueryEngine, HybridEngine
 from .query.clarification_engine import ClarificationEngine, ConversationalQueryEngine
+from .competency.enricher import CompetencyBasedEnricher
 
 __all__ = [
     # Configuration
@@ -78,4 +79,7 @@ __all__ = [
     "PrologRepository",
     "PrologEngine",
     "LLMPrologQueryAssistant",
+
+    # Competency enrichment (legacy public API)
+    "CompetencyBasedEnricher",
 ]

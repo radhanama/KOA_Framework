@@ -3,7 +3,21 @@ from typing import List, Dict
 import tempfile
 import os
 
-from pyswip import Prolog
+try:  # pragma: no cover - optional dependency in CI/test environments
+    from pyswip import Prolog as _SWIProlog
+except ImportError:  # pragma: no cover
+    _SWIProlog = None
+
+
+class _MissingProlog:  # pragma: no cover - only used when pyswip missing
+    def __init__(self, *args, **kwargs):
+        raise ModuleNotFoundError(
+            "No module named 'pyswip'. Install pyswip + SWI-Prolog to enable Prolog execution."
+        )
+
+
+# Exported name used throughout the framework (and patched in tests).
+Prolog = _SWIProlog or _MissingProlog
 
 
 class PrologEngine:
