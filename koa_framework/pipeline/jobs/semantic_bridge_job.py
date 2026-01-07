@@ -64,19 +64,32 @@ class SemanticBridgeJob(Job):
             os.makedirs(output_dir)
 
         # Choose generation method
-        if use_local_llm:
-            # Use LLM to generate semantic bridge (like notebook 5)
-            bridge_content = self._generate_bridge_with_llm(
-                box.semantic_requirements_file,
-                box.ontology_bootstrap_file,
-                box.knowledge_documents if hasattr(box, 'knowledge_documents') else []
-            )
-        else:
-            # Simple keyword-based mapping (fast, no LLM)
+        # Notebook 5 uses an LLM (Gemini) to generate the bridge.
+        # Here we default to LLM generation, selecting local vs Gemini based on use_local_llm.
+        bridge_mode = getattr(box, 'semantic_bridge_mode', None)  # optional: "llm" | "simple"
+
+        if bridge_mode == "simple":
             bridge_content = self._generate_simple_bridge(
                 box.semantic_requirements_file,
                 box.ontology_bootstrap_file
             )
+        else:
+            try:
+                bridge_content = self._generate_bridge_with_llm(
+                    requirements_file=box.semantic_requirements_file,
+                    ontology_file=box.ontology_bootstrap_file,
+                    knowledge_docs=(getattr(box, 'knowledge_documents', None) or []),
+                    use_local_llm=use_local_llm,
+                    gemini_model=getattr(box, 'gemini_model', None),
+                    api_key_env=getattr(box, 'gemini_api_key_env', None),
+                )
+            except Exception as e:
+                # Fallback for environments without API key / model
+                print(f"  ⚠️  LLM bridge generation failed ({e}); falling back to simple bridge.")
+                bridge_content = self._generate_simple_bridge(
+                    box.semantic_requirements_file,
+                    box.ontology_bootstrap_file
+                )
         
         # Save to file
         with open(output_file, 'w') as f:
@@ -127,7 +140,7 @@ class SemanticBridgeJob(Job):
                     text = q
                 else:
                     qid = q.get('id', f'q{i}')
-                    text = q.get('text', '')
+                    text = q.get('question') or q.get('text') or q.get('label') or ''
                 
                 # Skip header lines
                 if text.startswith('PERGUNTAS DE COMPETÊNCIA'):
@@ -179,7 +192,7 @@ class SemanticBridgeJob(Job):
         
         # Direct keyword to ontology property mapping
         keyword_map = {
-            'valor': ['valor_total'],
+            'valor': ['valor_total', 'valor_estimado'],
             'data de início': ['data_inicio'],
             'data de término': ['data_fim'],
             'data fim': ['data_fim'],
@@ -204,7 +217,15 @@ class SemanticBridgeJob(Job):
         
         return list(set(mapped))
     
-    def _generate_bridge_with_llm(self, requirements_file: str, ontology_file: str, knowledge_docs: list = None) -> str:
+    def _generate_bridge_with_llm(
+        self,
+        requirements_file: str,
+        ontology_file: str,
+        knowledge_docs: list | None = None,
+        use_local_llm: bool = False,
+        gemini_model: str | None = None,
+        api_key_env: str | None = None,
+    ) -> str:
         """
         Generate semantic bridge using LLM (like notebook 5).
         Creates a rich OWL/Turtle ontology that bridges competency questions to domain ontology.
@@ -239,16 +260,32 @@ class SemanticBridgeJob(Job):
             sample_knowledge
         )
         
-        # Generate with LLM
-        llm = LocalLLMAdapter()
         print(f"  Generating semantic bridge with LLM (this may take a minute)...")
-        
-        bridge_ttl = llm.generate(
-            prompt,
-            system_prompt=SEMANTIC_BRIDGE_SYSTEM,
-            max_tokens=4000,
-            temperature=0.3
-        )
+
+        if use_local_llm:
+            llm = LocalLLMAdapter()
+            bridge_ttl = llm.generate(
+                prompt,
+                system_prompt=SEMANTIC_BRIDGE_SYSTEM,
+                max_tokens=4000,
+                temperature=0.3
+            )
+        else:
+            import os
+            import google.generativeai as genai
+
+            env_name = api_key_env or "GOOGLE_API_KEY"
+            api_key = os.environ.get(env_name) or os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
+            if not api_key:
+                raise ValueError(f"Missing Gemini API key in env var {env_name} (or GOOGLE_API_KEY/GEMINI_API_KEY)")
+
+            genai.configure(api_key=api_key)
+            model_name = gemini_model or os.environ.get("GEMINI_MODEL") or "gemini-2.0-flash-lite"
+            model = genai.GenerativeModel(model_name)
+            response = model.generate_content(
+                f"{SEMANTIC_BRIDGE_SYSTEM}\n\n{prompt}"
+            )
+            bridge_ttl = getattr(response, "text", "") or ""
         
         # Clean response (remove markdown code blocks if present)
         bridge_ttl = bridge_ttl.strip()

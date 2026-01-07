@@ -1,8 +1,8 @@
 from koa_framework.pipeline.job import Job
 from koa_framework.pipeline.box import Box
 from koa_framework.onboarding.local_llm_adapter import LocalLLMAdapter
-from koa_framework.onboarding.ontology_generation import OntologyGenerationAgent
 from koa_framework.persistence.persister import Persister
+from koa_framework.prompts.prompt_templates import BOOTSTRAP_GUIDED_GENERATION
 import os
 
 class BootstrapGuidedOnboardingJob(Job):
@@ -49,11 +49,13 @@ class BootstrapGuidedOnboardingJob(Job):
         use_local_llm = getattr(box, 'use_local_llm', False)
         example_ontology_path = getattr(box, 'example_ontology_path', None)
         
-        # Initialize LLM adapter
+        # Initialize local LLM adapter (if needed)
+        llm_adapter = None
         if use_local_llm:
-            llm_adapter = LocalLLMAdapter(use_ollama=True)
-        else:
-            llm_adapter = None  # Will use OntologyGenerationAgent per file
+            llm_adapter = LocalLLMAdapter(
+                model_name=getattr(box, 'ollama_model', 'qwen2.5:3b'),
+                use_ollama=True
+            )
         
         # Load bootstrap ontology
         with open(box.ontology_bootstrap_file, 'r') as f:
@@ -79,7 +81,10 @@ class BootstrapGuidedOnboardingJob(Job):
                     bootstrap_schema,
                     example_ontology,
                     use_local_llm,
-                    llm_adapter
+                    llm_adapter,
+                    bootstrap_guided_prompt=getattr(box, 'bootstrap_guided_prompt', None),
+                    gemini_model=getattr(box, 'gemini_model', None),
+                    gemini_api_key_env=getattr(box, 'gemini_api_key_env', 'GOOGLE_API_KEY'),
                 )
                 
                 # Save using persister
@@ -89,6 +94,10 @@ class BootstrapGuidedOnboardingJob(Job):
         
         # Store persister in box
         box.artifacts['persister'] = persister
+        try:
+            box.knowledge_documents = persister.get_file_paths()
+        except Exception:
+            box.knowledge_documents = []
         print("Bootstrap-Guided Onboarding Job finished.")
         return box
     
@@ -98,44 +107,33 @@ class BootstrapGuidedOnboardingJob(Job):
         bootstrap_schema: str,
         example_ontology: str,
         use_local_llm: bool,
-        llm_adapter
+        llm_adapter,
+        bootstrap_guided_prompt: str | None = None,
+        gemini_model: str | None = None,
+        gemini_api_key_env: str = 'GOOGLE_API_KEY',
     ) -> str:
         """
         Generate knowledge using bootstrap schema as a guide.
         """
-        system_prompt = """You are a knowledge extraction expert.
-Extract structured knowledge from text following the provided ontology schema.
-Ensure consistency with the schema structure and predicate definitions."""
-        
-        prompt = f"""Convert the following text into a structured knowledge representation.
+        prompt_template = bootstrap_guided_prompt or BOOTSTRAP_GUIDED_GENERATION
+        model_example = example_ontology or ""
 
-BOOTSTRAP ONTOLOGY SCHEMA (follow this structure):
-{bootstrap_schema[:1500]}...
-
-"""
-        
-        # Add example if available (few-shot learning)
-        if example_ontology:
-            prompt += f"""
-EXAMPLE OUTPUT (use this as a reference):
-{example_ontology[:1000]}...
-
-"""
-        
-        prompt += f"""
-TEXT TO ANALYZE:
-{text_content}
-
-Generate knowledge following the bootstrap schema structure:"""
-        
-        if use_local_llm:
-            return llm_adapter.generate(
-                prompt, 
-                system_prompt=system_prompt,
-                max_tokens=3000
-            )
-        else:
-            # Use API-based generation
-            agent = OntologyGenerationAgent(use_local_llm=False)
-            return agent.generate_from_text(text_content, bootstrap_schema=bootstrap_schema
+        prompt = prompt_template.format(
+            ontology_bootstrap=bootstrap_schema,
+            model_example=model_example,
+            content=text_content,
         )
+
+        if use_local_llm:
+            return llm_adapter.generate(prompt, max_tokens=3000, temperature=0.3)
+
+        import google.generativeai as genai
+        api_key = os.environ.get(gemini_api_key_env) or os.environ.get('GOOGLE_API_KEY') or os.environ.get('GEMINI_API_KEY')
+        if not api_key:
+            raise ValueError(f"Missing Gemini API key in env var {gemini_api_key_env} (or GOOGLE_API_KEY/GEMINI_API_KEY)")
+
+        genai.configure(api_key=api_key)
+        model_name = gemini_model or os.environ.get('GEMINI_MODEL') or 'gemini-2.0-flash-lite'
+        model = genai.GenerativeModel(model_name)
+        response = model.generate_content(prompt)
+        return getattr(response, 'text', '') or ""

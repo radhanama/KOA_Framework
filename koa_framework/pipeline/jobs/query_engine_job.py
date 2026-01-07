@@ -1,7 +1,7 @@
 from koa_framework.pipeline.job import Job
 from koa_framework.pipeline.box import Box
 from koa_framework.query.hybrid_engine import HybridEngine
-from koa_framework.persistence.persister import Persister
+from koa_framework.query.clarification_engine import ClarificationEngine, ConversationalQueryEngine
 
 class QueryEngineJob(Job):
     """
@@ -30,13 +30,26 @@ class QueryEngineJob(Job):
         persister = box.artifacts['persister']
         all_knowledge = persister.load_all()
         
-        # Simplified logic from notebook 6
         hybrid_engine = HybridEngine()
-        # The engine now needs a method to load from abstract knowledge
         hybrid_engine.load_knowledge(all_knowledge)
         hybrid_engine.load_semantic_bridge(box.semantic_bridge_file)
-        
-        box.artifacts['query_engine'] = hybrid_engine
-        print("  Hybrid Query Engine initialized and added to artifacts.")
+
+        # Add clarification support (Notebook 6)
+        use_local_llm = getattr(box, 'use_local_llm', False)
+        clarification_engine = ClarificationEngine(
+            semantic_requirements_file=getattr(box, 'semantic_requirements_file', None),
+            use_local_llm=use_local_llm,
+            gemini_model=getattr(box, 'gemini_model', 'gemini-2.0-flash-lite'),
+            api_key_env=getattr(box, 'gemini_api_key_env', 'GOOGLE_API_KEY'),
+        )
+        conversational_engine = ConversationalQueryEngine(
+            hybrid_engine=hybrid_engine,
+            clarification_engine=clarification_engine,
+        )
+
+        box.artifacts['hybrid_engine'] = hybrid_engine
+        box.artifacts['clarification_engine'] = clarification_engine
+        box.artifacts['query_engine'] = conversational_engine
+        print("  Conversational Query Engine initialized and added to artifacts.")
         print("Query Engine Job finished.")
         return box

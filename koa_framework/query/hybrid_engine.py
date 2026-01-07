@@ -97,7 +97,7 @@ class HybridEngine:
             self.prolog_engine = PrologEngine()
             for doc_id, content in self.knowledge_base.items():
                 # Load Prolog facts/rules
-                self.prolog_engine.consult_string(content)
+                self.prolog_engine.load_from_string(content)
             print("  Prolog engine initialized")
         except Exception as e:
             print(f"  Warning: Could not initialize Prolog engine: {e}")
@@ -123,19 +123,73 @@ class HybridEngine:
         Returns:
             Dictionary with query results
         """
-        # This is a simplified implementation
-        # In production, this would use the semantic bridge to translate
-        # the question into appropriate queries
-        
-        if self.prolog_engine:
-            # Try to query Prolog engine
-            try:
-                # This is a placeholder - real implementation would parse the question
-                # and generate appropriate Prolog queries
-                results = {"status": "ready", "engine": "prolog"}
-            except Exception as e:
-                results = {"status": "error", "error": str(e)}
-        else:
-            results = {"status": "ready", "engine": "generic"}
-        
-        return results
+        # Lightweight heuristic query engine:
+        # map common keywords -> predicate names and extract matching facts from Prolog text.
+        q = (question or "").strip()
+        q_lower = q.lower()
+
+        keyword_map = {
+            "valor": ["valor_total", "valor_estimado"],
+            "data de início": ["data_inicio"],
+            "data de inicio": ["data_inicio"],
+            "data de término": ["data_fim"],
+            "data de termino": ["data_fim"],
+            "prazo": ["prazo_vigencia"],
+            "vigência": ["prazo_vigencia"],
+            "vigencia": ["prazo_vigencia"],
+            "contratante": ["contratante"],
+            "contratada": ["contratada"],
+            "cnpj": ["cnpj"],
+            "objeto": ["objeto"],
+            "pagamento": ["forma_de_pagamento", "modelo_cobranca"],
+        }
+
+        predicates: list[str] = []
+        for kw, preds in keyword_map.items():
+            if kw in q_lower:
+                predicates.extend(preds)
+        predicates = list(dict.fromkeys(predicates))
+
+        if not predicates:
+            return {
+                "status": "unknown",
+                "engine": "heuristic",
+                "question": q,
+                "message": "Não consegui mapear sua pergunta para um predicado conhecido.",
+            }
+
+        import re
+
+        matches: list[dict[str, Any]] = []
+        for doc_id, content in (self.knowledge_base or {}).items():
+            if not content:
+                continue
+            for predicate in predicates:
+                # Match both facts ending with '.' and multi-line facts (best-effort)
+                pattern = re.compile(rf"\b{re.escape(predicate)}\s*\(([^\)]*)\)\s*\.", re.IGNORECASE)
+                for m in pattern.finditer(content):
+                    matches.append(
+                        {
+                            "document": doc_id,
+                            "predicate": predicate,
+                            "args": m.group(1).strip(),
+                            "fact": m.group(0).strip(),
+                        }
+                    )
+
+        if not matches:
+            return {
+                "status": "not_found",
+                "engine": "heuristic",
+                "question": q,
+                "predicates": predicates,
+                "message": "Encontrei o predicado esperado, mas não achei fatos correspondentes nos modelos.",
+            }
+
+        return {
+            "status": "ok",
+            "engine": "heuristic",
+            "question": q,
+            "predicates": predicates,
+            "matches": matches[:25],
+        }

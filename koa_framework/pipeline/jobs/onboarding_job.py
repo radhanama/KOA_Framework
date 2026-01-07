@@ -39,24 +39,37 @@ class OnboardingJob(Job):
         custom_prompt = getattr(box, 'custom_prompt', ONBOARDING_GENERATE_MODEL)
         
         # Initialize LLM adapter
+        llm_adapter = None
         if use_local_llm:
-            llm_adapter = LocalLLMAdapter(use_ollama=True)
-        else:
-            llm_adapter = None  # Will use OntologyGenerationAgent per file
+            llm_adapter = LocalLLMAdapter(
+                model_name=getattr(box, 'ollama_model', 'qwen2.5:3b'),
+                use_ollama=True
+            )
 
         for filename in os.listdir(input_dir):
             if filename.endswith(".txt"):
                 file_path = os.path.join(input_dir, filename)
                 
                 # Generate knowledge using appropriate method
+                with open(file_path, 'r', encoding='utf-8') as f:
+                    text_content = f.read()
+
                 if use_local_llm:
-                    with open(file_path, 'r') as f:
-                        text_content = f.read()
-                    knowledge_content = llm_adapter.generate_knowledge(text_content)
+                    knowledge_content = llm_adapter.generate_knowledge(
+                        text_content,
+                        prompt_template=custom_prompt,
+                    )
                 else:
-                    # Use OntologyGenerationAgent for API-based generation
-                    agent = OntologyGenerationAgent(use_local_llm=False)
-                    knowledge_content = agent.generate_from_file(file_path)
+                    # Use Gemini API-based generation
+                    agent = OntologyGenerationAgent(
+                        use_local_llm=False,
+                        model_name=getattr(box, 'gemini_model', 'gemini-2.0-flash-lite'),
+                        api_key_env=getattr(box, 'gemini_api_key_env', 'GOOGLE_API_KEY'),
+                    )
+                    # Use the same prompt template as local path
+                    prompt = custom_prompt.format(content=text_content)
+                    response = agent._get_model().generate_content(prompt)
+                    knowledge_content = getattr(response, 'text', '') or ''
                 
                 # Use the persister to save the knowledge
                 document_id = os.path.splitext(filename)[0]
@@ -65,5 +78,9 @@ class OnboardingJob(Job):
 
         # Store the persister in the box for other jobs to use
         box.artifacts['persister'] = persister
+        try:
+            box.knowledge_documents = persister.get_file_paths()
+        except Exception:
+            box.knowledge_documents = []
         print("Onboarding Job finished.")
         return box

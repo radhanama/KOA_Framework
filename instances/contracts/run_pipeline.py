@@ -19,7 +19,11 @@ project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
 
 from koa_framework.pipelines import create_pipeline
-from instances.contracts.prompts import CONTRACTS_COMPETENCY_QUESTIONS
+from instances.contracts.prompts import (
+    CONTRACTS_COMPETENCY_QUESTIONS,
+    CONTRACTS_ONBOARDING_GENERATE,
+    CONTRACTS_BOOTSTRAP_GUIDED,
+)
 from instances.contracts.config import (
     CONTRACTS_DIR,
     OUTPUT_DIR,
@@ -133,7 +137,12 @@ def run_contracts_pipeline():
         competency_questions_file=COMPETENCY_QUESTIONS_FILE,
         domain=DOMAIN,
         language=LANGUAGE,
-        use_local_llm=USE_LOCAL_LLM
+        use_local_llm=USE_LOCAL_LLM,
+        custom_prompt=CONTRACTS_ONBOARDING_GENERATE,
+        bootstrap_guided_prompt=CONTRACTS_BOOTSTRAP_GUIDED,
+        gemini_model=os.environ.get("GEMINI_MODEL", "gemini-2.0-flash-lite"),
+        gemini_api_key_env="GOOGLE_API_KEY",
+        ollama_model=os.environ.get("OLLAMA_MODEL", "qwen2.5:3b"),
     )
     
     print(f"✅ Pipeline criado com {len(pipeline.pipeline.jobs)} etapas:")

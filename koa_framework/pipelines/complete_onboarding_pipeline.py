@@ -88,7 +88,13 @@ class CompleteOnboardingPipeline:
         domain: str = "contracts",
         language: str = "pt",
         persister: Optional[Persister] = None,
-        use_local_llm: bool = False
+        use_local_llm: bool = False,
+        custom_prompt: Optional[str] = None,
+        bootstrap_guided_prompt: Optional[str] = None,
+        semantic_bridge_mode: Optional[str] = None,
+        gemini_model: Optional[str] = None,
+        gemini_api_key_env: str = "GOOGLE_API_KEY",
+        ollama_model: Optional[str] = None,
     ):
         """
         Args:
@@ -106,6 +112,14 @@ class CompleteOnboardingPipeline:
         self.domain = domain
         self.language = language
         self.use_local_llm = use_local_llm
+
+        # Optional knobs for notebook-parity behavior
+        self.custom_prompt = custom_prompt
+        self.bootstrap_guided_prompt = bootstrap_guided_prompt
+        self.semantic_bridge_mode = semantic_bridge_mode
+        self.gemini_model = gemini_model
+        self.gemini_api_key_env = gemini_api_key_env
+        self.ollama_model = ollama_model
         
         # Criar diretório de saída se não existir
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -164,6 +178,19 @@ class CompleteOnboardingPipeline:
         initial_box.language = self.language
         initial_box.use_local_llm = self.use_local_llm
         initial_box.persister = self.persister
+
+        if self.custom_prompt:
+            initial_box.custom_prompt = self.custom_prompt
+        if self.bootstrap_guided_prompt:
+            initial_box.bootstrap_guided_prompt = self.bootstrap_guided_prompt
+        if self.semantic_bridge_mode:
+            initial_box.semantic_bridge_mode = self.semantic_bridge_mode
+        if self.gemini_model:
+            initial_box.gemini_model = self.gemini_model
+        if self.gemini_api_key_env:
+            initial_box.gemini_api_key_env = self.gemini_api_key_env
+        if self.ollama_model:
+            initial_box.ollama_model = self.ollama_model
         
         # Executar pipeline
         result_box = self.pipeline.run(initial_box)
@@ -180,9 +207,9 @@ class CompleteOnboardingPipeline:
                 competency_questions_count = len(data.get('competency_questions', []))
         
         # Coletar modelos Prolog gerados
-        prolog_models = [
-            str(f) for f in self.output_dir.glob("KOA_*.pl")
-        ]
+        prolog_models = [str(f) for f in self.output_dir.glob("*_ontology.pl")]
+        if not prolog_models:
+            prolog_models = [str(f) for f in self.output_dir.glob("KOA_*.pl")]
         
         # Montar resultado
         return OnboardingResult(
@@ -224,6 +251,19 @@ class CompleteOnboardingPipeline:
         initial_box.language = self.language
         initial_box.use_local_llm = self.use_local_llm
         initial_box.persister = self.persister
+
+        if self.custom_prompt:
+            initial_box.custom_prompt = self.custom_prompt
+        if self.bootstrap_guided_prompt:
+            initial_box.bootstrap_guided_prompt = self.bootstrap_guided_prompt
+        if self.semantic_bridge_mode:
+            initial_box.semantic_bridge_mode = self.semantic_bridge_mode
+        if self.gemini_model:
+            initial_box.gemini_model = self.gemini_model
+        if self.gemini_api_key_env:
+            initial_box.gemini_api_key_env = self.gemini_api_key_env
+        if self.ollama_model:
+            initial_box.ollama_model = self.ollama_model
         
         # Executar apenas os jobs necessários
         partial_jobs = self.pipeline.jobs[:until_step]

@@ -18,7 +18,7 @@ Uma aplicação pronta para processar contratos usando o pipeline completo do KO
 ### Opção 1: Script Python (Interativo)
 
 ```bash
-python examples/contracts_instance.py
+python instances/contracts/run_pipeline.py
 ```
 
 O script irá:
@@ -45,7 +45,9 @@ from koa_framework.pipelines import create_pipeline
 pipeline = create_pipeline(
     input_dir="./data/contratos",
     output_dir="./data/modelos",
-    competency_questions_file="./data/questions.txt"
+    competency_questions_file="./data/KOA_user_information_needs.txt",
+    domain="contratos",
+    language="pt-BR"
 )
 
 result = pipeline.run()
@@ -69,12 +71,12 @@ Cada arquivo `.txt` contém um contrato em texto livre.
 
 ```
 data/modelos/
-├── KOA_048_2022_ETL.pl                    # Modelo Prolog
-├── KOA_195_2022_SQL_SERVER.pl             # Modelo Prolog
-├── KOA_225_2024_AWS.pl                    # Modelo Prolog
-├── KOA_278_2023_ORACLE.pl                 # Modelo Prolog
-├── KOA_ontology_bootstrap.ttl             # Ontologia TBox (OWL)
-├── KOA_semantic_requirements.yml          # Perguntas estruturadas
+├── 048_2022_ETL_ontology.pl               # Modelo Prolog
+├── 195_2022_SQL_SERVER_ontology.pl        # Modelo Prolog
+├── 225_2024_AWS_ontology.pl               # Modelo Prolog
+├── 278_2023_ORACLE_ontology.pl            # Modelo Prolog
+├── koa_ontology_bootstrap.ttl             # Ontologia TBox (OWL)
+├── koa_semantic_requirements.yml          # Perguntas estruturadas
 └── KOA_semantic_bridge.ttl                # Ponte semântica
 ```
 
@@ -129,13 +131,13 @@ if result.clarification_engine.needs_clarification("Qual o valor?"):
 
 ```python
 # Criar dados de exemplo
-from examples.contracts_instance import create_sample_data, setup_directories
+from instances.contracts.run_pipeline import create_sample_data, setup_directories
 
 setup_directories()
 create_sample_data()
 
 # Executar pipeline
-from examples.contracts_instance import run_contracts_pipeline
+from instances.contracts.run_pipeline import run_contracts_pipeline
 
 result = run_contracts_pipeline()
 ```
@@ -143,7 +145,7 @@ result = run_contracts_pipeline()
 ### Tutorial 2: Execução Parcial
 
 ```python
-from examples.contracts_instance import run_partial_pipeline
+from instances.contracts.run_pipeline import run_partial_pipeline
 
 # Executar apenas até Bootstrap (etapa 2)
 result = run_partial_pipeline(until_step=2)

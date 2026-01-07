@@ -6,8 +6,11 @@ which generates clarification questions when user queries are vague or incomplet
 """
 
 from typing import Dict, Any, List, Optional
-from koa_framework.onboarding.local_llm_adapter import LocalLLMAdapter
+
+import os
 import yaml
+
+from koa_framework.onboarding.local_llm_adapter import LocalLLMAdapter
 
 
 class ClarificationEngine:
@@ -17,14 +20,25 @@ class ClarificationEngine:
     This is a critical component from Notebook 6 that was missing from the pipeline.
     """
     
-    def __init__(self, semantic_requirements_file: str = None):
+    def __init__(
+        self,
+        semantic_requirements_file: str | None = None,
+        use_local_llm: bool = True,
+        gemini_model: str = "gemini-2.0-flash-lite",
+        api_key_env: str = "GOOGLE_API_KEY",
+    ):
         """
         Initialize the clarification engine.
         
         Args:
             semantic_requirements_file: Path to YAML with competency questions
         """
-        self.llm = LocalLLMAdapter()
+        self.use_local_llm = use_local_llm
+        self.gemini_model = gemini_model
+        self.api_key_env = api_key_env
+
+        self.llm = LocalLLMAdapter() if use_local_llm else None
+        self._gemini = None
         self.semantic_requirements = None
         self.competency_questions = []
         
@@ -36,6 +50,28 @@ class ClarificationEngine:
         with open(file_path, 'r', encoding='utf-8') as f:
             self.semantic_requirements = yaml.safe_load(f)
             self.competency_questions = self.semantic_requirements.get('competency_questions', [])
+
+    def _generate(self, prompt: str, system_prompt: str, max_tokens: int = 200, temperature: float = 0.3) -> str:
+        if self.use_local_llm:
+            return self.llm.generate(
+                prompt,
+                system_prompt=system_prompt,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+
+        # Gemini
+        if self._gemini is None:
+            import google.generativeai as genai
+
+            api_key = os.environ.get(self.api_key_env) or os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
+            if not api_key:
+                raise ValueError(f"Environment variable {self.api_key_env} (or GOOGLE_API_KEY/GEMINI_API_KEY) must be set with the Gemini API key.")
+            genai.configure(api_key=api_key)
+            self._gemini = genai.GenerativeModel(self.gemini_model)
+
+        response = self._gemini.generate_content(f"{system_prompt}\n\n{prompt}")
+        return getattr(response, "text", "") or ""
     
     def needs_clarification(self, user_query: str) -> bool:
         """
@@ -63,7 +99,7 @@ Question: {user_query}
 
 Answer (YES/NO):"""
         
-        response = self.llm.generate(prompt, system_prompt=system_prompt, max_tokens=10)
+        response = self._generate(prompt, system_prompt=system_prompt, max_tokens=20)
         return 'YES' in response.upper()
     
     def generate_clarification_questions(
@@ -88,9 +124,15 @@ Make questions concrete and actionable."""
         # Include competency questions as context
         context = ""
         if self.competency_questions:
+            rendered = []
+            for item in self.competency_questions[:10]:
+                if isinstance(item, dict):
+                    rendered.append(item.get('question') or item.get('text') or str(item))
+                else:
+                    rendered.append(str(item))
             context = f"""
 These are the types of questions the system can answer:
-{chr(10).join(f'- {q}' for q in self.competency_questions[:10])}
+{chr(10).join(f'- {q}' for q in rendered)}
 """
         
         prompt = f"""A user asked this question, but it's ambiguous:
@@ -103,10 +145,11 @@ Format: One question per line, numbered.
 
 Clarification questions:"""
         
-        response = self.llm.generate(
-            prompt, 
+        response = self._generate(
+            prompt,
             system_prompt=system_prompt,
-            max_tokens=500
+            max_tokens=500,
+            temperature=0.4,
         )
         
         # Parse questions from response
@@ -151,10 +194,11 @@ Clarifications:
 
 Generate a refined, specific question that incorporates all the clarifications:"""
         
-        refined_query = self.llm.generate(
+        refined_query = self._generate(
             prompt,
             system_prompt=system_prompt,
-            max_tokens=200
+            max_tokens=200,
+            temperature=0.2,
         )
         
         return refined_query.strip()
