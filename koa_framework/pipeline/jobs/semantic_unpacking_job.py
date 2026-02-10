@@ -1,129 +1,75 @@
 import os
-import re
-from typing import Any
-
-import yaml
+from pathlib import Path
 
 from koa_framework.pipeline.box import Box
 from koa_framework.pipeline.job import Job
 
 
-QUESTION_RE = re.compile(r"^\s*(\d+[\.\)\-\:])\s*(.*)$")
-
-
-class CompetencyQuestionParser:
-    """Parser for competency questions + optional definitions (Notebook 4)."""
-
-    def parse_questions_with_definitions(self, text: str) -> list[dict[str, str]]:
-        lines = text.splitlines()
-        blocks: list[dict[str, str]] = []
-        current_question: str | None = None
-        current_definition_lines: list[str] = []
-
-        def push_block() -> None:
-            if not current_question:
-                return
-            definition = "\n".join(current_definition_lines).strip()
-            blocks.append({"question": current_question, "definition": definition})
-
-        for raw_line in lines:
-            line = raw_line.strip()
-            if not line:
-                continue
-
-            # Ignore markdown-ish headers and comments before the first question
-            if current_question is None and (line.startswith("#") or line.upper().startswith("PERGUNTAS")):
-                continue
-
-            match = QUESTION_RE.match(line)
-            if match:
-                # Found a new question
-                if current_question:
-                    push_block()
-
-                current_question = match.group(2).strip()
-                current_definition_lines = []
-                continue
-
-            # Definition lines (only if we already have a question)
-            if current_question:
-                current_definition_lines.append(line)
-
-        push_block()
-        return blocks
-
-    def parse_file(self, input_file: str) -> list[dict[str, str]]:
-        with open(input_file, "r", encoding="utf-8") as f:
-            raw = f.read()
-        return self.parse_questions_with_definitions(raw)
-
-    def build_yaml(self, parsed_blocks: list[dict[str, str]], domain: str, language: str) -> dict[str, Any]:
-        cq_list: list[dict[str, str]] = []
-        for idx, block in enumerate(parsed_blocks, start=1):
-            cq_id = f"cq_{idx:03d}"
-            cq_list.append(
-                {
-                    "id": cq_id,
-                    "question": block.get("question", "").strip(),
-                    "definition": block.get("definition", "").strip(),
-                }
-            )
-        return {
-            "domain": domain,
-            "language": language,
-            "competency_questions": cq_list,
-        }
-
-
 class SemanticUnpackingJob(Job):
     """
-    Job for unpacking semantic requirements from a text file into YAML.
-    
+    Stage 5: Semantic Unpacking — Gemini-based semantic extraction
+
+    Based on new_notebooks/5_KOA_Semantic_Unpacking.ipynb
+
+    Reads a free-text file (competency questions / information needs),
+    calls Gemini to extract a canonical JSON with concepts, entities,
+    relations, constraints, taxonomies, decision_rules, question_frames.
+    Then normalises (stable IDs, dedup) and exports:
+        - koa_semantic_requirements_extracted.json
+        - koa_semantic_requirements.yml  (rich YAML with all types)
+        - koa_semantic_requirements.pl   (Prolog facts for grounding)
+
     Expects in Box:
-        - competency_questions_file: Path to questions file
-        - output_dir: Directory to save YAML
+        - competency_questions_file: Path to free-text file
+        - output_dir: Directory to save outputs
+        - gemini_model: Model name (default: gemini-2.0-flash-lite)
+        - gemini_api_key_env: Env var name for API key
     """
+
     def __init__(self):
         pass
 
     def validate(self, box: Box) -> bool:
-        """
-        Validates if the input file exists.
-        """
-        input_file = getattr(box, 'competency_questions_file', None)
-        return input_file and os.path.isfile(input_file)
+        input_file = getattr(box, "competency_questions_file", None)
+        if not input_file or not os.path.isfile(input_file):
+            print("⚠️  No competency questions file found.")
+            return False
+        return True
 
     def execute(self, box: Box) -> Box:
-        """
-        Executes the semantic unpacking process.
-        """
-        print("Executing Semantic Unpacking Job...")
-        
-        input_file = box.competency_questions_file
+        print("=== Stage 5: Semantic Unpacking (Gemini) ===")
+
+        from koa_framework.pipelines.semantic_extraction import run_semantic_unpacking
+        import google.generativeai as genai
+
+        # Configure Gemini
+        model_name = getattr(box, "gemini_model", "gemini-2.0-flash-lite")
+        api_key_env = getattr(box, "gemini_api_key_env", "GOOGLE_API_KEY")
+        api_key = os.environ.get(api_key_env, "")
+        if api_key:
+            genai.configure(api_key=api_key)
+
         output_dir = box.output_dir
-        
-        if not os.path.exists(output_dir):
-            os.makedirs(output_dir)
+        language = getattr(box, "language", "pt")
+        domain = getattr(box, "domain", "contracts")
 
-        domain = getattr(box, 'domain', 'contracts')
-        language = getattr(box, 'language', 'pt')
+        result = run_semantic_unpacking(
+            input_text_path=box.competency_questions_file,
+            output_dir=output_dir,
+            model_name=model_name,
+            language=language,
+            domain=domain,
+        )
 
-        parser = CompetencyQuestionParser()
-        parsed = parser.parse_file(input_file)
-        yaml_data = parser.build_yaml(parsed, domain=domain, language=language)
-        
-        yaml_filename = "koa_semantic_requirements.yml"
-        yaml_filepath = os.path.join(output_dir, yaml_filename)
-        
-        with open(yaml_filepath, 'w', encoding='utf-8') as f:
-            yaml.safe_dump(
-                yaml_data,
-                f,
-                sort_keys=False,
-                allow_unicode=True
-            )
-            
-        box.semantic_requirements_file = yaml_filepath
-        print(f"  Generated semantic requirements file: {yaml_filepath}")
-        print("Semantic Unpacking Job finished.")
+        # Store paths in box
+        box.semantic_requirements_file = result["yaml"]
+        box.artifacts["stage5_json"] = result["json"]
+        box.artifacts["stage5_yaml"] = result["yaml"]
+        box.artifacts["stage5_prolog"] = result["prolog"]
+        box.artifacts["stage5_completed"] = True
+
+        print(f"\n✅ Stage 5 complete:")
+        print(f"    JSON:   {Path(result['json']).name}")
+        print(f"    YAML:   {Path(result['yaml']).name}")
+        print(f"    Prolog: {Path(result['prolog']).name}")
         return box

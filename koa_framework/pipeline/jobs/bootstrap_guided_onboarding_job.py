@@ -1,139 +1,113 @@
 from koa_framework.pipeline.job import Job
 from koa_framework.pipeline.box import Box
-from koa_framework.onboarding.local_llm_adapter import LocalLLMAdapter
-from koa_framework.persistence.persister import Persister
-from koa_framework.prompts.prompt_templates import BOOTSTRAP_GUIDED_GENERATION
 import os
+import time
+from pathlib import Path
+
 
 class BootstrapGuidedOnboardingJob(Job):
     """
-    Job for onboarding documents using a bootstrap ontology as a guide.
+    Stage 3: Bootstrap-Guided Onboarding - Re-onboarding with schema guidance
     
-    This implements the approach from Notebook 3:
-    - Uses the bootstrap ontology schema to guide knowledge extraction
-    - Produces more consistent ontologies aligned with predefined structure
+    Based on new_notebooks/3_KOA_Onboarding_from_Bootstrap.ipynb
+    
+    Uses:
+    - The frozen TBox bootstrap from Stage 2 as schema guidance
+    - A "gold" .pl model from Stage 1 as few-shot example
+    - Raw contract .txt files as input
+    
+    Produces new, better-structured .pl models that conform to the TBox vocabulary.
     
     Expects in Box:
-        - input_dir: Directory with input documents
-        - persister: Persister instance
-        - ontology_bootstrap_file: Path to bootstrap ontology
-        - use_local_llm: Boolean flag for LLM choice
-        - example_ontology_path: Optional example ontology (optional)
+        - input_dir: Directory with .txt contracts
+        - output_dir: Directory to save .pl files
+        - ontology_bootstrap_file: Path to bootstrap .pl from Stage 2
+        - artifacts['gold_model']: Path to example .pl from Stage 1
+        - artifacts['stage2_completed']: Must be True
     """
     
     def __init__(self):
         pass
     
     def validate(self, box: Box) -> bool:
-        """
-        Validates if:
-        - Input directory exists
-        - Bootstrap ontology exists in the box
-        """
+        """Validates if Stage 2 completed and bootstrap + example exist."""
+        if not box.artifacts.get('stage2_completed'):
+            print("⚠️  Stage 2 not completed. Bootstrap-guided onboarding needs the TBox.")
+            return False
+        
+        bootstrap = getattr(box, 'ontology_bootstrap_file', None)
+        if not bootstrap or not os.path.isfile(bootstrap):
+            print("⚠️  Bootstrap file not found.")
+            return False
+        
+        gold = box.artifacts.get('gold_model')
+        if not gold or not os.path.isfile(gold):
+            print("⚠️  Gold model (example) not found.")
+            return False
+        
         input_dir = getattr(box, 'input_dir', None)
-        return (
-            input_dir and os.path.isdir(input_dir) and
-            box.ontology_bootstrap_file and
-            os.path.isfile(box.ontology_bootstrap_file)
-        )
+        if not input_dir or not os.path.isdir(input_dir):
+            return False
+        
+        return True
     
     def execute(self, box: Box) -> Box:
-        """
-        Executes bootstrap-guided onboarding.
-        """
-        print("Executing Bootstrap-Guided Onboarding Job...")
+        """Executes Stage 3: Bootstrap-guided re-onboarding."""
+        print("=== Stage 3: Bootstrap-Guided Onboarding ===")
         
-        # Get configuration from Box
+        from koa_framework.pipelines.guided_onboarding import ModelGenerationAgent
+        
         input_dir = box.input_dir
-        persister = box.persister
-        use_local_llm = getattr(box, 'use_local_llm', False)
-        example_ontology_path = getattr(box, 'example_ontology_path', None)
+        output_dir = box.output_dir
+        os.makedirs(output_dir, exist_ok=True)
         
-        # Initialize local LLM adapter (if needed)
-        llm_adapter = None
-        if use_local_llm:
-            llm_adapter = LocalLLMAdapter(
-                model_name=getattr(box, 'ollama_model', 'qwen2.5:3b'),
-                use_ollama=True
+        # Load bootstrap and example
+        with open(box.ontology_bootstrap_file, 'r', encoding='utf-8') as f:
+            bootstrap_content = f.read()
+        
+        gold_model_path = box.artifacts['gold_model']
+        with open(gold_model_path, 'r', encoding='utf-8') as f:
+            example_content = f.read()
+        
+        model_name = getattr(box, 'gemini_model', 'gemini-2.0-flash-lite')
+        
+        print(f"  📖 Bootstrap: {Path(box.ontology_bootstrap_file).name}")
+        print(f"  📖 Example: {Path(gold_model_path).name}")
+        
+        generated_files = []
+        
+        for txt_file in sorted(Path(input_dir).glob("*.txt")):
+            print(f"\n  📄 Processing: {txt_file.name}")
+            
+            agent = ModelGenerationAgent(
+                file_path=str(txt_file),
+                bootstrap=bootstrap_content,
+                example=example_content,
+                model_name=model_name,
             )
+            
+            prolog_model = agent.generate_prolog_model()
+            
+            if not prolog_model or len(prolog_model.strip()) < 50:
+                print(f"    ❌ Failed to generate model")
+                continue
+            
+            # Save: KOA_<stem>.pl
+            stem = txt_file.stem.replace(" ", "_")
+            output_filename = f"KOA_{stem}.pl"
+            output_path = Path(output_dir) / output_filename
+            
+            with open(output_path, 'w', encoding='utf-8') as f:
+                f.write(prolog_model)
+            
+            print(f"    ✅ Saved: {output_filename}")
+            generated_files.append(str(output_path))
+            
+            # Be polite with API rate limits
+            time.sleep(2)
         
-        # Load bootstrap ontology
-        with open(box.ontology_bootstrap_file, 'r') as f:
-            bootstrap_schema = f.read()
+        box.artifacts['stage3_models'] = generated_files
+        box.artifacts['stage3_completed'] = True
         
-        # Load example ontology if provided
-        example_ontology = None
-        if example_ontology_path and os.path.isfile(example_ontology_path):
-            with open(example_ontology_path, 'r') as f:
-                example_ontology = f.read()
-            print(f"  Using example ontology from {example_ontology_path}")
-        
-        # Process each document
-        for filename in os.listdir(input_dir):
-            if filename.endswith(".txt"):
-                file_path = os.path.join(input_dir, filename)
-                with open(file_path, 'r') as f:
-                    text_content = f.read()
-                
-                # Generate knowledge guided by bootstrap schema
-                knowledge_content = self._generate_guided_knowledge(
-                    text_content,
-                    bootstrap_schema,
-                    example_ontology,
-                    use_local_llm,
-                    llm_adapter,
-                    bootstrap_guided_prompt=getattr(box, 'bootstrap_guided_prompt', None),
-                    gemini_model=getattr(box, 'gemini_model', None),
-                    gemini_api_key_env=getattr(box, 'gemini_api_key_env', 'GOOGLE_API_KEY'),
-                )
-                
-                # Save using persister
-                document_id = os.path.splitext(filename)[0]
-                persister.save(document_id, knowledge_content)
-                print(f"  Generated bootstrap-guided ontology for {filename}")
-        
-        # Store persister in box
-        box.artifacts['persister'] = persister
-        try:
-            box.knowledge_documents = persister.get_file_paths()
-        except Exception:
-            box.knowledge_documents = []
-        print("Bootstrap-Guided Onboarding Job finished.")
+        print(f"\n✅ Stage 3 complete: {len(generated_files)} bootstrap-guided models generated")
         return box
-    
-    def _generate_guided_knowledge(
-        self, 
-        text_content: str, 
-        bootstrap_schema: str,
-        example_ontology: str,
-        use_local_llm: bool,
-        llm_adapter,
-        bootstrap_guided_prompt: str | None = None,
-        gemini_model: str | None = None,
-        gemini_api_key_env: str = 'GOOGLE_API_KEY',
-    ) -> str:
-        """
-        Generate knowledge using bootstrap schema as a guide.
-        """
-        prompt_template = bootstrap_guided_prompt or BOOTSTRAP_GUIDED_GENERATION
-        model_example = example_ontology or ""
-
-        prompt = prompt_template.format(
-            ontology_bootstrap=bootstrap_schema,
-            model_example=model_example,
-            content=text_content,
-        )
-
-        if use_local_llm:
-            return llm_adapter.generate(prompt, max_tokens=3000, temperature=0.3)
-
-        import google.generativeai as genai
-        api_key = os.environ.get(gemini_api_key_env) or os.environ.get('GOOGLE_API_KEY') or os.environ.get('GEMINI_API_KEY')
-        if not api_key:
-            raise ValueError(f"Missing Gemini API key in env var {gemini_api_key_env} (or GOOGLE_API_KEY/GEMINI_API_KEY)")
-
-        genai.configure(api_key=api_key)
-        model_name = gemini_model or os.environ.get('GEMINI_MODEL') or 'gemini-2.0-flash-lite'
-        model = genai.GenerativeModel(model_name)
-        response = model.generate_content(prompt)
-        return getattr(response, 'text', '') or ""
