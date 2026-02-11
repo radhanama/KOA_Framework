@@ -137,7 +137,10 @@ Continue the Prolog model (NEXT PART):
         """Call Gemini with retry on rate limits."""
         for attempt in range(5):
             try:
-                resp = self.model.generate_content(prompt)
+                resp = self.model.generate_content(
+                    prompt,
+                    request_options={"timeout": 300}
+                )
                 text = getattr(resp, "text", "") or ""
                 return text
             except Exception as e:
