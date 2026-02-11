@@ -1,4 +1,126 @@
-# Correções Aplicadas ao Framework KOA
+# Changelog do Framework KOA
+
+---
+
+# Atualização: Pipeline de 6 Etapas para Contratos BNDES
+
+**Data:** Fevereiro de 2026  
+**Commit:** `8e8b256`  
+**Status:** ✅ Implementado, testado e executado com 4 contratos reais
+
+## O que foi pedido
+
+O usuário forneceu **6 novos notebooks** (`new_notebooks/1-6`) que redesenhavam o processo de onboarding ontológico. O pedido, feito ao longo de várias iterações, foi:
+
+1. Analisar os 6 notebooks e entender o novo processo.
+2. Implementar como módulos Python dentro do framework existente (padrão Job/Pipeline/Box), **atualizando Jobs existentes** em vez de criar duplicações.
+3. Executar a pipeline completa com 4 contratos reais do BNDES e garantir funcionamento ponta a ponta.
+4. Auditar a fidelidade comparando cada Job com seu notebook de referência.
+5. Corrigir divergências encontradas (etapas 5 e 6 estavam simplificadas demais).
+6. Renomear módulos para nomes descritivos (sem prefixos `stage1_`, `stage2_`, etc.).
+
+## O novo processo (6 etapas)
+
+| # | Etapa | Entrada | Saída | LLM? |
+|---|-------|---------|-------|------|
+| 1 | **Onboarding Gemini** | Contrato .txt | Prolog base (.pl) | Sim |
+| 2 | **TBox Bootstrap** | Modelo gold .pl | Vocabulário congelado (.pl) | Não |
+| 3 | **Onboarding Guiado** | .txt + TBox + exemplo | Prolog consistente (.pl) | Sim |
+| 4 | **Grounding UFO** | Prolog etapa 3 + ontologia UFO | Prolog com UFO (.pl) | Sim (enriquecimento) |
+| 5 | **Extração Semântica** | Texto de requisitos | JSON + YAML + Prolog | Sim (JSON Schema) |
+| 6 | **Ponte Semântica** | Prolog requisitos + modelos UFO | Prolog bridge (.pl) | Não (scoring lexical) |
+
+## O que foi feito
+
+### Módulos de lógica criados (`koa_framework/pipelines/`)
+
+Cada módulo contém a lógica de uma etapa. Os Jobs importam e delegam a eles.
+
+| Módulo | Linhas | Descrição |
+|--------|--------|-----------|
+| `gemini_onboarding.py` | 242 | Lê .txt, chama Gemini com prompt de 10 regras, multi-part com `%% CONTINUE`, merge por overlap |
+| `tbox_bootstrap.py` | 342 | Puro Python: parser Prolog, extrai signatures (name/arity), metadata keys, fact types → TBox congelada |
+| `guided_onboarding.py` | 181 | Gemini com bootstrap + example few-shot, multi-part, dedup |
+| `ufo_grounding.py` | 771 | ABox determinístico (UFO roles, Hohfeldian) + enriquecimento LLM cláusulas + inventário predicados |
+| `semantic_extraction.py` | 640 | Gemini + JSON Schema canônico (7 tipos: concepts, entities, relations, constraints, taxonomies, decision_rules, question_frames), validação jsonschema, normalização SHA1, export JSON/YAML/Prolog |
+| `semantic_bridge.py` | 465 | Parser Prolog, tokenização Unicode, scoring lexical (2×id + 1×texto), sinônimos por intent, bridge facts Prolog, utility rules |
+
+### Jobs atualizados (`koa_framework/pipeline/jobs/`)
+
+| Job | Importa de | Status |
+|-----|------------|--------|
+| `onboarding_job.py` | `gemini_onboarding` | Atualizado |
+| `ontology_bootstrap_job.py` | `tbox_bootstrap` | Atualizado |
+| `bootstrap_guided_onboarding_job.py` | `guided_onboarding` | Atualizado |
+| `ufo_onboarding_job.py` | `ufo_grounding` | **Novo** |
+| `semantic_unpacking_job.py` | `semantic_extraction` | **Reescrito** (antes: regex simples) |
+| `semantic_bridge_job.py` | `semantic_bridge` | **Reescrito** (antes: OWL/Turtle via LLM) |
+
+### Outros arquivos modificados
+
+| Arquivo | Mudança |
+|---------|---------|
+| `pipeline/box.py` | Campos: `ufo_ontology_file`, `ontology_bootstrap_file`, `semantic_requirements_file`, `semantic_bridge_file`, `competency_questions_file`, `artifacts: Dict` |
+| `pipelines/complete_onboarding_pipeline.py` | Reescrito para orquestrar os 6 Jobs |
+| `.gitignore` | Adicionado `.env` para proteger API key |
+
+### Scripts de execução (`instances/contracts/`)
+
+| Script | Propósito |
+|--------|-----------|
+| `run_complete_pipeline.py` | Executa as 6 etapas do zero |
+| `run_from_stage4.py` | Executa etapas 4-6 com modelos existentes |
+| `run_from_stage5.py` | Executa etapas 5-6 com modelos existentes |
+
+### Preparação de dados
+
+- 4 contratos PDF do BNDES convertidos para TXT (`data/contratos/`)
+- Ontologia UFO de fundamentação criada: `UFO_Service_Contract_Ontology_v2.pl`
+
+## Correções feitas durante execução
+
+| Problema | Correção |
+|----------|----------|
+| gRPC timeout nas chamadas Gemini | `request_options={"timeout": 300}` em todas as chamadas |
+| API key não configurada | `.env` com `GOOGLE_API_KEY` |
+| Etapa 4 sendo pulada | Criado `ufo_onboarding_job.py` (não existia) |
+| Etapa 6 sem bridge facts | Parser corrigido para reconhecer `clause(Id, Text)` além de `clause_of/2` + `clause_extracted_text/2` |
+| Etapas 5 e 6 simplificadas demais | Reescritos completamente conforme notebooks |
+
+## Auditoria: Notebooks vs Implementação
+
+| Etapa | Fiel ao notebook? | Notas |
+|-------|-------------------|-------|
+| 1 — Onboarding | ✅ | Prompt de 10 regras, CONTINUE_MARKER, merge por overlap |
+| 2 — Bootstrap | ✅ | Puro Python, extração de signatures |
+| 3 — Guided | ✅ | Bootstrap + example few-shot |
+| 4 — UFO | ✅ | ABox determinístico + LLM enrichment + inventário |
+| 5 — Extração | ✅ (após reescrita) | Era regex trivial → Gemini + JSON Schema |
+| 6 — Ponte | ✅ (após reescrita) | Era OWL/Turtle LLM → scoring lexical determinístico |
+
+## Artefatos gerados (execução bem-sucedida, 4 contratos)
+
+| Etapa | Arquivos | Tamanho total |
+|-------|----------|---------------|
+| 1 — Prolog base | 4 .pl (40K–145K cada) | ~295K |
+| 2 — TBox | KOA_ontology_bootstrap.pl | 1.7K |
+| 3 — Prolog guiado | 4 KOA_Contrato_*.pl (37K–59K) | ~177K |
+| 4 — UFO grounding | 4 KOA_UFO_*.pl (46K–67K) | ~212K |
+| 5 — Extração semântica | .json (9.3K) + .yml (7.3K) + .pl (6.7K) | ~23K |
+| 6 — Ponte semântica | 4 KOA_semantic_ground_*.pl (29K–34K, ~235 bridge facts cada) | ~124K |
+
+## Configuração técnica
+
+- **LLM**: `gemini-2.0-flash-lite` via `google.generativeai`
+- **API Key**: arquivo `.env` (não versionado)
+- **Timeout gRPC**: 300s
+- **Validação JSON**: `jsonschema.Draft202012Validator`
+- **Python**: 3.11+
+
+---
+---
+
+# Correções Anteriores ao Framework KOA
 
 **Data:** 15 de novembro de 2025  
 **Status:** ✅ Todas as correções aplicadas com sucesso

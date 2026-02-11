@@ -311,7 +311,6 @@ def call_gemini_json(
         try:
             resp = model.generate_content(
                 prompt,
-                request_options={"timeout": 300},
             )
             text = resp.text
 
