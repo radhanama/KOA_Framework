@@ -11,17 +11,17 @@ See PROMPTS_ORGANIZATION.md for detailed documentation.
 
 from .prompt_manager import PromptManager
 from .prompt_templates import (
-    # Stage 1: Onboarding
+    # Onboarding
     ONBOARDING_GENERATE_MODEL,
     
-    # Stage 3: Bootstrap-Guided
+    # Bootstrap-Guided
     BOOTSTRAP_GUIDED_GENERATION,
     
-    # Stage 5: Semantic Bridge
+    # Semantic Bridge
     SEMANTIC_BRIDGE_SYSTEM,
     SEMANTIC_BRIDGE_PROMPT,
     
-    # Stage 6: Query Engine
+    # Query Engine
     QUERY_KB_CONTEXT,
     QUERY_DECISION_PROMPT,
     

@@ -1,141 +1,169 @@
+"""UFO Onboarding — ontological grounding with Unified Foundational Ontology."""
+
+import os
+import re
+import time
+import logging
+import traceback
+from pathlib import Path
+
 from koa_framework.pipeline.job import Job
 from koa_framework.pipeline.box import Box
-import os
-from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+API_RATE_LIMIT_PAUSE_SECONDS = 2
+
 
 class UFOOnboardingJob(Job):
     """
-    Stage 4: UFO Onboarding - Ontological grounding with UFO
-    
+    UFO Onboarding — ontological grounding with UFO
+
     Based on new_notebooks/4_KOA_Onboarding_from_UFO.ipynb
-    
+
     Maps contract models to UFO (Unified Foundational Ontology) concepts,
     providing deep ontological grounding for legal relations, roles, and obligations.
-    
-    This is the most complex stage with:
-    - Legal moment extraction (Hohfeldian positions)
-    - Agent and role mapping
-    - Temporal and causal relations
-    - Contract structure grounding
-    
+
     Expects in Box:
-        - artifacts['stage3_models']: Prolog files from Stage 3 (bootstrap-guided models)
+        - artifacts['guided_models']: Prolog files from guided onboarding
         - ufo_ontology_file: Path to UFO base ontology
         - output_dir: Directory to save UFO-grounded models
         - gemini_model: Model name (default: gemini-2.0-flash-lite)
     """
-    
+
     def __init__(self):
         pass
-    
+
     def validate(self, box: Box) -> bool:
-        """
-        Validates if:
-        - Stage 3 completed successfully
-        - UFO ontology file exists
-        """
-        if not box.artifacts.get('stage3_completed'):
-            print("⚠️  Stage 3 not completed. UFO onboarding requires bootstrap-guided models.")
+        """Validate that guided onboarding completed and UFO ontology file exists."""
+        if not box.artifacts.get('guided_completed'):
+            print("⚠️  Guided onboarding not completed. UFO onboarding requires guided models.")
             return False
-        
-        if not box.artifacts.get('stage3_models'):
-            print("⚠️  No models from Stage 3 found.")
+
+        if not box.artifacts.get('guided_models'):
+            print("⚠️  No models from guided onboarding found.")
             return False
-        
-        ufo_file = getattr(box, 'ufo_ontology_file', None)
-        if not ufo_file or not os.path.isfile(ufo_file):
+
+        ufo_ontology_path = getattr(box, 'ufo_ontology_file', None)
+        if not ufo_ontology_path or not os.path.isfile(ufo_ontology_path):
             print("⚠️  UFO ontology file not found.")
             return False
-        
+
         return True
-    
+
     def execute(self, box: Box) -> Box:
-        """Executes Stage 4: UFO onboarding"""
-        print("=== Stage 4: UFO Onboarding ===")
-        
-        from koa_framework.pipelines.ufo_grounding import build_ufo_model_for_contract
-        
+        """Ground contract models with UFO ontology."""
+        print("=== UFO Onboarding ===")
+
+        output_dir = Path(box.output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        gemini_model_obj = self._create_gemini_model(box)
+        guided_model_paths = box.artifacts['guided_models']
+        ufo_ontology_path = box.ufo_ontology_file
+
+        print(f"  📖 UFO Ontology: {Path(ufo_ontology_path).name}")
+        print(f"  📖 Models to process: {len(guided_model_paths)}")
+
+        ufo_model_paths = self._process_all_models(
+            guided_model_paths, ufo_ontology_path, gemini_model_obj, output_dir,
+        )
+
+        box.artifacts['ufo_models'] = ufo_model_paths
+        box.artifacts['ufo_completed'] = True
+
+        print(f"\n✅ UFO onboarding complete: {len(ufo_model_paths)} UFO models generated")
+        return box
+
+    # ── Gemini setup ─────────────────────────────────────────────────────
+
+    @staticmethod
+    def _create_gemini_model(box: Box):
+        """Create and configure a Gemini model instance."""
         import google.generativeai as genai
-        
-        output_dir = box.output_dir
-        if not os.path.exists(output_dir):
-            os.makedirs(output_dir)
-        
-        stage3_models = box.artifacts['stage3_models']
-        ufo_ontology_file = box.ufo_ontology_file
-        
-        # Configure Gemini model object (the notebook uses the model object, not a string)
+
         model_name = getattr(box, 'gemini_model', 'gemini-2.0-flash-lite')
-        api_key_env = getattr(box, 'gemini_api_key_env', 'GOOGLE_API_KEY')
-        api_key = os.environ.get(api_key_env, '')
+        api_key_env_var = getattr(box, 'gemini_api_key_env', 'GOOGLE_API_KEY')
+        api_key = os.environ.get(api_key_env_var, '')
         if api_key:
             genai.configure(api_key=api_key)
-        gemini_model_obj = genai.GenerativeModel(model_name)
-        
-        print(f"  📖 UFO Ontology: {Path(ufo_ontology_file).name}")
-        print(f"  📖 Models to process: {len(stage3_models)}")
-        
-        ufo_models = []
-        
-        # Process each bootstrap-guided model
-        for model_path in stage3_models:
+        return genai.GenerativeModel(model_name)
+
+    # ── Model processing ─────────────────────────────────────────────────
+
+    @staticmethod
+    def _process_all_models(
+        guided_model_paths: list,
+        ufo_ontology_path: str,
+        gemini_model_obj,
+        output_dir: Path,
+    ) -> list:
+        """Process all guided models through UFO grounding."""
+        from koa_framework.pipelines.ufo_grounding import build_ufo_model_for_contract
+
+        ufo_model_paths = []
+
+        for model_path in guided_model_paths:
             print(f"\n  📄 Processing: {Path(model_path).name}")
-            
-            try:
-                ufo_text = build_ufo_model_for_contract(
-                    contract_prolog_path=Path(model_path),
-                    base_ontology_path=Path(ufo_ontology_file),
-                    gemini_model=gemini_model_obj,
-                )
-                
-                if not ufo_text or len(ufo_text.strip()) < 100:
-                    print(f"    ❌ Failed to generate UFO model")
-                    continue
-                
-                # Save UFO model
-                contract_id = self._derive_contract_id(Path(model_path).stem)
-                output_filename = f"KOA_UFO_{contract_id}.pl"
-                output_path = Path(output_dir) / output_filename
-                
-                with open(output_path, 'w', encoding='utf-8') as f:
-                    f.write(ufo_text)
-                
-                print(f"    ✅ Saved: {output_filename} ({len(ufo_text):,} chars)")
-                ufo_models.append(str(output_path))
-                
-                # Rate limit politeness
-                import time
-                time.sleep(2)
-                
-            except Exception as e:
-                print(f"    ❌ Error processing {Path(model_path).name}: {e}")
-                import traceback
-                traceback.print_exc()
+
+            ufo_content = _generate_ufo_model(
+                model_path, ufo_ontology_path, gemini_model_obj,
+            )
+            if not ufo_content:
                 continue
-        
-        # Store results
-        box.artifacts['stage4_models'] = ufo_models
-        box.artifacts['stage4_completed'] = True
-        
-        print(f"\n✅ Stage 4 complete: {len(ufo_models)} UFO models generated")
-        return box
-    
-    def _derive_contract_id(self, filename_stem: str) -> str:
-        """
-        Derives contract ID from filename.
-        Example: 'KOA_Contrato_OCS_076_2023' -> 'ocs_076_2023'
-        """
-        import re
-        
-        # Look for OCS pattern
-        match = re.search(r'OCS[_\s]*(\d+)[_\s]*(\d{4})', filename_stem, re.I)
-        if match:
-            number, year = match.groups()
-            return f"ocs_{number}_{year}"
-        
-        # Fallback: use normalized filename
-        contract_id = filename_stem.lower()
-        contract_id = re.sub(r'[^a-z0-9]+', '_', contract_id)
-        contract_id = contract_id.strip('_')
-        
-        return contract_id
+
+            output_path = _save_ufo_model(ufo_content, model_path, output_dir)
+            print(f"    ✅ Saved: {output_path.name} ({len(ufo_content):,} chars)")
+            ufo_model_paths.append(str(output_path))
+
+            time.sleep(API_RATE_LIMIT_PAUSE_SECONDS)
+
+        return ufo_model_paths
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────
+
+def _generate_ufo_model(model_path: str, ufo_ontology_path: str, gemini_model_obj) -> str:
+    """Generate a UFO-grounded model for a single contract."""
+    from koa_framework.pipelines.ufo_grounding import build_ufo_model_for_contract
+
+    try:
+        ufo_content = build_ufo_model_for_contract(
+            contract_prolog_path=Path(model_path),
+            base_ontology_path=Path(ufo_ontology_path),
+            gemini_model=gemini_model_obj,
+        )
+        if not ufo_content or len(ufo_content.strip()) < 100:
+            print(f"    ❌ Failed to generate UFO model")
+            return ""
+        return ufo_content
+    except Exception as exc:
+        print(f"    ❌ Error processing {Path(model_path).name}: {exc}")
+        traceback.print_exc()
+        return ""
+
+
+def _save_ufo_model(ufo_content: str, source_model_path: str, output_dir: Path) -> Path:
+    """Save a UFO-grounded model with appropriate naming."""
+    contract_id = _derive_contract_id(Path(source_model_path).stem)
+    output_filename = f"KOA_UFO_{contract_id}.pl"
+    output_path = output_dir / output_filename
+    output_path.write_text(ufo_content, encoding='utf-8')
+    return output_path
+
+
+def _derive_contract_id(filename_stem: str) -> str:
+    """Derive a clean contract ID from a filename stem.
+
+    Example: 'KOA_Contrato_OCS_076_2023' → 'ocs_076_2023'
+    """
+    # Try OCS pattern first
+    ocs_match = re.search(r'OCS[_\s]*(\d+)[_\s]*(\d{4})', filename_stem, re.I)
+    if ocs_match:
+        number, year = ocs_match.groups()
+        return f"ocs_{number}_{year}"
+
+    # Fallback: normalized filename
+    contract_id = filename_stem.lower()
+    contract_id = re.sub(r'[^a-z0-9]+', '_', contract_id)
+    return contract_id.strip('_')

@@ -101,7 +101,7 @@ class CompleteOnboardingPipeline:
             language: Código de idioma (padrão: "pt")
             use_local_llm: Se True, usa LLM local (padrão: False, usa Gemini)
             gemini_model: Nome do modelo Gemini
-            ufo_ontology_file: Caminho para ontologia UFO base (Stage 4)
+            ufo_ontology_file: Caminho para ontologia UFO base
         """
         self.input_dir = Path(input_dir)
         self.output_dir = Path(output_dir)
@@ -123,22 +123,22 @@ class CompleteOnboardingPipeline:
         """Constrói o pipeline com todas as etapas"""
         
         jobs = [
-            # Stage 1: Onboarding inicial (Notebook 1)
+            # Onboarding inicial (Notebook 1)
             OnboardingJob(),
             
-            # Stage 2: Bootstrap da ontologia (Notebook 2) — pure Python
+            # Bootstrap da ontologia (Notebook 2) — pure Python
             OntologyBootstrapJob(),
             
-            # Stage 3: Onboarding guiado pelo bootstrap (Notebook 3)
+            # Onboarding guiado pelo bootstrap (Notebook 3)
             BootstrapGuidedOnboardingJob(),
             
-            # Stage 4: UFO Onboarding - Grounding ontológico (Notebook 4)
+            # UFO Onboarding - Grounding ontológico (Notebook 4)
             UFOOnboardingJob(),
             
-            # Stage 5: Unpacking semântico (Notebook 5)
+            # Unpacking semântico (Notebook 5)
             SemanticUnpackingJob(),
             
-            # Stage 6: Ponte semântica (Notebook 6)
+            # Ponte semântica (Notebook 6)
             SemanticBridgeJob(),
         ]
         

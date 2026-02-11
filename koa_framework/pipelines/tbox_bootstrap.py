@@ -1,11 +1,11 @@
 """
-Stage 2: Ontology Bootstrapping
+Ontology Bootstrapping
 .pl gold model → frozen TBox (Prolog schema)
 
 Based on new_notebooks/2_KOA_Ontology_Bootstrapping.ipynb
 
 This is PURE PYTHON — no LLM calls.
-It parses a Prolog model from Stage 1 and extracts:
+It parses a Prolog model from the onboarding step and extracts:
 - Predicate signatures (name/arity)
 - Allowed metadata keys (from contract_metadata/3)
 - Allowed fact types (from contract_clause_fact/5)
@@ -310,7 +310,7 @@ def generate_ontology_bootstrap(gold_model_path: str, output_path: str) -> str:
     Main function: reads a gold .pl model and generates a frozen TBox.
     
     Args:
-        gold_model_path: Path to a .pl file from Stage 1
+        gold_model_path: Path to a .pl file from onboarding
         output_path: Path to write the bootstrap .pl file
     
     Returns:

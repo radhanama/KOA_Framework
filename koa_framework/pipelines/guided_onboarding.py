@@ -1,5 +1,5 @@
 """
-Stage 3: Bootstrap-Guided Onboarding
+Bootstrap-Guided Onboarding
 TXT contracts + TBox bootstrap + example model → better Prolog models
 
 Based on new_notebooks/3_KOA_Onboarding_from_Bootstrap.ipynb

@@ -1,80 +1,24 @@
 """
-TextToPrologJob - Extract structured information from text and generate Prolog facts
+TextToPrologJob — extract structured information from text and generate Prolog facts.
 
-Uses LLM to analyze text and extract entities, relations, and domain facts in Prolog format.
+Uses an LLM to analyse text documents, extract entities and relations,
+and produce Prolog predicates with confidence scores.
 """
 import logging
 from typing import Optional, List, Dict, Any
+
 from ..job import Job
 from ..box import Box
 
 logger = logging.getLogger(__name__)
 
+# ── Constants ────────────────────────────────────────────────────────────
 
-class TextToPrologJob(Job):
-    """
-    Generic job to extract structured information from text and generate Prolog facts.
-    
-    This job:
-    1. Reads text documents from box.artifacts
-    2. Uses LLM to extract entities, relations, and facts
-    3. Generates Prolog predicates with confidence scores
-    4. Stores results in box.artifacts
-    
-    Box input:
-        - documents: List of dicts with text fields (e.g., [{'titulo': ..., 'abstract': ...}])
-        - text_fields: List of field names to combine (default: ['titulo', 'abstract'])
-        - llm_provider: LLM provider instance (e.g., OllamaProvider, GeminiProvider)
-        
-    Box output:
-        - prolog_facts: List of generated Prolog facts
-        - prolog_code: Complete Prolog code as string
-        - extraction_stats: Statistics about extraction
-    
-    Configuration:
-        - text_fields: Fields to extract and combine from documents
-        - max_documents: Maximum number of documents to process (None = all)
-        - confidence_threshold: Minimum confidence for facts (0.0-1.0)
-        - domain_context: Additional context for LLM (e.g., "academic papers")
-        - prompt_template: Custom prompt template for LLM
-    
-    Example:
-        job = TextToPrologJob(
-            text_fields=['titulo', 'abstract', 'keywords'],
-            max_documents=100,
-            confidence_threshold=0.7,
-            domain_context="academic research papers in computer science"
-        )
-    """
-    
-    def __init__(
-        self,
-        text_fields: Optional[List[str]] = None,
-        max_documents: Optional[int] = None,
-        confidence_threshold: float = 0.7,
-        domain_context: str = "",
-        prompt_template: Optional[str] = None
-    ):
-        """
-        Initialize the job.
-        
-        Args:
-            text_fields: List of field names to extract from documents
-            max_documents: Maximum documents to process (None = all)
-            confidence_threshold: Minimum confidence for facts (0.0-1.0)
-            domain_context: Additional domain context for LLM
-            prompt_template: Custom prompt template (uses default if None)
-        """
-        super().__init__()
-        self.text_fields = text_fields or ['titulo', 'abstract']
-        self.max_documents = max_documents
-        self.confidence_threshold = confidence_threshold
-        self.domain_context = domain_context
-        self.prompt_template = prompt_template or self._get_default_prompt()
-    
-    def _get_default_prompt(self) -> str:
-        """Get default prompt template for extraction."""
-        return """Analise o texto abaixo e extraia informações estruturadas em formato Prolog.
+DEFAULT_CONFIDENCE = 0.8
+PROGRESS_LOG_INTERVAL = 10
+
+DEFAULT_PROMPT_TEMPLATE = """\
+Analise o texto abaixo e extraia informações estruturadas em formato Prolog.
 
 TEXTO:
 {text}
@@ -97,219 +41,268 @@ beneficia('Telemedicina', 'Pacientes_Rurais', 0.90).
 analisa('Artigo', 'Impacto_Ambiental', 0.85).
 
 PREDICADOS PROLOG:"""
-    
+
+
+class TextToPrologJob(Job):
+    """
+    Generic job to extract structured information from text and generate Prolog facts.
+
+    Workflow:
+        1. Read text documents from ``box.artifacts``
+        2. Use an LLM to extract entities, relations, and facts
+        3. Generate Prolog predicates with confidence scores
+        4. Store results in ``box.artifacts``
+
+    Box input:
+        - documents: ``List[dict]`` with text fields
+          (e.g. ``[{'titulo': …, 'abstract': …}]``)
+        - llm_provider: LLM provider instance
+          (e.g. ``OllamaProvider``, ``GeminiProvider``)
+
+    Box output:
+        - prolog_facts:      list of parsed fact dicts
+        - prolog_code:       complete Prolog source as a string
+        - extraction_stats:  statistics about the extraction run
+
+    Configuration (constructor):
+        - text_fields:            fields to combine from each document
+        - max_documents:          cap on how many documents to process
+        - confidence_threshold:   minimum confidence for a fact (0.0–1.0)
+        - domain_context:         extra domain hint passed to the LLM
+        - prompt_template:        custom prompt (uses default if ``None``)
+    """
+
+    def __init__(
+        self,
+        text_fields: Optional[List[str]] = None,
+        max_documents: Optional[int] = None,
+        confidence_threshold: float = 0.7,
+        domain_context: str = "",
+        prompt_template: Optional[str] = None,
+    ):
+        super().__init__()
+        self.text_fields = text_fields or ["titulo", "abstract"]
+        self.max_documents = max_documents
+        self.confidence_threshold = confidence_threshold
+        self.domain_context = domain_context
+        self.prompt_template = prompt_template or DEFAULT_PROMPT_TEMPLATE
+
+    # ── Validation ────────────────────────────────────────────────────────
+
     def validate(self, box: Box) -> bool:
-        """
-        Validate that required data is in the box.
-        
-        Args:
-            box: Box with artifacts
-            
-        Returns:
-            True if documents and llm_provider are present
-        """
-        if 'documents' not in box.artifacts:
+        """Return *True* when *documents* and *llm_provider* are present."""
+        if "documents" not in box.artifacts:
             logger.warning("documents not found in box.artifacts")
             return False
-        
-        if 'llm_provider' not in box.artifacts:
+        if "llm_provider" not in box.artifacts:
             logger.warning("llm_provider not found in box.artifacts")
             return False
-        
-        documents = box.artifacts['documents']
-        if not documents:
+        if not box.artifacts["documents"]:
             logger.warning("documents list is empty")
             return False
-        
         return True
-    
+
+    # ── Execution ─────────────────────────────────────────────────────────
+
     def execute(self, box: Box) -> Box:
-        """
-        Extract structured information and generate Prolog facts.
-        
-        Args:
-            box: Box with artifacts
-            
-        Returns:
-            Updated box with prolog_facts and prolog_code
-        """
-        documents = box.artifacts['documents']
-        llm_provider = box.artifacts['llm_provider']
-        
-        # Limit documents if specified
+        """Extract structured information and generate Prolog facts."""
+        documents = box.artifacts["documents"]
+        llm_provider = box.artifacts["llm_provider"]
+
         if self.max_documents:
-            documents = documents[:self.max_documents]
-        
-        logger.info(f"Processing {len(documents)} documents for Prolog extraction")
-        
-        all_facts = []
-        stats = {
-            'total_documents': len(documents),
-            'processed': 0,
-            'facts_extracted': 0,
-            'facts_filtered': 0,
-            'errors': 0
-        }
-        
-        for idx, doc in enumerate(documents):
-            try:
-                # Extract and combine text fields
-                text_parts = []
-                for field in self.text_fields:
-                    value = doc.get(field)
-                    if value:
-                        text_parts.append(f"{field.upper()}: {value}")
-                
-                if not text_parts:
-                    logger.debug(f"Document {idx} has no text in specified fields")
-                    continue
-                
-                combined_text = "\n\n".join(text_parts)
-                
-                # Generate prompt
-                prompt = self.prompt_template.format(
-                    text=combined_text,
-                    domain_context=self.domain_context
+            documents = documents[: self.max_documents]
+
+        logger.info("Processing %d documents for Prolog extraction", len(documents))
+
+        all_facts: List[Dict[str, Any]] = []
+        stats = self._new_stats(len(documents))
+
+        for document_index, document in enumerate(documents):
+            self._process_single_document(
+                document, document_index, llm_provider, all_facts, stats,
+            )
+            if (document_index + 1) % PROGRESS_LOG_INTERVAL == 0:
+                logger.info(
+                    "Processed %d/%d documents", document_index + 1, len(documents),
                 )
-                
-                # Call LLM
-                response = llm_provider.generate(prompt)
-                
-                # Parse Prolog facts from response
-                facts = self._parse_prolog_facts(response, doc)
-                
-                # Filter by confidence
-                filtered_facts = [
-                    f for f in facts 
-                    if f.get('confidence', 0.0) >= self.confidence_threshold
-                ]
-                
-                all_facts.extend(filtered_facts)
-                
-                stats['processed'] += 1
-                stats['facts_extracted'] += len(facts)
-                stats['facts_filtered'] += len(filtered_facts)
-                
-                if (idx + 1) % 10 == 0:
-                    logger.info(f"Processed {idx + 1}/{len(documents)} documents")
-                
-            except Exception as e:
-                logger.warning(f"Error processing document {idx}: {e}")
-                stats['errors'] += 1
-        
-        # Generate Prolog code
-        prolog_code = self._generate_prolog_code(all_facts)
-        
-        # Store in box
-        box.artifacts['prolog_facts'] = all_facts
-        box.artifacts['prolog_code'] = prolog_code
-        box.artifacts['extraction_stats'] = stats
-        
-        logger.info(f"Extraction complete: {stats['facts_filtered']} facts from {stats['processed']} documents")
-        logger.info(f"Filtered out {stats['facts_extracted'] - stats['facts_filtered']} low-confidence facts")
-        
+
+        prolog_code = _generate_prolog_code(all_facts)
+
+        box.artifacts["prolog_facts"] = all_facts
+        box.artifacts["prolog_code"] = prolog_code
+        box.artifacts["extraction_stats"] = stats
+
+        _log_extraction_summary(stats)
         return box
-    
-    def _parse_prolog_facts(self, llm_response: str, source_doc: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """
-        Parse Prolog facts from LLM response.
-        
-        Args:
-            llm_response: Raw LLM response text
-            source_doc: Source document for metadata
-            
-        Returns:
-            List of parsed facts as dicts
-        """
-        facts = []
-        lines = llm_response.strip().split('\n')
-        
-        for line in lines:
-            line = line.strip()
-            
-            # Skip empty lines and comments
-            if not line or line.startswith('%') or line.startswith('#'):
-                continue
-            
-            # Try to parse Prolog predicate: pred(arg1, arg2, conf).
-            try:
-                if '(' not in line or ')' not in line:
-                    continue
-                
-                # Extract predicate name
-                predicate = line[:line.index('(')].strip()
-                
-                # Extract arguments (between parentheses)
-                args_part = line[line.index('(') + 1:line.rindex(')')].strip()
-                
-                # Split by comma (simple parser - doesn't handle nested structures)
-                args = [arg.strip().strip("'\"") for arg in args_part.split(',')]
-                
-                if len(args) >= 2:
-                    # Last argument is confidence if it's a number
-                    try:
-                        confidence = float(args[-1])
-                        entities = args[:-1]
-                    except ValueError:
-                        # No confidence score, assume 0.8
-                        confidence = 0.8
-                        entities = args
-                    
-                    facts.append({
-                        'predicate': predicate,
-                        'entities': entities,
-                        'confidence': confidence,
-                        'source': source_doc.get('titulo', 'unknown'),
-                        'raw': line
-                    })
-            
-            except Exception as e:
-                logger.debug(f"Failed to parse line: {line} - {e}")
-                continue
-        
-        return facts
-    
-    def _generate_prolog_code(self, facts: List[Dict[str, Any]]) -> str:
-        """
-        Generate complete Prolog code from facts.
-        
-        Args:
-            facts: List of fact dictionaries
-            
-        Returns:
-            Prolog code as string
-        """
-        lines = [
-            "% Prolog facts extracted from text using LLM",
-            "% Generated by TextToPrologJob",
-            "%",
-            ""
-        ]
-        
-        # Group by predicate
-        by_predicate = {}
-        for fact in facts:
-            pred = fact['predicate']
-            if pred not in by_predicate:
-                by_predicate[pred] = []
-            by_predicate[pred].append(fact)
-        
-        # Generate facts grouped by predicate
-        for predicate in sorted(by_predicate.keys()):
-            lines.append(f"% Predicate: {predicate}")
-            lines.append("")
-            
-            for fact in by_predicate[predicate]:
-                # Reconstruct Prolog fact
-                entities_str = ", ".join(
-                    f"'{ent}'" if ' ' in ent else ent 
-                    for ent in fact['entities']
-                )
-                conf = fact['confidence']
-                
-                prolog_fact = f"{predicate}({entities_str}, {conf:.2f})."
-                lines.append(prolog_fact)
-            
-            lines.append("")
-        
-        return "\n".join(lines)
+
+    # ── Per-document processing ───────────────────────────────────────────
+
+    def _process_single_document(
+        self,
+        document: Dict[str, Any],
+        document_index: int,
+        llm_provider,
+        accumulated_facts: List[Dict[str, Any]],
+        stats: Dict[str, int],
+    ) -> None:
+        """Extract Prolog facts from one document and append to *accumulated_facts*."""
+        try:
+            combined_text = self._combine_text_fields(document)
+            if not combined_text:
+                logger.debug("Document %d has no text in specified fields", document_index)
+                return
+
+            prompt = self.prompt_template.format(
+                text=combined_text, domain_context=self.domain_context,
+            )
+            llm_response = llm_provider.generate(prompt)
+
+            raw_facts = _parse_prolog_facts(llm_response, document)
+            confident_facts = [
+                fact for fact in raw_facts
+                if fact.get("confidence", 0.0) >= self.confidence_threshold
+            ]
+
+            accumulated_facts.extend(confident_facts)
+            stats["processed"] += 1
+            stats["facts_extracted"] += len(raw_facts)
+            stats["facts_accepted"] += len(confident_facts)
+
+        except Exception as exc:
+            logger.warning("Error processing document %d: %s", document_index, exc)
+            stats["errors"] += 1
+
+    def _combine_text_fields(self, document: Dict[str, Any]) -> str:
+        """Combine the configured text fields of *document* into a single string."""
+        parts: List[str] = []
+        for field_name in self.text_fields:
+            value = document.get(field_name)
+            if value:
+                parts.append(f"{field_name.upper()}: {value}")
+        return "\n\n".join(parts)
+
+    # ── Helpers ───────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _new_stats(total_documents: int) -> Dict[str, int]:
+        return {
+            "total_documents": total_documents,
+            "processed": 0,
+            "facts_extracted": 0,
+            "facts_accepted": 0,
+            "errors": 0,
+        }
+
+
+# ── Module-level helpers ─────────────────────────────────────────────────
+
+def _parse_prolog_facts(
+    llm_response: str, source_document: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    """Parse Prolog predicates from a raw LLM response string."""
+    facts: List[Dict[str, Any]] = []
+
+    for line in llm_response.strip().splitlines():
+        line = line.strip()
+        if not line or line.startswith("%") or line.startswith("#"):
+            continue
+
+        parsed = _parse_single_predicate(line, source_document)
+        if parsed is not None:
+            facts.append(parsed)
+
+    return facts
+
+
+def _parse_single_predicate(
+    line: str, source_document: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """Try to parse one Prolog predicate line into a fact dict.
+
+    Returns ``None`` when the line cannot be parsed.
+    """
+    if "(" not in line or ")" not in line:
+        return None
+
+    try:
+        predicate_name = line[: line.index("(")].strip()
+        arguments_part = line[line.index("(") + 1 : line.rindex(")")].strip()
+        arguments = [arg.strip().strip("'\"") for arg in arguments_part.split(",")]
+
+        if len(arguments) < 2:
+            return None
+
+        confidence, entities = _extract_confidence_and_entities(arguments)
+
+        return {
+            "predicate": predicate_name,
+            "entities": entities,
+            "confidence": confidence,
+            "source": source_document.get("titulo", "unknown"),
+            "raw": line,
+        }
+    except Exception as exc:
+        logger.debug("Failed to parse line: %s — %s", line, exc)
+        return None
+
+
+def _extract_confidence_and_entities(
+    arguments: List[str],
+) -> tuple:
+    """Separate the trailing confidence float from entity arguments.
+
+    Returns ``(confidence, entity_list)``.
+    """
+    try:
+        confidence = float(arguments[-1])
+        entities = arguments[:-1]
+    except ValueError:
+        confidence = DEFAULT_CONFIDENCE
+        entities = arguments
+    return confidence, entities
+
+
+def _generate_prolog_code(facts: List[Dict[str, Any]]) -> str:
+    """Generate complete Prolog source code from a list of fact dicts."""
+    header_lines = [
+        "% Prolog facts extracted from text using LLM",
+        "% Generated by TextToPrologJob",
+        "%",
+        "",
+    ]
+
+    facts_by_predicate: Dict[str, List[Dict[str, Any]]] = {}
+    for fact in facts:
+        facts_by_predicate.setdefault(fact["predicate"], []).append(fact)
+
+    body_lines: List[str] = []
+    for predicate_name in sorted(facts_by_predicate):
+        body_lines.append(f"% Predicate: {predicate_name}")
+        body_lines.append("")
+        for fact in facts_by_predicate[predicate_name]:
+            body_lines.append(_format_prolog_fact(predicate_name, fact))
+        body_lines.append("")
+
+    return "\n".join(header_lines + body_lines)
+
+
+def _format_prolog_fact(predicate_name: str, fact: Dict[str, Any]) -> str:
+    """Format a single fact dict as a Prolog clause string."""
+    entities_str = ", ".join(
+        f"'{entity}'" if " " in entity else entity
+        for entity in fact["entities"]
+    )
+    confidence = fact["confidence"]
+    return f"{predicate_name}({entities_str}, {confidence:.2f})."
+
+
+def _log_extraction_summary(stats: Dict[str, int]) -> None:
+    """Log a human-readable summary of the extraction run."""
+    accepted = stats["facts_accepted"]
+    extracted = stats["facts_extracted"]
+    filtered_out = extracted - accepted
+    logger.info(
+        "Extraction complete: %d facts from %d documents", accepted, stats["processed"],
+    )
+    if filtered_out > 0:
+        logger.info("Filtered out %d low-confidence facts", filtered_out)

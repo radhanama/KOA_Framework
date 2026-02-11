@@ -1,5 +1,5 @@
 """
-Stage 5: Semantic Unpacking — Gemini-based semantic extraction
+Semantic Unpacking — Gemini-based semantic extraction
 from free text into canonical JSON, then normalised YAML + Prolog.
 
 Based on new_notebooks/5_KOA_Semantic_Unpacking.ipynb
@@ -551,7 +551,7 @@ def run_semantic_unpacking(
     domain: str = "contracts",
 ) -> Dict[str, str]:
     """
-    Full Stage 5 pipeline:
+    Full semantic unpacking pipeline:
       1. Read free text
       2. Chunk
       3. Call Gemini per chunk → canonical JSON

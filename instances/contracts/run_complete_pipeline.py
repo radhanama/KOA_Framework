@@ -47,8 +47,8 @@ def main():
     print("=" * 60)
     print(f"📂 Contratos: {contracts_dir}")
     print(f"📂 Saída: {output_dir}")
-    print(f"📖 UFO Ontology: {ufo_ontology if ufo_ontology.exists() else 'N/A (Stage 4 será pulado)'}")
-    print(f"📋 Perguntas: {questions_file if questions_file.exists() else 'N/A (Stages 5-7 serão pulados)'}")
+    print(f"📖 UFO Ontology: {ufo_ontology if ufo_ontology.exists() else 'N/A (UFO onboarding será pulado)'}")
+    print(f"📋 Perguntas: {questions_file if questions_file.exists() else 'N/A (Semantic steps serão pulados)'}")
     print("=" * 60)
     
     # Criar pipeline

@@ -1,6 +1,6 @@
 """
-Script para executar o pipeline a partir do Stage 4 (UFO Onboarding).
-Usa os artefatos já gerados pelos Stages 1-3 anteriores.
+Script para executar o pipeline a partir do Semantic Unpacking.
+Usa os artefatos já gerados pelos passos anteriores.
 """
 
 import os
@@ -19,7 +19,6 @@ if env_file.exists():
 
 from koa_framework.pipeline.box import Box
 from koa_framework.pipeline.pipeline import Pipeline
-from koa_framework.pipeline.jobs.ufo_onboarding_job import UFOOnboardingJob
 from koa_framework.pipeline.jobs.semantic_unpacking_job import SemanticUnpackingJob
 from koa_framework.pipeline.jobs.semantic_bridge_job import SemanticBridgeJob
 
@@ -32,70 +31,63 @@ def main():
     questions_file = base_dir / "data" / "KOA_user_information_needs.txt"
     bootstrap_file = output_dir / "KOA_ontology_bootstrap.pl"
 
-    # Find existing Stage 3 models (KOA_*.pl but NOT KOA_ontology_bootstrap, KOA_UFO_*, KOA_semantic_*)
-    all_koa = sorted(glob.glob(str(output_dir / "KOA_*.pl")))
-    stage3_models = [
-        p for p in all_koa
-        if not Path(p).name.startswith("KOA_ontology_bootstrap")
-        and not Path(p).name.startswith("KOA_UFO_")
-        and not Path(p).name.startswith("KOA_semantic_")
-    ]
+    # Find guided models (KOA_Contrato_*.pl)
+    all_koa = sorted(glob.glob(str(output_dir / "KOA_Contrato_*.pl")))
+    guided_models = all_koa
+
+    # Find UFO models
+    ufo_models = sorted(glob.glob(str(output_dir / "KOA_UFO_*.pl")))
 
     print("=" * 60)
-    print("KOA Framework - Pipeline a partir do Stage 4")
+    print("KOA Framework - Pipeline a partir do Semantic Unpacking")
     print("=" * 60)
     print(f"📂 Output dir: {output_dir}")
-    print(f"📖 UFO Ontology: {ufo_ontology}")
-    print(f"📖 Bootstrap: {bootstrap_file}")
-    print(f"📋 Stage 3 models ({len(stage3_models)}):")
-    for m in stage3_models:
-        print(f"   - {Path(m).name}")
     print(f"📋 Questions: {questions_file}")
+    print(f"📖 Guided models: {len(guided_models)}")
+    print(f"📖 UFO models: {len(ufo_models)}")
+    for m in ufo_models:
+        print(f"   - {Path(m).name}")
     print("=" * 60)
 
-    if not stage3_models:
-        print("❌ Nenhum modelo Stage 3 (KOA_*.pl) encontrado!")
-        return
-
-    if not ufo_ontology.exists():
-        print("❌ UFO ontology file não encontrado!")
+    if not questions_file.exists():
+        print("❌ Arquivo de perguntas não encontrado!")
         return
 
     # Build pre-populated Box
     box = Box()
     box.input_dir = str(contracts_dir)
     box.output_dir = str(output_dir)
-    box.competency_questions_file = str(questions_file) if questions_file.exists() else None
+    box.competency_questions_file = str(questions_file)
     box.domain = "contratos_bndes"
     box.language = "pt"
     box.use_local_llm = False
     box.gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash-lite")
     box.gemini_api_key_env = "GOOGLE_API_KEY"
-    box.ufo_ontology_file = str(ufo_ontology)
-    box.ontology_bootstrap_file = str(bootstrap_file)
+    box.ufo_ontology_file = str(ufo_ontology) if ufo_ontology.exists() else None
+    box.ontology_bootstrap_file = str(bootstrap_file) if bootstrap_file.exists() else None
+    box.semantic_requirements_file = None  # Will be set by semantic unpacking
 
-    # Simulate completed stages 1-3
-    box.artifacts['stage1_completed'] = True
-    box.artifacts['stage1_models'] = stage3_models  # not needed but for completeness
-    box.artifacts['stage2_completed'] = True
-    box.artifacts['gold_model'] = stage3_models[0] if stage3_models else None
-    box.artifacts['stage3_completed'] = True
-    box.artifacts['stage3_models'] = stage3_models
+    # Simulate completed earlier steps
+    box.artifacts['onboarding_completed'] = True
+    box.artifacts['bootstrap_completed'] = True
+    box.artifacts['guided_completed'] = True
+    box.artifacts['guided_models'] = guided_models
+    box.artifacts['ufo_completed'] = True
+    box.artifacts['ufo_models'] = ufo_models
 
-    # Build pipeline with only stages 4-6
+    # Build pipeline with semantic steps
     pipeline = Pipeline(jobs=[
-        UFOOnboardingJob(),      # Stage 4
-        SemanticUnpackingJob(),  # Stage 5
-        SemanticBridgeJob(),     # Stage 6
+        SemanticUnpackingJob(),  # Gemini-based semantic extraction
+        SemanticBridgeJob(),     # Deterministic lexical bridge
     ])
 
-    print("\n🚀 Executando Stages 4-6...\n")
+    print("\n🚀 Executando Semantic Unpacking + Bridge...\n")
 
     try:
         result = pipeline.run(box)
 
         print("\n" + "=" * 60)
-        print("✅ Pipeline (Stages 4-6) executada com sucesso!")
+        print("✅ Pipeline (Semantic Unpacking + Bridge) executada com sucesso!")
         print("=" * 60)
 
         print(f"  semantic_requirements: {result.semantic_requirements_file or 'N/A'}")
@@ -106,11 +98,14 @@ def main():
             if isinstance(value, list):
                 print(f"  {key}: {len(value)} items")
                 for item in value:
-                    print(f"    - {item}")
+                    print(f"    - {Path(item).name if isinstance(item, str) else item}")
             elif isinstance(value, bool):
                 print(f"  {key}: {'✅' if value else '❌'}")
             else:
-                print(f"  {key}: {value}")
+                v_str = str(value)
+                if len(v_str) > 100:
+                    v_str = v_str[:100] + "..."
+                print(f"  {key}: {v_str}")
         print("=" * 60)
 
     except Exception as e:

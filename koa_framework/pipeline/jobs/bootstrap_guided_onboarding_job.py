@@ -1,113 +1,158 @@
-from koa_framework.pipeline.job import Job
-from koa_framework.pipeline.box import Box
+"""Bootstrap-Guided Onboarding — re-onboarding with frozen TBox schema guidance."""
+
 import os
 import time
+import logging
 from pathlib import Path
+
+from koa_framework.pipeline.job import Job
+from koa_framework.pipeline.box import Box
+
+logger = logging.getLogger(__name__)
+
+API_RATE_LIMIT_PAUSE_SECONDS = 2
 
 
 class BootstrapGuidedOnboardingJob(Job):
     """
-    Stage 3: Bootstrap-Guided Onboarding - Re-onboarding with schema guidance
-    
+    Bootstrap-Guided Onboarding — re-onboarding with schema guidance
+
     Based on new_notebooks/3_KOA_Onboarding_from_Bootstrap.ipynb
-    
+
     Uses:
-    - The frozen TBox bootstrap from Stage 2 as schema guidance
-    - A "gold" .pl model from Stage 1 as few-shot example
+    - The frozen TBox bootstrap from ontology bootstrapping as schema guidance
+    - A "gold" .pl model from onboarding as few-shot example
     - Raw contract .txt files as input
-    
+
     Produces new, better-structured .pl models that conform to the TBox vocabulary.
-    
+
     Expects in Box:
         - input_dir: Directory with .txt contracts
         - output_dir: Directory to save .pl files
-        - ontology_bootstrap_file: Path to bootstrap .pl from Stage 2
-        - artifacts['gold_model']: Path to example .pl from Stage 1
-        - artifacts['stage2_completed']: Must be True
+        - ontology_bootstrap_file: Path to bootstrap .pl
+        - artifacts['gold_model']: Path to example .pl from onboarding
+        - artifacts['bootstrap_completed']: Must be True
     """
-    
+
     def __init__(self):
         pass
-    
+
     def validate(self, box: Box) -> bool:
-        """Validates if Stage 2 completed and bootstrap + example exist."""
-        if not box.artifacts.get('stage2_completed'):
-            print("⚠️  Stage 2 not completed. Bootstrap-guided onboarding needs the TBox.")
+        """Validate that bootstrap completed and bootstrap + gold example exist."""
+        if not box.artifacts.get('bootstrap_completed'):
+            print("⚠️  Bootstrap not completed. Guided onboarding needs the TBox.")
             return False
-        
-        bootstrap = getattr(box, 'ontology_bootstrap_file', None)
-        if not bootstrap or not os.path.isfile(bootstrap):
+
+        bootstrap_path = getattr(box, 'ontology_bootstrap_file', None)
+        if not bootstrap_path or not os.path.isfile(bootstrap_path):
             print("⚠️  Bootstrap file not found.")
             return False
-        
-        gold = box.artifacts.get('gold_model')
-        if not gold or not os.path.isfile(gold):
+
+        gold_model_path = box.artifacts.get('gold_model')
+        if not gold_model_path or not os.path.isfile(gold_model_path):
             print("⚠️  Gold model (example) not found.")
             return False
-        
+
         input_dir = getattr(box, 'input_dir', None)
         if not input_dir or not os.path.isdir(input_dir):
             return False
-        
+
         return True
-    
+
     def execute(self, box: Box) -> Box:
-        """Executes Stage 3: Bootstrap-guided re-onboarding."""
-        print("=== Stage 3: Bootstrap-Guided Onboarding ===")
-        
+        """Re-onboard contracts with TBox schema guidance."""
+        print("=== Bootstrap-Guided Onboarding ===")
+
         from koa_framework.pipelines.guided_onboarding import ModelGenerationAgent
-        
-        input_dir = box.input_dir
-        output_dir = box.output_dir
-        os.makedirs(output_dir, exist_ok=True)
-        
-        # Load bootstrap and example
-        with open(box.ontology_bootstrap_file, 'r', encoding='utf-8') as f:
-            bootstrap_content = f.read()
-        
-        gold_model_path = box.artifacts['gold_model']
-        with open(gold_model_path, 'r', encoding='utf-8') as f:
-            example_content = f.read()
-        
+
+        input_dir = Path(box.input_dir)
+        output_dir = Path(box.output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        bootstrap_content = _read_text_file(box.ontology_bootstrap_file)
+        gold_example_content = _read_text_file(box.artifacts['gold_model'])
         model_name = getattr(box, 'gemini_model', 'gemini-2.0-flash-lite')
-        
+
         print(f"  📖 Bootstrap: {Path(box.ontology_bootstrap_file).name}")
-        print(f"  📖 Example: {Path(gold_model_path).name}")
-        
-        generated_files = []
-        
-        for txt_file in sorted(Path(input_dir).glob("*.txt")):
-            print(f"\n  📄 Processing: {txt_file.name}")
-            
-            agent = ModelGenerationAgent(
-                file_path=str(txt_file),
-                bootstrap=bootstrap_content,
-                example=example_content,
-                model_name=model_name,
+        print(f"  📖 Example: {Path(box.artifacts['gold_model']).name}")
+
+        generated_model_paths = self._process_all_contracts(
+            input_dir, output_dir,
+            bootstrap_content, gold_example_content,
+            model_name,
+        )
+
+        box.artifacts['guided_models'] = generated_model_paths
+        box.artifacts['guided_completed'] = True
+
+        print(f"\n✅ Guided onboarding complete: {len(generated_model_paths)} bootstrap-guided models generated")
+        return box
+
+    # ── Contract processing ──────────────────────────────────────────────
+
+    @staticmethod
+    def _process_all_contracts(
+        input_dir: Path,
+        output_dir: Path,
+        bootstrap_content: str,
+        gold_example_content: str,
+        model_name: str,
+    ) -> list:
+        """Process all .txt contracts with schema guidance and return generated paths."""
+        from koa_framework.pipelines.guided_onboarding import ModelGenerationAgent
+
+        generated_model_paths = []
+
+        for contract_file in sorted(input_dir.glob("*.txt")):
+            print(f"\n  📄 Processing: {contract_file.name}")
+
+            prolog_model = _generate_guided_model(
+                contract_file, bootstrap_content, gold_example_content, model_name,
             )
-            
-            prolog_model = agent.generate_prolog_model()
-            
+
             if not prolog_model or len(prolog_model.strip()) < 50:
                 print(f"    ❌ Failed to generate model")
                 continue
-            
-            # Save: KOA_<stem>.pl
-            stem = txt_file.stem.replace(" ", "_")
-            output_filename = f"KOA_{stem}.pl"
-            output_path = Path(output_dir) / output_filename
-            
-            with open(output_path, 'w', encoding='utf-8') as f:
-                f.write(prolog_model)
-            
-            print(f"    ✅ Saved: {output_filename}")
-            generated_files.append(str(output_path))
-            
-            # Be polite with API rate limits
-            time.sleep(2)
-        
-        box.artifacts['stage3_models'] = generated_files
-        box.artifacts['stage3_completed'] = True
-        
-        print(f"\n✅ Stage 3 complete: {len(generated_files)} bootstrap-guided models generated")
-        return box
+
+            output_path = _save_guided_model(prolog_model, contract_file, output_dir)
+            print(f"    ✅ Saved: {output_path.name}")
+            generated_model_paths.append(str(output_path))
+
+            time.sleep(API_RATE_LIMIT_PAUSE_SECONDS)
+
+        return generated_model_paths
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────
+
+def _read_text_file(file_path: str) -> str:
+    """Read a text file and return its content."""
+    with open(file_path, 'r', encoding='utf-8') as text_file:
+        return text_file.read()
+
+
+def _generate_guided_model(
+    contract_file: Path,
+    bootstrap_content: str,
+    gold_example_content: str,
+    model_name: str,
+) -> str:
+    """Generate a TBox-guided Prolog model for a single contract."""
+    from koa_framework.pipelines.guided_onboarding import ModelGenerationAgent
+
+    agent = ModelGenerationAgent(
+        file_path=str(contract_file),
+        bootstrap=bootstrap_content,
+        example=gold_example_content,
+        model_name=model_name,
+    )
+    return agent.generate_prolog_model()
+
+
+def _save_guided_model(prolog_content: str, source_file: Path, output_dir: Path) -> Path:
+    """Save a guided Prolog model with KOA_ prefix."""
+    sanitized_stem = source_file.stem.replace(" ", "_")
+    output_filename = f"KOA_{sanitized_stem}.pl"
+    output_path = output_dir / output_filename
+    output_path.write_text(prolog_content, encoding='utf-8')
+    return output_path

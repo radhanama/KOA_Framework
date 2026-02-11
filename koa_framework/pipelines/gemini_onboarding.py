@@ -1,5 +1,5 @@
 """
-Stage 1: Initial Onboarding
+Initial Onboarding
 TXT → Prolog base models
 
 Based on new_notebooks/1_KOA_Onboarding.ipynb

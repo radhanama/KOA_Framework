@@ -1,9 +1,9 @@
 """
-Stage 4: UFO Onboarding — Ontological grounding with UFO
+UFO Onboarding — Ontological grounding with UFO
 
 Based on new_notebooks/4_KOA_Onboarding_from_UFO.ipynb
 
-Takes bootstrap-guided Prolog models from Stage 3 and grounds them
+Takes bootstrap-guided Prolog models from the guided onboarding step and grounds them
 in UFO (Unified Foundational Ontology) concepts:
 - Legal moment extraction (Hohfeldian positions)
 - Agent and role mapping

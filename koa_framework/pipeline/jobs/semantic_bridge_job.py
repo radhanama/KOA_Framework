@@ -1,18 +1,23 @@
+"""Semantic Ground Bootstrapping — deterministic lexical bridge."""
+
 import os
+import logging
 from pathlib import Path
 
 from koa_framework.pipeline.job import Job
 from koa_framework.pipeline.box import Box
 
+logger = logging.getLogger(__name__)
+
 
 class SemanticBridgeJob(Job):
     """
-    Stage 6: Semantic Ground Bootstrapping — deterministic lexical bridge
+    Semantic Ground Bootstrapping — deterministic lexical bridge
 
     Based on new_notebooks/6_KOA_Semantic_Ground_Bootstrapping.ipynb
 
-    Reads the semantic requirements Prolog file (output of Stage 5) and
-    each UFO contract model (output of Stage 4), then builds a
+    Reads the semantic requirements Prolog file (output of semantic unpacking) and
+    each contract model (output of guided/UFO onboarding), then builds a
     deterministic lexical bridge: intent→clause, question→clause,
     concept→clause scoring with Prolog utility rules.
 
@@ -20,8 +25,8 @@ class SemanticBridgeJob(Job):
     and a combined KOA_semantic_bridge.ttl (kept for backward compat).
 
     Expects in Box:
-        - artifacts['stage5_prolog']: Path to requirements .pl
-        - artifacts['stage4_models']: List of UFO .pl paths
+        - artifacts['semantic_requirements_prolog']: Path to requirements .pl
+        - artifacts['ufo_models']: List of UFO .pl paths
         - output_dir: Directory to save outputs
     """
 
@@ -29,111 +34,158 @@ class SemanticBridgeJob(Job):
         pass
 
     def validate(self, box: Box) -> bool:
-        # Need the requirements Prolog from Stage 5
-        req_pl = box.artifacts.get("stage5_prolog")
-        if not req_pl or not os.path.isfile(req_pl):
-            # Fallback: try semantic_requirements_file (YAML) — old compat
-            if box.semantic_requirements_file and os.path.isfile(box.semantic_requirements_file):
+        """Validate that semantic requirements and contract models exist."""
+        requirements_prolog_path = box.artifacts.get("semantic_requirements_prolog")
+
+        if not requirements_prolog_path or not os.path.isfile(requirements_prolog_path):
+            # Fallback: try legacy YAML path
+            semantic_yaml_path = getattr(box, "semantic_requirements_file", None)
+            if semantic_yaml_path and os.path.isfile(semantic_yaml_path):
                 return True
-            print("⚠️  No semantic requirements Prolog file from Stage 5.")
+            print("⚠️  No semantic requirements Prolog file from semantic unpacking.")
             return False
 
-        # Need at least one UFO model from Stage 4
-        ufo_models = box.artifacts.get("stage4_models", [])
-        if not ufo_models:
-            print("⚠️  No UFO models from Stage 4. Will try Stage 3 models as fallback.")
-            s3 = box.artifacts.get("stage3_models", [])
-            if not s3:
-                print("⚠️  No Stage 3 models either.")
-                return False
+        contract_models = self._find_contract_models(box)
+        if not contract_models:
+            print("⚠️  No contract models found (guided or UFO).")
+            return False
 
         return True
 
     def execute(self, box: Box) -> Box:
-        print("=== Stage 6: Semantic Ground Bootstrapping ===")
+        """Build semantic ground bridge files."""
+        print("=== Semantic Ground Bootstrapping ===")
 
-        from koa_framework.pipelines.semantic_bridge import run_semantic_ground
+        output_dir = Path(box.output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
 
-        output_dir = box.output_dir
-        os.makedirs(output_dir, exist_ok=True)
+        requirements_prolog_path = box.artifacts.get("semantic_requirements_prolog")
 
-        req_pl = box.artifacts.get("stage5_prolog")
+        if not requirements_prolog_path or not os.path.isfile(requirements_prolog_path):
+            return self._execute_legacy_ttl_fallback(box, output_dir)
 
-        # Determine contract models to use (prefer Stage 4, fallback Stage 3)
-        contract_models = box.artifacts.get("stage4_models", [])
+        contract_model_paths = self._find_contract_models(box)
+        existing_contract_paths = [
+            path for path in contract_model_paths if os.path.isfile(path)
+        ]
+
+        print(f"  📖 Requirements: {Path(requirements_prolog_path).name}")
+        print(f"  📖 Contract models: {len(existing_contract_paths)}")
+
+        generated_ground_files = self._run_semantic_grounding(
+            requirements_prolog_path, existing_contract_paths, str(output_dir),
+        )
+
+        self._store_results_in_box(box, generated_ground_files)
+        print(f"\n✅ Semantic bridge complete: {len(generated_ground_files)} ground files generated")
+        return box
+
+    # ── Contract model discovery ─────────────────────────────────────────
+
+    @staticmethod
+    def _find_contract_models(box: Box) -> list:
+        """Find contract models, preferring UFO-grounded over guided."""
+        contract_models = box.artifacts.get("ufo_models", [])
         if not contract_models:
-            contract_models = box.artifacts.get("stage3_models", [])
-            print("  ℹ️  Using Stage 3 models (no Stage 4 UFO models).")
+            contract_models = box.artifacts.get("guided_models", [])
+            if contract_models:
+                print("  ℹ️  Using guided models (no UFO models).")
+        return contract_models
 
-        # Filter to only existing files
-        contract_models = [p for p in contract_models if os.path.isfile(p)]
+    # ── Semantic grounding ───────────────────────────────────────────────
 
-        if not req_pl or not os.path.isfile(req_pl):
-            # Fallback: old-style YAML-only bridge (for backward compat)
-            print("  ℹ️  No requirements .pl — falling back to legacy TTL bridge.")
-            bridge_content = self._legacy_ttl_bridge(box)
-            out_path = os.path.join(output_dir, "KOA_semantic_bridge.ttl")
-            Path(out_path).write_text(bridge_content, encoding="utf-8")
-            box.semantic_bridge_file = out_path
-            box.artifacts["stage6_completed"] = True
-            print(f"  ✅ Legacy bridge: {Path(out_path).name}")
-            return box
-
-        print(f"  📖 Requirements: {Path(req_pl).name}")
-        print(f"  📖 Contract models: {len(contract_models)}")
-
-        generated = run_semantic_ground(
-            requirements_pl_path=req_pl,
-            contract_pl_paths=contract_models,
+    @staticmethod
+    def _run_semantic_grounding(
+        requirements_prolog_path: str,
+        contract_model_paths: list,
+        output_dir: str,
+    ) -> list:
+        """Run the deterministic semantic grounding pipeline."""
+        from koa_framework.pipelines.semantic_bridge import run_semantic_ground
+        return run_semantic_ground(
+            requirements_pl_path=requirements_prolog_path,
+            contract_pl_paths=contract_model_paths,
             output_dir=output_dir,
         )
 
-        # Store in box
-        box.artifacts["stage6_ground_files"] = generated
-        box.artifacts["stage6_completed"] = True
+    @staticmethod
+    def _store_results_in_box(box: Box, generated_ground_files: list):
+        """Store generated ground files in the Box."""
+        box.artifacts["semantic_bridge_files"] = generated_ground_files
+        box.artifacts["semantic_bridge_completed"] = True
+        if generated_ground_files:
+            box.semantic_bridge_file = generated_ground_files[0]
 
-        # Set semantic_bridge_file to first ground file for compat
-        if generated:
-            box.semantic_bridge_file = generated[0]
+    # ── Legacy TTL fallback ──────────────────────────────────────────────
 
-        print(f"\n✅ Stage 6 complete: {len(generated)} ground files generated")
+    def _execute_legacy_ttl_fallback(self, box: Box, output_dir: Path) -> Box:
+        """Fallback: generate simple TTL bridge from YAML (old behavior)."""
+        print("  ℹ️  No requirements .pl — falling back to legacy TTL bridge.")
+        bridge_content = _build_legacy_ttl_bridge(box)
+        bridge_file_path = output_dir / "KOA_semantic_bridge.ttl"
+        bridge_file_path.write_text(bridge_content, encoding="utf-8")
+
+        box.semantic_bridge_file = str(bridge_file_path)
+        box.artifacts["semantic_bridge_completed"] = True
+        print(f"  ✅ Legacy bridge: {bridge_file_path.name}")
         return box
 
-    def _legacy_ttl_bridge(self, box: Box) -> str:
-        """Fallback: generate simple TTL bridge from YAML (old behavior)."""
-        import yaml
 
-        lines = [
-            "@prefix : <http://koa.framework/bridge#> .",
-            "@prefix koa: <http://koa.framework/ontology#> .",
-            "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
-            "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
-            "",
-            "# Semantic Bridge - Legacy fallback (simple TTL)",
-            "",
-        ]
+# ── Legacy TTL helpers ───────────────────────────────────────────────────
 
-        req_file = box.semantic_requirements_file
-        if not req_file or not os.path.isfile(req_file):
-            return "\n".join(lines)
+TTL_PREFIXES = [
+    "@prefix : <http://koa.framework/bridge#> .",
+    "@prefix koa: <http://koa.framework/ontology#> .",
+    "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+    "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
+    "",
+    "# Semantic Bridge - Legacy fallback (simple TTL)",
+    "",
+]
 
-        with open(req_file, "r", encoding="utf-8") as f:
-            requirements = yaml.safe_load(f)
 
-        # Handle both old format (competency_questions) and new format (question_frames)
-        questions = requirements.get("competency_questions", [])
-        if not questions:
-            questions = requirements.get("question_frames", [])
+def _build_legacy_ttl_bridge(box: Box) -> str:
+    """Build a simple TTL bridge from the YAML requirements file."""
+    import yaml
 
-        for i, q in enumerate(questions, 1):
-            if isinstance(q, str):
-                qid, text = f"q{i}", q
-            else:
-                qid = q.get("id", f"q{i}")
-                text = q.get("question") or q.get("text") or q.get("label") or ""
-            if text.strip():
-                lines.append(f":{qid} a :CompetencyQuestion ;")
-                lines.append(f'    rdfs:label "{text.strip()}" .')
-                lines.append("")
+    lines = list(TTL_PREFIXES)
 
+    requirements_yaml_path = getattr(box, "semantic_requirements_file", None)
+    if not requirements_yaml_path or not os.path.isfile(requirements_yaml_path):
         return "\n".join(lines)
+
+    with open(requirements_yaml_path, "r", encoding="utf-8") as yaml_file:
+        requirements = yaml.safe_load(yaml_file)
+
+    questions = _extract_questions_from_requirements(requirements)
+
+    for index, question in enumerate(questions, 1):
+        question_id, question_text = _parse_question_entry(question, index)
+        if question_text.strip():
+            lines.append(f":{question_id} a :CompetencyQuestion ;")
+            lines.append(f'    rdfs:label "{question_text.strip()}" .')
+            lines.append("")
+
+    return "\n".join(lines)
+
+
+def _extract_questions_from_requirements(requirements: dict) -> list:
+    """Extract competency questions from requirements dict (old or new format)."""
+    questions = requirements.get("competency_questions", [])
+    if not questions:
+        questions = requirements.get("question_frames", [])
+    return questions
+
+
+def _parse_question_entry(question_entry, fallback_index: int) -> tuple:
+    """Parse a question entry (string or dict) into (id, text) tuple."""
+    if isinstance(question_entry, str):
+        return f"q{fallback_index}", question_entry
+    question_id = question_entry.get("id", f"q{fallback_index}")
+    question_text = (
+        question_entry.get("question")
+        or question_entry.get("text")
+        or question_entry.get("label")
+        or ""
+    )
+    return question_id, question_text
