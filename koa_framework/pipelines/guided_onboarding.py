@@ -4,8 +4,8 @@ TXT contracts + TBox bootstrap + example model → better Prolog models
 
 Based on new_notebooks/3_KOA_Onboarding_from_Bootstrap.ipynb
 
-Uses Gemini with bootstrap schema + example for few-shot guided generation.
-Produces more consistent models aligned with the TBox vocabulary.
+Supports any LLM with .generate_content(prompt) → response.text
+(e.g. OllamaModel, genai.GenerativeModel).
 """
 
 import os
@@ -16,13 +16,16 @@ from pathlib import Path
 try:
     import google.generativeai as genai
 except ImportError:
-    raise ImportError("google-generativeai is required. Install with: pip install google-generativeai")
+    genai = None  # optional — not needed when using Ollama
 
 
 class ModelGenerationAgent:
     """
     Reads a contract text and generates a Prolog model using a bootstrap + example.
     Supports multi-part generation to avoid output truncation.
+
+    Accepts any LLM with .generate_content(prompt) → response.text
+    (e.g. OllamaModel, genai.GenerativeModel).
     """
 
     def __init__(
@@ -33,6 +36,7 @@ class ModelGenerationAgent:
         model_name: str = "gemini-2.0-flash-lite",
         sleep_seconds: int = 3,
         max_parts: int = 2,
+        llm_model=None,
     ):
         self.file_path = file_path
         self.content = self._read_document()
@@ -44,12 +48,20 @@ class ModelGenerationAgent:
         self.sleep_seconds = sleep_seconds
         self.max_parts = max_parts
 
-        # Configure Gemini
-        gemini_api_key = os.environ.get("GOOGLE_API_KEY")
-        if not gemini_api_key:
-            raise ValueError("Please set the GOOGLE_API_KEY environment variable.")
-        genai.configure(api_key=gemini_api_key)
-        self.model = genai.GenerativeModel(self.model_name)
+        # Use pre-configured model if provided, else create Gemini
+        if llm_model is not None:
+            self.model = llm_model
+        elif genai is not None:
+            gemini_api_key = os.environ.get("GOOGLE_API_KEY")
+            if not gemini_api_key:
+                raise ValueError("Please set the GOOGLE_API_KEY environment variable.")
+            genai.configure(api_key=gemini_api_key)
+            self.model = genai.GenerativeModel(self.model_name)
+        else:
+            raise RuntimeError(
+                "No LLM model provided and google-generativeai is not installed. "
+                "Either pass llm_model= or install google-generativeai."
+            )
 
     def _read_document(self) -> str:
         try:
@@ -133,14 +145,11 @@ Already generated Prolog (DO NOT REPEAT):
 Continue the Prolog model (NEXT PART):
 """.strip()
 
-    def _call_gemini(self, prompt: str) -> str:
-        """Call Gemini with retry on rate limits."""
+    def _call_llm(self, prompt: str) -> str:
+        """Call LLM with retry on rate limits."""
         for attempt in range(5):
             try:
-                resp = self.model.generate_content(
-                    prompt,
-                    request_options={"timeout": 300}
-                )
+                resp = self.model.generate_content(prompt)
                 text = getattr(resp, "text", "") or ""
                 return text
             except Exception as e:
@@ -157,7 +166,7 @@ Continue the Prolog model (NEXT PART):
         parts = []
 
         # Part 1
-        p1 = self._call_gemini(self._build_initial_prompt())
+        p1 = self._call_llm(self._build_initial_prompt())
         p1 = self._strip_code_fences(p1)
         parts.append(p1)
 
@@ -166,7 +175,7 @@ Continue the Prolog model (NEXT PART):
             time.sleep(self.sleep_seconds)
             so_far = "\n".join(parts).strip()
             cont_prompt = self._build_continuation_prompt(so_far)
-            pi = self._call_gemini(cont_prompt)
+            pi = self._call_llm(cont_prompt)
             pi = self._strip_code_fences(pi)
 
             if len(pi.strip()) < 20:

@@ -290,68 +290,9 @@ def build_extraction_prompt(text_chunk: str, chunk_idx: int) -> str:
 
 
 # ---------------------------------------------------------------------------
-# LLM JSON caller (robust)
+# LLM JSON caller — delegated to koa_framework.llm.utils
 # ---------------------------------------------------------------------------
-def call_llm_json(
-    prompt: str,
-    model_name: str = "gemini-2.0-flash-lite",
-    sleep_seconds: int = 20,
-    max_tries: int = 6,
-    model: object = None,
-) -> Dict[str, Any]:
-    """Call LLM and return parsed dict.  Robust to fences, BOM, control chars.
-
-    Args:
-        model: Any object with .generate_content(prompt) → response.text.
-               When None, creates a Gemini model from model_name (legacy).
-    """
-    if model is None:
-        if genai is None:
-            raise RuntimeError(
-                "google-generativeai not installed and no model object provided. "
-                "Pass a model (e.g. OllamaModel) or install google-generativeai."
-            )
-        model = genai.GenerativeModel(model_name)
-
-    def _strip_fences(s: str) -> str:
-        s = s.strip()
-        s = re.sub(r"^\s*```(?:json)?\s*", "", s, flags=re.IGNORECASE).strip()
-        s = re.sub(r"\s*```\s*$", "", s).strip()
-        return s
-
-    def _remove_bad_controls(s: str) -> str:
-        s = s.replace("\ufeff", "")
-        s = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", s)
-        return s
-
-    last_err = None
-    for attempt in range(1, max_tries + 1):
-        try:
-            resp = model.generate_content(
-                prompt,
-            )
-            text = resp.text
-
-            if isinstance(text, dict):
-                return text
-            if not isinstance(text, str):
-                raise TypeError(f"LLM returned non-str: {type(text)}")
-
-            t = _strip_fences(text)
-            t = _remove_bad_controls(t)
-            obj = json.loads(t, strict=False)
-            return obj
-
-        except Exception as e:
-            last_err = e
-            print(f"    ⚠️ attempt {attempt}/{max_tries} failed: {e}")
-            time.sleep(sleep_seconds)
-
-    raise RuntimeError(f"LLM failed after {max_tries} tries. Last error: {last_err}")
-
-
-# Backward-compatible alias
-call_gemini_json = call_llm_json
+from koa_framework.llm.utils import call_llm_json, call_gemini_json  # noqa: E402
 
 
 # ---------------------------------------------------------------------------

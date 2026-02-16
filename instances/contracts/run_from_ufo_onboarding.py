@@ -68,9 +68,21 @@ def main():
     box.competency_questions_file = str(questions_file) if questions_file.exists() else None
     box.domain = "contratos_bndes"
     box.language = "pt"
-    box.use_local_llm = False
-    box.gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash-lite")
-    box.gemini_api_key_env = "GOOGLE_API_KEY"
+
+    # LLM model — Ollama by default
+    use_local_llm = os.environ.get("LLM_PROVIDER", "ollama").lower() == "ollama"
+    if use_local_llm:
+        from koa_framework.llm.ollama_model import OllamaModel
+        ollama_model_name = os.environ.get("OLLAMA_MODEL", "qwen2.5:3b")
+        box.llm_model = OllamaModel(model_name=ollama_model_name)
+        box.llm_model_name = ollama_model_name
+        print(f"🤖 Model: Ollama ({ollama_model_name})")
+    else:
+        box.gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash-lite")
+        box.gemini_api_key_env = "GOOGLE_API_KEY"
+        print(f"🤖 Model: Gemini ({box.gemini_model})")
+
+    box.use_local_llm = use_local_llm
     box.ufo_ontology_file = str(ufo_ontology)
     box.ontology_bootstrap_file = str(bootstrap_file)
 

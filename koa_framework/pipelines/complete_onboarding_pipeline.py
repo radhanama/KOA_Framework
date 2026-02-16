@@ -91,6 +91,9 @@ class CompleteOnboardingPipeline:
         gemini_model: Optional[str] = None,
         gemini_api_key_env: str = "GOOGLE_API_KEY",
         ufo_ontology_file: Optional[str] = None,
+        llm_model=None,
+        llm_model_name: Optional[str] = None,
+        ollama_model: Optional[str] = None,
     ):
         """
         Args:
@@ -99,9 +102,12 @@ class CompleteOnboardingPipeline:
             competency_questions_file: Arquivo com perguntas de competência
             domain: Domínio semântico (padrão: "contracts")
             language: Código de idioma (padrão: "pt")
-            use_local_llm: Se True, usa LLM local (padrão: False, usa Gemini)
-            gemini_model: Nome do modelo Gemini
+            use_local_llm: Se True, usa LLM local (Ollama)
+            gemini_model: Nome do modelo Gemini (fallback)
             ufo_ontology_file: Caminho para ontologia UFO base
+            llm_model: Pre-configured model object with .generate_content()
+            llm_model_name: Model name string (for logging/config)
+            ollama_model: Ollama model name (used if use_local_llm=True and no llm_model)
         """
         self.input_dir = Path(input_dir)
         self.output_dir = Path(output_dir)
@@ -112,6 +118,18 @@ class CompleteOnboardingPipeline:
         self.gemini_model = gemini_model
         self.gemini_api_key_env = gemini_api_key_env
         self.ufo_ontology_file = ufo_ontology_file
+        self.ollama_model = ollama_model or "qwen2.5:3b"
+        
+        # Resolve the LLM model object
+        self.llm_model = llm_model
+        if self.llm_model is None and self.use_local_llm:
+            from koa_framework.llm.ollama_model import OllamaModel
+            self.llm_model = OllamaModel(model_name=self.ollama_model)
+        
+        self.llm_model_name = llm_model_name or (
+            self.ollama_model if self.use_local_llm
+            else (gemini_model or "gemini-2.0-flash-lite")
+        )
         
         # Criar diretório de saída se não existir
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -165,6 +183,12 @@ class CompleteOnboardingPipeline:
         initial_box.language = self.language
         initial_box.use_local_llm = self.use_local_llm
 
+        # LLM model — provider-agnostic
+        if self.llm_model is not None:
+            initial_box.llm_model = self.llm_model
+        if self.llm_model_name:
+            initial_box.llm_model_name = self.llm_model_name
+
         if self.gemini_model:
             initial_box.gemini_model = self.gemini_model
         if self.gemini_api_key_env:
@@ -205,6 +229,12 @@ class CompleteOnboardingPipeline:
         initial_box.language = self.language
         initial_box.use_local_llm = self.use_local_llm
 
+        # LLM model — provider-agnostic
+        if self.llm_model is not None:
+            initial_box.llm_model = self.llm_model
+        if self.llm_model_name:
+            initial_box.llm_model_name = self.llm_model_name
+
         if self.gemini_model:
             initial_box.gemini_model = self.gemini_model
         if self.gemini_api_key_env:
@@ -222,7 +252,7 @@ class CompleteOnboardingPipeline:
 def create_pipeline(
     input_dir: str,
     output_dir: str,
-    competency_questions_file: str,
+    competency_questions_file: str = "",
     **kwargs
 ) -> CompleteOnboardingPipeline:
     """
@@ -233,10 +263,15 @@ def create_pipeline(
         output_dir: Diretório de saída
         competency_questions_file: Arquivo com perguntas
         **kwargs: Parâmetros adicionais para CompleteOnboardingPipeline
+            (llm_model, llm_model_name, ollama_model, use_local_llm, etc.)
     
     Returns:
         CompleteOnboardingPipeline configurado
     """
+    # Remove params not accepted by CompleteOnboardingPipeline
+    kwargs.pop("custom_prompt", None)
+    kwargs.pop("bootstrap_guided_prompt", None)
+
     return CompleteOnboardingPipeline(
         input_dir=input_dir,
         output_dir=output_dir,

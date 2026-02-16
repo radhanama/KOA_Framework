@@ -26,7 +26,7 @@ try:
     import google.generativeai as genai
     from google.generativeai.types import GenerationConfig
 except ImportError:
-    raise ImportError("google-generativeai is required.")
+    genai = None  # optional — not needed when using Ollama
 
 
 # ─── Prolog atom / string helpers ───────────────────────────────────────────
@@ -460,32 +460,20 @@ def generate_koa_predicate_inventory(contract_model_text: str) -> str:
     return "\n".join(lines)
 
 
-# ─── Gemini JSON caller ────────────────────────────────────────────────────
+# ─── LLM JSON caller — delegated to koa_framework.llm.utils ────────────────
+
+from koa_framework.llm.utils import call_llm_json as _call_llm_json  # noqa: E402
+
 
 def call_gemini_json(model, prompt: str, max_retries: int = 3, sleep_s: float = 5.0) -> dict:
-    last_err = None
-    for attempt in range(1, max_retries + 1):
-        try:
-            resp = model.generate_content(
-                prompt,
-                request_options={"timeout": 300},
-            )
-            text = getattr(resp, "text", None) or ""
-            if not text:
-                raise ValueError("Gemini returned empty response.")
-            m = re.search(r"\{.*\}", text, flags=re.DOTALL)
-            json_text = m.group(0) if m else text
-            return json.loads(json_text)
-        except Exception as e:
-            last_err = e
-            if attempt < max_retries:
-                wait = sleep_s * attempt
-                print(f"    ⚠️ Gemini attempt {attempt}/{max_retries} failed: {e}. Retrying in {wait}s...")
-                time.sleep(wait)
-            else:
-                print(f"    ❌ Gemini failed after {max_retries} tries: {last_err}")
-                return {}
-    return {}
+    """Backward-compatible wrapper around koa_framework.llm.utils.call_llm_json.
+
+    Preserves the old positional signature (model, prompt, ...) used in this module.
+    """
+    try:
+        return _call_llm_json(prompt=prompt, model=model, max_tries=max_retries, sleep_seconds=sleep_s)
+    except RuntimeError:
+        return {}
 
 
 # ─── LLM clause enrichment ─────────────────────────────────────────────────

@@ -58,15 +58,17 @@ class UFOOnboardingJob(Job):
         output_dir = Path(box.output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        gemini_model_obj = self._create_gemini_model(box)
+        llm_model_obj = self._get_llm_model(box)
         guided_model_paths = box.artifacts['guided_models']
         ufo_ontology_path = box.ufo_ontology_file
 
+        model_type = type(llm_model_obj).__name__
+        print(f"  🤖 Model: {model_type}")
         print(f"  📖 UFO Ontology: {Path(ufo_ontology_path).name}")
         print(f"  📖 Models to process: {len(guided_model_paths)}")
 
         ufo_model_paths = self._process_all_models(
-            guided_model_paths, ufo_ontology_path, gemini_model_obj, output_dir,
+            guided_model_paths, ufo_ontology_path, llm_model_obj, output_dir,
         )
 
         box.artifacts['ufo_models'] = ufo_model_paths
@@ -75,14 +77,26 @@ class UFOOnboardingJob(Job):
         print(f"\n✅ UFO onboarding complete: {len(ufo_model_paths)} UFO models generated")
         return box
 
-    # ── Gemini setup ─────────────────────────────────────────────────────
+    # ── LLM setup ────────────────────────────────────────────────────────
 
     @staticmethod
-    def _create_gemini_model(box: Box):
-        """Create and configure a Gemini model instance."""
-        import google.generativeai as genai
+    def _get_llm_model(box: Box):
+        """Get the LLM model: pre-configured from Box, or create Gemini as fallback."""
+        # Priority 1: pre-configured model object
+        llm_model = getattr(box, 'llm_model', None)
+        if llm_model is not None:
+            return llm_model
 
-        model_name = getattr(box, 'gemini_model', 'gemini-2.0-flash-lite')
+        # Priority 2: create Gemini model
+        try:
+            import google.generativeai as genai
+        except ImportError:
+            raise RuntimeError(
+                "No llm_model in Box and google-generativeai not installed. "
+                "Set box.llm_model to an OllamaModel or install google-generativeai."
+            )
+        model_name = (getattr(box, 'llm_model_name', None)
+                      or getattr(box, 'gemini_model', 'gemini-2.0-flash-lite'))
         api_key_env_var = getattr(box, 'gemini_api_key_env', 'GOOGLE_API_KEY')
         api_key = os.environ.get(api_key_env_var, '')
         if api_key:

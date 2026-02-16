@@ -71,15 +71,18 @@ class BootstrapGuidedOnboardingJob(Job):
 
         bootstrap_content = _read_text_file(box.ontology_bootstrap_file)
         gold_example_content = _read_text_file(box.artifacts['gold_model'])
-        model_name = getattr(box, 'gemini_model', 'gemini-2.0-flash-lite')
+        model_name = (getattr(box, 'llm_model_name', None)
+                      or getattr(box, 'gemini_model', 'gemini-2.0-flash-lite'))
+        llm_model = getattr(box, 'llm_model', None)
 
         print(f"  📖 Bootstrap: {Path(box.ontology_bootstrap_file).name}")
         print(f"  📖 Example: {Path(box.artifacts['gold_model']).name}")
+        print(f"  🤖 Model: {type(llm_model).__name__ if llm_model else model_name}")
 
         generated_model_paths = self._process_all_contracts(
             input_dir, output_dir,
             bootstrap_content, gold_example_content,
-            model_name,
+            model_name, llm_model,
         )
 
         box.artifacts['guided_models'] = generated_model_paths
@@ -97,6 +100,7 @@ class BootstrapGuidedOnboardingJob(Job):
         bootstrap_content: str,
         gold_example_content: str,
         model_name: str,
+        llm_model=None,
     ) -> list:
         """Process all .txt contracts with schema guidance and return generated paths."""
         from koa_framework.pipelines.guided_onboarding import ModelGenerationAgent
@@ -107,7 +111,7 @@ class BootstrapGuidedOnboardingJob(Job):
             print(f"\n  📄 Processing: {contract_file.name}")
 
             prolog_model = _generate_guided_model(
-                contract_file, bootstrap_content, gold_example_content, model_name,
+                contract_file, bootstrap_content, gold_example_content, model_name, llm_model,
             )
 
             if not prolog_model or len(prolog_model.strip()) < 50:
@@ -136,6 +140,7 @@ def _generate_guided_model(
     bootstrap_content: str,
     gold_example_content: str,
     model_name: str,
+    llm_model=None,
 ) -> str:
     """Generate a TBox-guided Prolog model for a single contract."""
     from koa_framework.pipelines.guided_onboarding import ModelGenerationAgent
@@ -145,6 +150,7 @@ def _generate_guided_model(
         bootstrap=bootstrap_content,
         example=gold_example_content,
         model_name=model_name,
+        llm_model=llm_model,
     )
     return agent.generate_prolog_model()
 

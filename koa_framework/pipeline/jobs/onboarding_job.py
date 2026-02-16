@@ -52,7 +52,9 @@ class OnboardingJob(Job):
         output_dir.mkdir(parents=True, exist_ok=True)
 
         agent_config = self._read_agent_config(box)
-        generated_model_paths = self._process_all_contracts(input_dir, output_dir, agent_config)
+        # Pass pre-configured LLM model if available
+        llm_model = getattr(box, 'llm_model', None)
+        generated_model_paths = self._process_all_contracts(input_dir, output_dir, agent_config, llm_model)
 
         box.artifacts['onboarding_models'] = generated_model_paths
         box.artifacts['onboarding_completed'] = True
@@ -80,6 +82,7 @@ class OnboardingJob(Job):
         input_dir: Path,
         output_dir: Path,
         agent_config: dict,
+        llm_model=None,
     ) -> list:
         """Process all .txt contract files and return paths of generated models."""
         from koa_framework.pipelines.gemini_onboarding import OntologyGenerationAgent
@@ -89,7 +92,7 @@ class OnboardingJob(Job):
         for contract_file in input_dir.glob("*.txt"):
             print(f"\n📄 Processing: {contract_file.name}")
 
-            prolog_model = _generate_prolog_for_contract(contract_file, agent_config)
+            prolog_model = _generate_prolog_for_contract(contract_file, agent_config, llm_model)
             if not prolog_model:
                 print(f"  ❌ Failed to generate model for {contract_file.name}")
                 continue
@@ -103,8 +106,8 @@ class OnboardingJob(Job):
 
 # ── Helpers ──────────────────────────────────────────────────────────────
 
-def _generate_prolog_for_contract(contract_file: Path, agent_config: dict) -> str:
-    """Generate Prolog ontology from a single contract file using Gemini."""
+def _generate_prolog_for_contract(contract_file: Path, agent_config: dict, llm_model=None) -> str:
+    """Generate Prolog ontology from a single contract file using LLM."""
     from koa_framework.pipelines.gemini_onboarding import OntologyGenerationAgent
 
     agent = OntologyGenerationAgent(
@@ -113,6 +116,7 @@ def _generate_prolog_for_contract(contract_file: Path, agent_config: dict) -> st
         max_output_tokens=agent_config["max_output_tokens"],
         temperature=agent_config["temperature"],
         max_continuation_calls=agent_config["max_continuation_calls"],
+        llm_model=llm_model,
     )
     return agent.generate_prolog_ontology()
 

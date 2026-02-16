@@ -37,7 +37,7 @@ class IntentRefinementLLM:
         """Auto-detect: Ollama → Gemini → error."""
         # Try Ollama first
         try:
-            from app.utils.ollama_provider import OllamaModel
+            from koa_framework.llm.ollama_model import OllamaModel
             ollama_model = os.getenv("LLM_MODEL", "qwen2.5:3b")
             return OllamaModel(model_name=ollama_model)
         except Exception:

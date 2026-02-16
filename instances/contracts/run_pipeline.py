@@ -7,7 +7,7 @@ especificamente para análise de contratos, seguindo o fluxo dos notebooks.
 Usa prompts customizados do módulo prompts.py para melhor
 extração de informações de contratos brasileiros.
 
-Baseado nos notebooks 1-6 da pasta notebooks/
+Suporta Ollama (local GPU) e Gemini (cloud API).
 """
 
 import os
@@ -29,6 +29,8 @@ from instances.contracts.config import (
     OUTPUT_DIR,
     COMPETENCY_QUESTIONS_FILE,
     USE_LOCAL_LLM,
+    OLLAMA_MODEL,
+    GEMINI_MODEL,
     DOMAIN,
     LANGUAGE,
     ensure_directories,
@@ -120,16 +122,22 @@ def run_contracts_pipeline():
     print("KOA FRAMEWORK - PIPELINE DE CONTRATOS")
     print("="*70)
     
-    # Configurar API key se necessário
-    if not USE_LOCAL_LLM:
+    # Criar modelo LLM
+    llm_model = None
+    if USE_LOCAL_LLM:
+        from koa_framework.llm.ollama_model import OllamaModel
+        ollama_model_name = os.environ.get("OLLAMA_MODEL", OLLAMA_MODEL)
+        llm_model = OllamaModel(model_name=ollama_model_name)
+        print(f"\n🤖 Modo: LLM Local (Ollama: {ollama_model_name})")
+    else:
         api_key = os.environ.get("GOOGLE_API_KEY", "")
         if api_key:
             os.environ["GOOGLE_API_KEY"] = api_key
             print(f"\n🔑 API Key configurada")
+        print(f"\n🤖 Modo: Gemini API ({GEMINI_MODEL})")
     
     # Criar pipeline
     print("\n📋 Configurando pipeline...")
-    print(f"   🤖 Modo: {'LLM Local (Ollama)' if USE_LOCAL_LLM else 'Gemini API'}")
     
     pipeline = create_pipeline(
         input_dir=CONTRACTS_DIR,
@@ -138,11 +146,11 @@ def run_contracts_pipeline():
         domain=DOMAIN,
         language=LANGUAGE,
         use_local_llm=USE_LOCAL_LLM,
-        custom_prompt=CONTRACTS_ONBOARDING_GENERATE,
-        bootstrap_guided_prompt=CONTRACTS_BOOTSTRAP_GUIDED,
-        gemini_model=os.environ.get("GEMINI_MODEL", "gemini-2.0-flash-lite"),
+        llm_model=llm_model,
+        llm_model_name=OLLAMA_MODEL if USE_LOCAL_LLM else GEMINI_MODEL,
+        ollama_model=os.environ.get("OLLAMA_MODEL", OLLAMA_MODEL),
+        gemini_model=os.environ.get("GEMINI_MODEL", GEMINI_MODEL),
         gemini_api_key_env="GOOGLE_API_KEY",
-        ollama_model=os.environ.get("OLLAMA_MODEL", "qwen2.5:3b"),
     )
     
     print(f"✅ Pipeline criado com {len(pipeline.pipeline.jobs)} etapas:")
@@ -224,13 +232,23 @@ def run_partial_pipeline(until_step: int):
     """
     print(f"\n🔧 Executando pipeline até etapa {until_step}...")
     
+    # Criar modelo LLM
+    llm_model = None
+    if USE_LOCAL_LLM:
+        from koa_framework.llm.ollama_model import OllamaModel
+        llm_model = OllamaModel(model_name=OLLAMA_MODEL)
+    
     pipeline = create_pipeline(
         input_dir=CONTRACTS_DIR,
         output_dir=OUTPUT_DIR,
         competency_questions_file=COMPETENCY_QUESTIONS_FILE,
         domain=DOMAIN,
         language=LANGUAGE,
-        use_local_llm=USE_LOCAL_LLM
+        use_local_llm=USE_LOCAL_LLM,
+        llm_model=llm_model,
+        llm_model_name=OLLAMA_MODEL if USE_LOCAL_LLM else GEMINI_MODEL,
+        ollama_model=OLLAMA_MODEL,
+        gemini_model=GEMINI_MODEL,
     )
     
     result = pipeline.run_partial(until_step=until_step)

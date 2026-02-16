@@ -3,6 +3,9 @@ Initial Onboarding
 TXT → Prolog base models
 
 Based on new_notebooks/1_KOA_Onboarding.ipynb
+
+Supports any LLM with .generate_content(prompt) → response.text
+(e.g. OllamaModel, genai.GenerativeModel).
 """
 
 import os
@@ -15,7 +18,7 @@ try:
     from google.generativeai.types import GenerationConfig
     from google.api_core import retry as api_retry
 except ImportError:
-    raise ImportError("google-generativeai is required. Install with: pip install google-generativeai")
+    genai = None  # optional — not needed when using Ollama
 
 
 # Marker for continuation
@@ -85,8 +88,11 @@ def _get_finish_reason(resp) -> str:
 
 class OntologyGenerationAgent:
     """
-    Reads TXT file and calls Gemini to generate Prolog model.
+    Reads TXT file and calls LLM to generate Prolog model.
     Supports multi-part generation to avoid output truncation.
+
+    Accepts any LLM with .generate_content(prompt) → response.text
+    (e.g. OllamaModel, genai.GenerativeModel).
     """
     
     def __init__(
@@ -95,7 +101,8 @@ class OntologyGenerationAgent:
         model_name: str = "gemini-2.0-flash-lite",
         max_output_tokens: int = 8192,
         temperature: float = 0.2,
-        max_continuation_calls: int = 6
+        max_continuation_calls: int = 6,
+        llm_model=None,
     ):
         self.file_path = file_path
         self.content = self._read_document()
@@ -105,12 +112,21 @@ class OntologyGenerationAgent:
         self.max_output_tokens = max_output_tokens
         self.temperature = temperature
         self.max_continuation_calls = max_continuation_calls
-        
-        # Configure Gemini
-        gemini_api_key = os.environ.get("GOOGLE_API_KEY")
-        if not gemini_api_key:
-            raise ValueError("Please set the GOOGLE_API_KEY environment variable.")
-        genai.configure(api_key=gemini_api_key)
+
+        # Use pre-configured model if provided, else create Gemini
+        if llm_model is not None:
+            self._model = llm_model
+        elif genai is not None:
+            gemini_api_key = os.environ.get("GOOGLE_API_KEY")
+            if not gemini_api_key:
+                raise ValueError("Please set the GOOGLE_API_KEY environment variable.")
+            genai.configure(api_key=gemini_api_key)
+            self._model = genai.GenerativeModel(self.model_name)
+        else:
+            raise RuntimeError(
+                "No LLM model provided and google-generativeai is not installed. "
+                "Either pass llm_model= or install google-generativeai."
+            )
     
     def _read_document(self) -> str:
         """Read contract text file"""
@@ -128,6 +144,8 @@ class OntologyGenerationAgent:
         """
         Prompts ALWAYS in English (better model performance)
         Content in Portuguese (from contract)
+
+        Uses self._model which can be any LLM with .generate_content().
         """
         
         prompt_base = f"""
@@ -179,28 +197,20 @@ Prolog Model:
 """
         
         try:
-            model = genai.GenerativeModel(self.model_name)
-            gen_cfg = GenerationConfig(
-                temperature=self.temperature,
-                max_output_tokens=self.max_output_tokens,
-            )
+            model = self._model
             
             full = ""
             prompt = prompt_base
             
             for iteration in range(self.max_continuation_calls):
-                print(f"  🔄 Gemini call {iteration+1} (prompt: {len(prompt):,} chars)...")
-                resp = model.generate_content(
-                    prompt,
-                    generation_config=gen_cfg,
-                    request_options={"timeout": 300},
-                )
+                print(f"  🔄 LLM call {iteration+1} (prompt: {len(prompt):,} chars)...")
+                resp = model.generate_content(prompt)
                 part = resp.text or ""
                 
                 # 1) detect marker
                 part_no_marker, has_marker = _strip_continue_marker(part)
                 
-                # 2) detect real truncation by API
+                # 2) detect real truncation by API (Gemini-specific, safe for others)
                 finish_reason = _get_finish_reason(resp)
                 hit_max_tokens = ("MAX_TOKENS" in finish_reason)
                 
@@ -211,7 +221,7 @@ Prolog Model:
                 full = _merge_by_overlap(full, part_no_marker)
                 
                 # log
-                print(f"\n--- Gemini finish_reason: {finish_reason} | need_continue: {need_continue} ---\n")
+                print(f"\n--- LLM finish_reason: {finish_reason or 'N/A'} | need_continue: {need_continue} ---\n")
                 
                 if not need_continue:
                     break
@@ -233,7 +243,7 @@ Prolog Model:
             return _clean_prolog_text(full).rstrip() + "\n"
         
         except Exception as e:
-            print(f"An error occurred while calling the Gemini API: {e}")
+            print(f"An error occurred while calling the LLM API: {e}")
             return ""
     
     def generate_prolog_ontology(self):
