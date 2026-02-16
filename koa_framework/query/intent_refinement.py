@@ -1,7 +1,11 @@
 import os
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
-import google.generativeai as genai
+try:
+    import google.generativeai as genai
+except ImportError:
+    genai = None
+
 from koa_framework.config import KOAConfig
 
 
@@ -16,16 +20,40 @@ class IntentRefinementLLM:
       - tipo de resposta esperada
 
     Essa estrutura de intent será consumida pelo HybridQueryEngine.
+
+    Accepts any model with .generate_content(prompt) → response.text.
+    If no model is provided, auto-detects Ollama → Gemini.
     """
 
-    def __init__(self, model_name: str = "gemini-2.0-flash-lite", api_key_env: str = "GOOGLE_API_KEY"):
+    def __init__(self, model: object = None, model_name: str = "gemini-2.0-flash-lite", api_key_env: str = "GOOGLE_API_KEY"):
         self.model_name = model_name
         self.api_key_env = api_key_env
-        api_key = os.environ.get(self.api_key_env)
-        if not api_key:
-            raise ValueError(f"Environment variable {self.api_key_env} must be set with the Gemini API key.")
-        genai.configure(api_key=api_key)
-        self.model = genai.GenerativeModel(self.model_name)
+        if model is not None:
+            self.model = model
+        else:
+            self.model = self._auto_detect_model()
+
+    def _auto_detect_model(self):
+        """Auto-detect: Ollama → Gemini → error."""
+        # Try Ollama first
+        try:
+            from app.utils.ollama_provider import OllamaModel
+            ollama_model = os.getenv("LLM_MODEL", "qwen2.5:3b")
+            return OllamaModel(model_name=ollama_model)
+        except Exception:
+            pass
+
+        # Gemini fallback
+        if genai is not None:
+            api_key = os.environ.get(self.api_key_env)
+            if api_key:
+                genai.configure(api_key=api_key)
+                return genai.GenerativeModel(self.model_name)
+
+        raise ValueError(
+            f"No LLM available. Provide a model object, start Ollama, "
+            f"or set {self.api_key_env} for Gemini."
+        )
 
     def refine(self, user_question: str) -> Dict[str, Any]:
         """Retorna uma intent estruturada a partir da pergunta do usuário.

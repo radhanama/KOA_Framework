@@ -17,13 +17,15 @@ class ClarificationEngine:
     """
     Engine for detecting ambiguity and generating clarification questions.
     
-    This is a critical component from Notebook 6 that was missing from the pipeline.
+    Accepts any LLM with .generate_content(prompt) → response.text.
+    If no model is provided, auto-detects local LLM → Ollama → Gemini.
     """
     
     def __init__(
         self,
         semantic_requirements_file: str | None = None,
         use_local_llm: bool = True,
+        llm_model: object = None,
         gemini_model: str = "gemini-2.0-flash-lite",
         api_key_env: str = "GOOGLE_API_KEY",
     ):
@@ -32,11 +34,17 @@ class ClarificationEngine:
         
         Args:
             semantic_requirements_file: Path to YAML with competency questions
+            use_local_llm: Try LocalLLMAdapter first (legacy)
+            llm_model: Pre-configured model with .generate_content() interface
+            gemini_model: Gemini model name (legacy fallback)
+            api_key_env: Env var for Gemini API key
         """
         self.use_local_llm = use_local_llm
         self.gemini_model = gemini_model
         self.api_key_env = api_key_env
 
+        # External model takes priority
+        self._external_model = llm_model
         self.llm = LocalLLMAdapter() if use_local_llm else None
         self._gemini = None
         self.semantic_requirements = None
@@ -52,7 +60,14 @@ class ClarificationEngine:
             self.competency_questions = self.semantic_requirements.get('competency_questions', [])
 
     def _generate(self, prompt: str, system_prompt: str, max_tokens: int = 200, temperature: float = 0.3) -> str:
-        if self.use_local_llm:
+        # 1. Use external model if provided (Ollama, Gemini, anything)
+        if self._external_model is not None:
+            combined = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
+            response = self._external_model.generate_content(combined)
+            return getattr(response, "text", "") or ""
+
+        # 2. Try local LLM adapter
+        if self.use_local_llm and self.llm:
             return self.llm.generate(
                 prompt,
                 system_prompt=system_prompt,
@@ -60,9 +75,15 @@ class ClarificationEngine:
                 temperature=temperature,
             )
 
-        # Gemini
+        # 3. Gemini fallback
         if self._gemini is None:
-            import google.generativeai as genai
+            try:
+                import google.generativeai as genai
+            except ImportError:
+                raise RuntimeError(
+                    "No LLM available. Pass llm_model, enable local LLM, "
+                    "or install google-generativeai."
+                )
 
             api_key = os.environ.get(self.api_key_env) or os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
             if not api_key:

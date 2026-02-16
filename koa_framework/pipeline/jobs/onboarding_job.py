@@ -1,4 +1,4 @@
-"""Initial Onboarding — TXT contracts → Prolog base models via Gemini."""
+"""Initial Onboarding — TXT contracts → Prolog base models via LLM."""
 
 import os
 import logging
@@ -20,7 +20,7 @@ class OnboardingJob(Job):
     Expects in Box:
         - input_dir: Directory with .txt contracts
         - output_dir: Directory to save generated .pl files
-        - gemini_model: Model name (default: gemini-2.0-flash-lite)
+        - llm_model_name or gemini_model: Model name (default: gemini-2.0-flash-lite)
         - max_output_tokens: Token limit (default: 8192)
         - temperature: Generation temperature (default: 0.2)
         - max_continuation_calls: Max continuation attempts (default: 6)
@@ -66,7 +66,8 @@ class OnboardingJob(Job):
     def _read_agent_config(box: Box) -> dict:
         """Read generation agent configuration from the Box."""
         return {
-            "model_name": getattr(box, 'gemini_model', 'gemini-2.0-flash-lite'),
+            "model_name": getattr(box, 'llm_model_name', None)
+                          or getattr(box, 'gemini_model', 'gemini-2.0-flash-lite'),
             "max_output_tokens": getattr(box, 'max_output_tokens', 8192),
             "temperature": getattr(box, 'temperature', 0.2),
             "max_continuation_calls": getattr(box, 'max_continuation_calls', 6),

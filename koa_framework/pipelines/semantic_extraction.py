@@ -1,12 +1,15 @@
 """
-Semantic Unpacking — Gemini-based semantic extraction
+Semantic Unpacking — LLM-based semantic extraction
 from free text into canonical JSON, then normalised YAML + Prolog.
+
+Supports any LLM with .generate_content(prompt) → response.text
+(e.g. OllamaModel, genai.GenerativeModel).
 
 Based on new_notebooks/5_KOA_Semantic_Unpacking.ipynb
 
 Pipeline:
   1. Chunk the free-text input
-  2. For each chunk, call Gemini with a canonical JSON schema
+  2. For each chunk, call LLM with a canonical JSON schema
   3. Validate with jsonschema, auto-fix once if needed
   4. Merge & normalise (stable IDs, dedup)
   5. Export JSON, YAML, Prolog
@@ -28,7 +31,10 @@ try:
 except ImportError:
     Draft202012Validator = None  # graceful degradation
 
-import google.generativeai as genai
+try:
+    import google.generativeai as genai
+except ImportError:
+    genai = None  # optional — not needed when using Ollama
 
 # ---------------------------------------------------------------------------
 # Canonical JSON Schema (from Notebook 5)
@@ -284,16 +290,28 @@ def build_extraction_prompt(text_chunk: str, chunk_idx: int) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Gemini JSON caller (robust)
+# LLM JSON caller (robust)
 # ---------------------------------------------------------------------------
-def call_gemini_json(
+def call_llm_json(
     prompt: str,
     model_name: str = "gemini-2.0-flash-lite",
     sleep_seconds: int = 20,
     max_tries: int = 6,
+    model: object = None,
 ) -> Dict[str, Any]:
-    """Call Gemini and return parsed dict.  Robust to fences, BOM, control chars."""
-    model = genai.GenerativeModel(model_name)
+    """Call LLM and return parsed dict.  Robust to fences, BOM, control chars.
+
+    Args:
+        model: Any object with .generate_content(prompt) → response.text.
+               When None, creates a Gemini model from model_name (legacy).
+    """
+    if model is None:
+        if genai is None:
+            raise RuntimeError(
+                "google-generativeai not installed and no model object provided. "
+                "Pass a model (e.g. OllamaModel) or install google-generativeai."
+            )
+        model = genai.GenerativeModel(model_name)
 
     def _strip_fences(s: str) -> str:
         s = s.strip()
@@ -317,7 +335,7 @@ def call_gemini_json(
             if isinstance(text, dict):
                 return text
             if not isinstance(text, str):
-                raise TypeError(f"Gemini returned non-str: {type(text)}")
+                raise TypeError(f"LLM returned non-str: {type(text)}")
 
             t = _strip_fences(text)
             t = _remove_bad_controls(t)
@@ -329,7 +347,11 @@ def call_gemini_json(
             print(f"    ⚠️ attempt {attempt}/{max_tries} failed: {e}")
             time.sleep(sleep_seconds)
 
-    raise RuntimeError(f"Gemini failed after {max_tries} tries. Last error: {last_err}")
+    raise RuntimeError(f"LLM failed after {max_tries} tries. Last error: {last_err}")
+
+
+# Backward-compatible alias
+call_gemini_json = call_llm_json
 
 
 # ---------------------------------------------------------------------------
@@ -549,6 +571,7 @@ def run_semantic_unpacking(
     model_name: str = "gemini-2.0-flash-lite",
     language: str = "pt",
     domain: str = "contracts",
+    model: object = None,
 ) -> Dict[str, str]:
     """
     Full semantic unpacking pipeline:
@@ -582,7 +605,7 @@ def run_semantic_unpacking(
     for i, ch in enumerate(chunks):
         print(f"    🔄 Chunk {i + 1}/{len(chunks)} ...")
         prompt = build_extraction_prompt(ch, i)
-        obj = call_gemini_json(prompt, model_name=model_name)
+        obj = call_llm_json(prompt, model_name=model_name, model=model)
 
         errs = validate_canonical(obj)
         if errs:
@@ -593,7 +616,7 @@ def run_semantic_unpacking(
                 + "\n".join(errs[:30])
                 + "\n\nCorrija o JSON para validar no schema. Não invente novos itens; preserve evidências."
             )
-            obj = call_gemini_json(fix_prompt, model_name=model_name)
+            obj = call_llm_json(fix_prompt, model_name=model_name, model=model)
             errs2 = validate_canonical(obj)
             if errs2:
                 print(f"      ❌ Still {len(errs2)} errors after fix — accepting partial result")

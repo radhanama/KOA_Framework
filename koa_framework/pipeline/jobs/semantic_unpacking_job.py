@@ -1,4 +1,4 @@
-"""Semantic Unpacking — Gemini-based concept and relation extraction."""
+"""Semantic Unpacking — LLM-based concept and relation extraction."""
 
 import os
 import logging
@@ -12,12 +12,15 @@ logger = logging.getLogger(__name__)
 
 class SemanticUnpackingJob(Job):
     """
-    Semantic Unpacking — Gemini-based semantic extraction
+    Semantic Unpacking — LLM-based semantic extraction.
+
+    Accepts any LLM with .generate_content(prompt) → response.text
+    (e.g. OllamaModel, genai.GenerativeModel).
 
     Based on new_notebooks/5_KOA_Semantic_Unpacking.ipynb
 
     Reads a free-text file (competency questions / information needs),
-    calls Gemini to extract a canonical JSON with concepts, entities,
+    calls the LLM to extract a canonical JSON with concepts, entities,
     relations, constraints, taxonomies, decision_rules, question_frames.
     Then normalises (stable IDs, dedup) and exports:
         - koa_semantic_requirements_extracted.json
@@ -27,8 +30,8 @@ class SemanticUnpackingJob(Job):
     Expects in Box:
         - competency_questions_file: Path to free-text file
         - output_dir: Directory to save outputs
-        - gemini_model: Model name (default: gemini-2.0-flash-lite)
-        - gemini_api_key_env: Env var name for API key
+        - llm_model: (optional) Pre-configured model object with .generate_content()
+        - gemini_model: (optional, legacy) Model name string for Gemini fallback
     """
 
     def __init__(self):
@@ -44,14 +47,20 @@ class SemanticUnpackingJob(Job):
 
     def execute(self, box: Box) -> Box:
         """Extract semantic concepts from competency questions."""
-        print("=== Semantic Unpacking (Gemini) ===")
+        # Get pre-configured model from Box if available
+        llm_model = getattr(box, "llm_model", None)
+        model_type = type(llm_model).__name__ if llm_model else "Gemini (legacy)"
+        print(f"=== Semantic Unpacking ({model_type}) ===")
 
         from koa_framework.pipelines.semantic_extraction import run_semantic_unpacking
-        import google.generativeai as genai
 
-        self._configure_gemini_api(box)
+        # Only configure Gemini API if no external model provided
+        if llm_model is None:
+            self._configure_gemini_api(box)
 
         extraction_config = self._read_extraction_config(box)
+        extraction_config["model"] = llm_model  # pass through (None = Gemini fallback)
+
         extraction_result = run_semantic_unpacking(
             input_text_path=box.competency_questions_file,
             output_dir=box.output_dir,
@@ -66,8 +75,11 @@ class SemanticUnpackingJob(Job):
 
     @staticmethod
     def _configure_gemini_api(box: Box):
-        """Configure the Gemini API key from environment."""
-        import google.generativeai as genai
+        """Configure the Gemini API key from environment (legacy fallback only)."""
+        try:
+            import google.generativeai as genai
+        except ImportError:
+            return  # Gemini not installed — using Ollama
         api_key_env_var = getattr(box, "gemini_api_key_env", "GOOGLE_API_KEY")
         api_key = os.environ.get(api_key_env_var, "")
         if api_key:
@@ -77,7 +89,8 @@ class SemanticUnpackingJob(Job):
     def _read_extraction_config(box: Box) -> dict:
         """Read semantic extraction configuration from the Box."""
         return {
-            "model_name": getattr(box, "gemini_model", "gemini-2.0-flash-lite"),
+            "model_name": getattr(box, "llm_model_name", None)
+                          or getattr(box, "gemini_model", "gemini-2.0-flash-lite"),
             "language": getattr(box, "language", "pt"),
             "domain": getattr(box, "domain", "contracts"),
         }
