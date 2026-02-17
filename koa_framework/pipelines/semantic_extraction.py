@@ -420,7 +420,10 @@ def build_koa_yaml(canon: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Prolog emitter
 # ---------------------------------------------------------------------------
-def _prolog_escape(s: str) -> str:
+def _prolog_escape(s) -> str:
+    if s is None:
+        s = ""
+    s = str(s)
     s = s.replace("\\", "\\\\").replace('"', '\\"')
     s = s.replace("\n", "\\n")
     return f'"{s}"'

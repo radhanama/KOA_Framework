@@ -92,19 +92,29 @@ class OllamaModel:
 
         Accepts **kwargs for compatibility with Gemini-specific parameters
         (generation_config, safety_settings, request_options, etc.)
-        which are silently ignored.
+        which are silently ignored — except for ``response_format`` which
+        is translated to Ollama's ``format`` parameter.
+
+        Use ``response_format="json"`` to force valid JSON output.
         """
+        payload = {
+            "model": self.model_name,
+            "prompt": prompt,
+            "stream": False,
+            "options": {
+                "temperature": self.temperature,
+                "num_ctx": self.num_ctx,
+            },
+        }
+
+        # Support JSON mode via response_format kwarg or explicit format
+        fmt = kwargs.get("response_format") or kwargs.get("format")
+        if fmt == "json":
+            payload["format"] = "json"
+
         r = requests.post(
             f"{self.base_url}/api/generate",
-            json={
-                "model": self.model_name,
-                "prompt": prompt,
-                "stream": False,
-                "options": {
-                    "temperature": self.temperature,
-                    "num_ctx": self.num_ctx,
-                },
-            },
+            json=payload,
             timeout=self.timeout,
         )
         r.raise_for_status()

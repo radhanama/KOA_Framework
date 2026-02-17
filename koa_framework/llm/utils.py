@@ -114,7 +114,7 @@ def call_llm_json(
     last_err = None
     for attempt in range(1, max_tries + 1):
         try:
-            resp = model.generate_content(prompt)
+            resp = model.generate_content(prompt, response_format="json")
             text = resp.text
 
             if isinstance(text, dict):
