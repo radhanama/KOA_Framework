@@ -1,11 +1,6 @@
 import os
 from typing import Dict, Any, Optional
 
-try:
-    import google.generativeai as genai
-except ImportError:
-    genai = None
-
 from koa_framework.config import KOAConfig
 
 
@@ -43,7 +38,12 @@ class IntentRefinementLLM:
         except Exception:
             pass
 
-        # Gemini fallback
+        # Gemini fallback (lazy import to avoid top-level DeprecationWarning)
+        try:
+            import google.generativeai as genai
+        except ImportError:
+            genai = None
+
         if genai is not None:
             api_key = os.environ.get(self.api_key_env)
             if api_key:

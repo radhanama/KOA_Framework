@@ -1,8 +1,6 @@
 import os
 from typing import Optional, Union
 
-import google.generativeai as genai
-
 from .local_llm_adapter import LocalLLMAdapter
 
 
@@ -13,7 +11,7 @@ class OntologyGenerationAgent:
     - notebooks/KOA_Onboarding_Gemini.ipynb
     - poc/KOA_Onboarding_Gemini.ipynb
     
-    Suporta tanto Gemini API quanto LLM local.
+    Suporta Ollama (padrão), Gemini API ou LLM local HuggingFace.
     """
 
     def __init__(
@@ -21,40 +19,46 @@ class OntologyGenerationAgent:
         model_name: str = "gemini-2.0-flash-lite", 
         api_key_env: str = "GEMINI_API_KEY",
         use_local_llm: bool = False,
-        local_model_name: str = "Qwen/Qwen2.5-7B-Instruct"
+        local_model_name: str = "Qwen/Qwen2.5-7B-Instruct",
+        llm_model=None,
     ):
         """
         Inicializa agente de geração de ontologia.
         
         Args:
-            model_name: Nome do modelo Gemini (se use_local_llm=False)
+            model_name: Nome do modelo Gemini (se use_local_llm=False e llm_model=None)
             api_key_env: Variável de ambiente com API key Gemini
             use_local_llm: Se True, usa LLM local em vez de Gemini
             local_model_name: Nome do modelo local HuggingFace
+            llm_model: Modelo pré-configurado com interface generate_content(prompt).text
+                       Se fornecido, ignora as demais opções.
         """
         self.model_name = model_name
         self.api_key_env = api_key_env
         self.use_local_llm = use_local_llm
         self.local_model_name = local_model_name
-        self._model = None
+        self._model = llm_model  # aceita modelo pré-criado (ex: OllamaModel)
+        self._genai = None  # lazy google.generativeai
         
-        if not use_local_llm:
-            # Configura Gemini
+        if llm_model is None and not use_local_llm:
+            # Configura Gemini (lazy import)
             api_key = os.environ.get(self.api_key_env) or os.environ.get("GOOGLE_API_KEY")
             if not api_key:
                 raise ValueError(f"Environment variable {self.api_key_env} or GOOGLE_API_KEY must be set with the Gemini API key.")
+            import google.generativeai as genai
             genai.configure(api_key=api_key)
+            self._genai = genai
     
     def _get_model(self):
-        """Lazy loading do modelo (Gemini ou Local)."""
+        """Lazy loading do modelo (pré-criado, Local ou Gemini)."""
         if self._model is None:
             if self.use_local_llm:
                 self._model = LocalLLMAdapter(
                     model_name=self.local_model_name,
                     force_cpu=True
                 )
-            else:
-                self._model = genai.GenerativeModel(self.model_name)
+            elif self._genai is not None:
+                self._model = self._genai.GenerativeModel(self.model_name)
         return self._model
 
     def _build_prompt_basic(self, content: str) -> str:
