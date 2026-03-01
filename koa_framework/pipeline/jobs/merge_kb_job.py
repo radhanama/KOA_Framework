@@ -1,0 +1,164 @@
+"""KOA Merge KB Job — Merge all pipeline artifacts into a single Prolog KB.
+
+All domain-specific data comes from the Box:
+    - artifacts['merge_artifact_files']: list of (label, filename) tuples
+    - artifacts['merge_kb_filename']: output filename
+    - artifacts['merge_kb_header_lines']: list of header strings
+
+If not present in the Box, sensible defaults are used.
+"""
+
+import datetime
+import logging
+from pathlib import Path
+from typing import Dict, Any, List, Tuple
+
+from koa_framework.pipeline import Job
+from koa_framework.pipeline.box import Box
+
+logger = logging.getLogger(__name__)
+
+# Defaults — used only when the Box does not provide overrides
+_DEFAULT_ARTIFACT_FILES: List[Tuple[str, str]] = [
+    ("Bootstrap TBox", "KOA_academic_bootstrap.pl"),
+    ("Guided Models", "KOA_all_guided_models.pl"),
+    ("Semantic Requirements (Prolog)", "koa_semantic_requirements.pl"),
+    ("Semantic Bridge", "KOA_semantic_ground_academic.pl"),
+]
+
+_DEFAULT_KB_FILENAME = "KOA_academic_kb.pl"
+
+_DEFAULT_HEADER_LINES = [
+    "% ============================================",
+    "% KOA KNOWLEDGE BASE",
+    "% ============================================",
+]
+
+
+class KoaMergeKBJob(Job):
+    """Merge all generated Prolog artifacts into a single KB file.
+
+    Domain-specific configuration is read from the Box at runtime:
+
+    - ``artifacts['merge_artifact_files']`` — which .pl files to merge
+    - ``artifacts['merge_kb_filename']``    — output filename
+    - ``artifacts['merge_kb_header_lines']``— header comment lines
+
+    If not provided, defaults are used for backward compatibility.
+    """
+
+    def __init__(self, extra_prolog_files: List[Tuple[str, str]] | None = None):
+        """
+        Args:
+            extra_prolog_files: Optional list of (label, path) for additional .pl
+                                files to include (e.g. enriched_cs.pl, ontologies.pl).
+        """
+        self.extra_prolog_files = extra_prolog_files or []
+
+    # ── Job interface ────────────────────────────────────────────────────
+
+    def validate(self, box: Box) -> bool:
+        return box.output_dir is not None
+
+    def execute(self, box: Box) -> Box:
+        output_dir = Path(box.output_dir)
+
+        # Read domain-specific data from Box (fall back to defaults)
+        artifact_files = box.artifacts.get("merge_artifact_files", _DEFAULT_ARTIFACT_FILES)
+        kb_filename = box.artifacts.get("merge_kb_filename", _DEFAULT_KB_FILENAME)
+        header_lines = box.artifacts.get("merge_kb_header_lines", _DEFAULT_HEADER_LINES)
+
+        merge_result = self._merge_all_artifacts(output_dir, artifact_files, kb_filename, header_lines)
+        box.artifacts["merge_result"] = merge_result
+        return box
+
+    # ── Merge orchestration ──────────────────────────────────────────────
+
+    def _merge_all_artifacts(
+        self,
+        output_dir: Path,
+        artifact_files: List[Tuple[str, str]],
+        kb_filename: str,
+        header_lines: List[str],
+    ) -> Dict[str, Any]:
+        """Merge all Prolog artifacts into a single KB file."""
+        logger.info("=" * 70)
+        logger.info("🔀 MERGE: Knowledge Base final")
+        logger.info("=" * 70)
+
+        merged_kb_path = output_dir / kb_filename
+        artifact_paths = self._collect_artifact_paths(output_dir, artifact_files)
+        total_lines = self._write_merged_kb(merged_kb_path, artifact_paths, header_lines)
+
+        file_size_kb = merged_kb_path.stat().st_size / 1024
+        logger.info(f"  📦 KB Final: {merged_kb_path.name} ({total_lines} linhas, {file_size_kb:.1f} KB)")
+
+        return {
+            "final_kb": str(merged_kb_path),
+            "total_lines": total_lines,
+            "size_kb": file_size_kb,
+        }
+
+    # ── Artifact collection ──────────────────────────────────────────────
+
+    def _collect_artifact_paths(
+        self,
+        output_dir: Path,
+        artifact_files: List[Tuple[str, str]],
+    ) -> List[Tuple[str, Path]]:
+        """Collect all Prolog artifact paths: standard + extras."""
+        artifact_paths: List[Tuple[str, Path]] = [
+            (label, output_dir / filename)
+            for label, filename in artifact_files
+        ]
+        for label, extra_path_str in self.extra_prolog_files:
+            artifact_paths.append((label, Path(extra_path_str)))
+        return artifact_paths
+
+    # ── File writing ─────────────────────────────────────────────────────
+
+    @staticmethod
+    def _write_merged_kb(
+        merged_kb_path: Path,
+        artifact_paths: List[Tuple[str, Path]],
+        header_lines: List[str],
+    ) -> int:
+        """Write the merged KB file with header and all artifact sections."""
+        total_lines = 0
+
+        with open(merged_kb_path, "w", encoding="utf-8") as merged_file:
+            total_lines += _write_kb_header(merged_file, header_lines)
+
+            for label, artifact_path in artifact_paths:
+                lines_written = _append_artifact_section(merged_file, label, artifact_path)
+                total_lines += lines_written
+
+        return total_lines
+
+
+def _write_kb_header(output_file, header_lines: List[str]) -> int:
+    """Write the KB file header with metadata."""
+    lines = list(header_lines) + [
+        f"% Generated: {datetime.datetime.now().isoformat()}",
+        "",
+    ]
+    output_file.write("\n".join(lines) + "\n")
+    return len(lines)
+
+
+def _append_artifact_section(output_file, label: str, artifact_path: Path) -> int:
+    """Append a single artifact file as a labeled section in the merged KB."""
+    if not artifact_path.exists():
+        logger.warning(f"  ⚠️ {label}: não encontrado ({artifact_path.name})")
+        return 0
+
+    content = artifact_path.read_text(encoding="utf-8")
+    content_line_count = len(content.splitlines())
+
+    section_header = f"\n% ── {label} ({artifact_path.name}) ──\n% {content_line_count} linhas\n\n"
+    output_file.write(section_header)
+    output_file.write(content)
+    output_file.write("\n\n")
+
+    logger.info(f"  ✅ {label}: {content_line_count} linhas")
+    return content_line_count + 4  # content + section header/footer

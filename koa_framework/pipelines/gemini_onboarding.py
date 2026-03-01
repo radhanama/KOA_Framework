@@ -240,3 +240,63 @@ class OntologyGenerationAgent:
         """Public method to generate the ontology."""
         self.prolog_ontology = self._generate_ontology_with_llm()
         return self.prolog_ontology
+
+    @classmethod
+    def generate_from_content(
+        cls,
+        content: str,
+        llm_model,
+        prompt_template: Optional[str] = None,
+        *,
+        max_continuation_calls: int = 6,
+    ) -> str:
+        """Generate a Prolog model directly from a content string (no file needed).
+
+        This is the entry point for pipelines that already have text in memory
+        (e.g. records fetched from Neo4j) and want multi-part generation with
+        overlap-merge and continuation support.
+
+        Args:
+            content:               The text to analyse (abstract, document body, …).
+            llm_model:             Any object with .generate_content(prompt) → response.text.
+            prompt_template:       Must contain ``{content}`` and ``{continue_marker}``
+                                   placeholders.  Uses the default generic template if None.
+            max_continuation_calls: Maximum continuation iterations.
+        """
+        template = prompt_template or _DEFAULT_PROMPT_TEMPLATE
+        prompt_base = template.format(
+            content=content,
+            continue_marker=CONTINUE_MARKER,
+        )
+
+        full = ""
+        prompt = prompt_base
+
+        for iteration in range(max_continuation_calls):
+            resp = llm_model.generate_content(prompt)
+            part = resp.text or ""
+
+            part_no_marker, has_marker = _strip_continue_marker(part)
+            finish_reason = _get_finish_reason(resp)
+            need_continue = has_marker or ("MAX_TOKENS" in finish_reason)
+
+            full = _merge_by_overlap(full, part_no_marker)
+
+            if not need_continue:
+                break
+
+            tail = _tail_lines(_clean_prolog_text(full), n=80)
+            prompt = (
+                "Continue exactly from where you stopped.\n"
+                "Rules:\n"
+                "- Do NOT repeat or rewrite any previously generated content.\n"
+                "- Continue the Prolog code from the last incomplete predicate.\n"
+                "- Return ONLY valid Prolog code.\n"
+                "- Do NOT use markdown, code fences, comments, or explanations.\n"
+                f"- If you reach the output limit again, end with: {CONTINUE_MARKER}\n\n"
+                "Last generated lines (for reference only):\n"
+                f"{tail}\n\n"
+                "Now continue:"
+            )
+
+        return _clean_prolog_text(full).rstrip() + "\n"

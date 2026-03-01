@@ -194,3 +194,39 @@ Continue the Prolog model (NEXT PART):
         """Public method to generate the Prolog model."""
         self.prolog_model = self._generate_model_multi_part()
         return self.prolog_model
+
+    @classmethod
+    def generate_from_content(
+        cls,
+        content: str,
+        bootstrap: str,
+        llm_model,
+        *,
+        example: str = "",
+        max_parts: int = 2,
+        sleep_seconds: int = 0,
+    ) -> str:
+        """Generate a guided Prolog model directly from a content string (no file needed).
+
+        Entry point for pipelines that have text in memory (e.g. Neo4j records).
+
+        Args:
+            content:       The text to analyse.
+            bootstrap:     TBox bootstrap content (frozen ontology).
+            llm_model:     Any object with .generate_content(prompt) → response.text.
+            example:       Optional gold example .pl content for few-shot guidance.
+            max_parts:     Maximum continuation parts.
+            sleep_seconds: Pause between parts (0 = no pause, suitable for Ollama).
+        """
+        # Build a temporary agent-like object without file I/O
+        instance = cls.__new__(cls)
+        instance.content = content
+        instance.bootstrap = bootstrap
+        instance.example = example
+        instance.model = llm_model
+        instance.model_name = ""
+        instance.sleep_seconds = sleep_seconds
+        instance.max_parts = max_parts
+        instance.prolog_model = None
+
+        return instance._generate_model_multi_part()

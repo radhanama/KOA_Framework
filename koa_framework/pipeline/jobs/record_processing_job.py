@@ -234,6 +234,20 @@ class RecordProcessingJob(Job):
 
     # ── Single-record LLM call ───────────────────────────────────────────
 
+    def _call_llm(self, prompt: str, record: Dict[str, Any], **context) -> str:
+        """Call the LLM and return the generated text.
+
+        Override this hook to use multi-part generation (e.g.
+        ``OntologyGenerationAgent.generate_from_content``) instead of the
+        default single-shot ``call_llm_with_retry``.
+
+        The default implementation calls ``call_llm_with_retry`` once.
+        """
+        return call_llm_with_retry(
+            self.llm_model, prompt, "",
+            self.retry_max, self.retry_backoff,
+        )
+
     def _convert_single_record(
         self,
         record: Dict[str, Any],
@@ -244,10 +258,7 @@ class RecordProcessingJob(Job):
         record_id = record["uid"]
         label = f"{self._label_prefix}-{sequence_number}"
         try:
-            text = call_llm_with_retry(
-                self.llm_model, prompt, label,
-                self.retry_max, self.retry_backoff,
-            )
+            text = self._call_llm(prompt, record)
             out = stage_dir / self._output_filename(record)
             out.write_text(text, encoding="utf-8")
             logger.info(f"    ✅ {out.name} ({len(text)} chars)")
