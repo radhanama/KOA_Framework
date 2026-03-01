@@ -1,9 +1,6 @@
 """Shared LLM call utilities — retry, JSON parsing, markdown fence stripping.
 
-Consolidates retry logic that was duplicated across:
-  - app/instances/jobs/koa_onboarding_job.py  (call_llm_with_retry)
-  - koa_framework/pipelines/semantic_extraction.py  (call_llm_json)
-  - koa_framework/pipelines/ufo_grounding.py  (call_gemini_json)
+Consolidates retry logic that was duplicated across multiple modules.
 
 All functions work with any model implementing:
     model.generate_content(prompt) → response.text

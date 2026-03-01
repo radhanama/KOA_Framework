@@ -1,8 +1,11 @@
 """
-Initial Onboarding
-TXT → Prolog base models
+Initial Onboarding — Document → Prolog base models via LLM.
 
 Based on new_notebooks/1_KOA_Onboarding.ipynb
+
+Generic multi-part generation agent.  The *prompt* is injected via
+``prompt_template`` so the same engine works for contracts, academic
+papers, or any other domain.
 
 Supports any LLM with .generate_content(prompt) → response.text
 (e.g. OllamaModel, genai.GenerativeModel).
@@ -23,6 +26,28 @@ except ImportError:
 
 # Marker for continuation
 CONTINUE_MARKER = "%% CONTINUE"
+
+# ── Default prompt (domain-agnostic) ────────────────────────────────────
+# This is intentionally generic.  Domain-specific prompts (contracts,
+# academic papers, …) should be supplied via ``prompt_template``.
+
+_DEFAULT_PROMPT_TEMPLATE = """You are a Knowledge Representation expert specializing in Prolog.
+Analyze the text provided and extract facts into a formal Prolog model.
+
+STRICT RULES:
+1. Output ONLY valid Prolog code — no markdown, no explanations.
+2. Use the original language of the text for string literals and atom values.
+3. Structure facts logically; group related predicates together.
+4. Each predicate must end with a period (.).
+5. Only if you cannot finish due to output limits, end with: {continue_marker}
+
+Text to analyze:
+---
+{content}
+---
+
+Prolog Model:
+"""
 
 
 def _clean_prolog_text(x: str) -> str:
@@ -88,8 +113,12 @@ def _get_finish_reason(resp) -> str:
 
 class OntologyGenerationAgent:
     """
-    Reads TXT file and calls LLM to generate Prolog model.
+    Reads a text document and calls LLM to generate a Prolog model.
     Supports multi-part generation to avoid output truncation.
+
+    The ``prompt_template`` parameter controls the domain-specific prompt.
+    It must contain ``{content}`` and ``{continue_marker}`` placeholders.
+    When omitted, a minimal domain-agnostic prompt is used.
 
     Accepts any LLM with .generate_content(prompt) → response.text
     (e.g. OllamaModel, genai.GenerativeModel).
@@ -103,10 +132,12 @@ class OntologyGenerationAgent:
         temperature: float = 0.2,
         max_continuation_calls: int = 6,
         llm_model=None,
+        prompt_template: Optional[str] = None,
     ):
         self.file_path = file_path
         self.content = self._read_document()
         self.prolog_ontology = ""
+        self.prompt_template = prompt_template or _DEFAULT_PROMPT_TEMPLATE
         
         self.model_name = model_name
         self.max_output_tokens = max_output_tokens
@@ -129,7 +160,7 @@ class OntologyGenerationAgent:
             )
     
     def _read_document(self) -> str:
-        """Read contract text file"""
+        """Read document text file."""
         try:
             with open(self.file_path, 'r', encoding='utf-8') as f:
                 return f.read()
@@ -140,61 +171,17 @@ class OntologyGenerationAgent:
             print(f"Error reading the file: {e}")
             return ""
     
-    def _generate_ontology_with_gemini(self) -> str:
+    def _generate_ontology_with_llm(self) -> str:
         """
-        Prompts ALWAYS in English (better model performance)
-        Content in Portuguese (from contract)
+        Build prompt from template and call LLM with multi-part continuation.
 
         Uses self._model which can be any LLM with .generate_content().
         """
         
-        prompt_base = f"""
-You are a Knowledge Representation expert specializing in Legal Ontologies and Prolog.
-Analyze the contract text provided and extract facts into a formal Prolog model.
-
-STRICT RULES:
-1. Language: Use Portuguese for all strings, identifiers, and atom values extracted from the contract.
-2. Clause-Centric Structure (MANDATORY):
-  - Every fact or rule about the contract terms MUST be explicitly associated with a contract clause.
-  - Each clause MUST be represented by a normalized clause identifier in Prolog.
-  - Group predicates by clause.
-3. Clause Naming:
-  - Derive clause identifiers from the clause titles in the contract.
-  - Normalize clause identifiers using lowercase, underscores, and ASCII characters only.
-  - Example: "Cláusula Terceira – Prazo de Vigência" -> clausula_terceira_prazo_vigencia.
-4. No Prose:
-  - Return ONLY valid Prolog code.
-  - Do NOT include markdown, code fences, explanations, or comments.
-5. Cleaning and Syntax:
-  - Enclose all string literals in single quotes.
-  - Escape or normalize special characters to ensure valid Prolog syntax.
-  - Ensure predicates are syntactically complete and end with a period (.).
-6. Completeness:
-  - Do not omit clauses present in the contract.
-  - If a clause contains multiple obligations, conditions, or values, represent each as a separate predicate under the same clause identifier.
-7. Mandatory Clause Schema:
-  - For each clause, define: clause(clause_id, clause_title).
-  - All clause-related facts MUST reference the corresponding clause_id as their first argument.
-8. Contract Metadata (Global Facts):
-  - Extract all basic contract identification data present at the beginning of the text
-    (e.g., contract number, OCS number, SAP number, parties, dates, object).
-  - Represent these data as global Prolog facts.
-  - These facts MUST NOT be associated with any clause identifier.
-9. Mandatory Contract Metadata Schema:
-  - Define: contract(contract_id).
-  - Represent identification data using: contract_metadata(contract_id, key, value).
-  - Use normalized keys in lowercase with underscores.
-10. Output Limit Handling:
-  - Only if you cannot finish the full Prolog model due to output limits, end your response with the single line: {CONTINUE_MARKER}
-  - Otherwise, do NOT output {CONTINUE_MARKER}.
-
-Text to analyze:
----
-{self.content}
----
-
-Prolog Model:
-"""
+        prompt_base = self.prompt_template.format(
+            content=self.content,
+            continue_marker=CONTINUE_MARKER,
+        )
         
         try:
             model = self._model
@@ -246,7 +233,10 @@ Prolog Model:
             print(f"An error occurred while calling the LLM API: {e}")
             return ""
     
+    # Keep old name for backward compatibility
+    _generate_ontology_with_gemini = property(lambda self: self._generate_ontology_with_llm)
+
     def generate_prolog_ontology(self):
         """Public method to generate the ontology."""
-        self.prolog_ontology = self._generate_ontology_with_gemini()
+        self.prolog_ontology = self._generate_ontology_with_llm()
         return self.prolog_ontology

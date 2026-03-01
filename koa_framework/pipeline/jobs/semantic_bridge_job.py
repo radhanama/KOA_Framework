@@ -17,16 +17,16 @@ class SemanticBridgeJob(Job):
     Based on new_notebooks/6_KOA_Semantic_Ground_Bootstrapping.ipynb
 
     Reads the semantic requirements Prolog file (output of semantic unpacking) and
-    each contract model (output of guided/UFO onboarding), then builds a
+    each knowledge model (output of guided/grounded onboarding), then builds a
     deterministic lexical bridge: intent→clause, question→clause,
     concept→clause scoring with Prolog utility rules.
 
-    Generates one KOA_semantic_ground_{contract_id}.pl per contract,
+    Generates one KOA_semantic_ground_{model_id}.pl per model,
     and a combined KOA_semantic_bridge.ttl (kept for backward compat).
 
     Expects in Box:
         - artifacts['semantic_requirements_prolog']: Path to requirements .pl
-        - artifacts['ufo_models']: List of UFO .pl paths
+        - artifacts['grounded_models'] or artifacts['guided_models']: List of .pl paths
         - output_dir: Directory to save outputs
     """
 
@@ -45,9 +45,9 @@ class SemanticBridgeJob(Job):
             print("⚠️  No semantic requirements Prolog file from semantic unpacking.")
             return False
 
-        contract_models = self._find_contract_models(box)
-        if not contract_models:
-            print("⚠️  No contract models found (guided or UFO).")
+        contract_model_paths = self._find_knowledge_models(box)
+        if not contract_model_paths:
+            print("⚠️  No knowledge models found (guided or grounded).")
             return False
 
         return True
@@ -64,13 +64,13 @@ class SemanticBridgeJob(Job):
         if not requirements_prolog_path or not os.path.isfile(requirements_prolog_path):
             return self._execute_legacy_ttl_fallback(box, output_dir)
 
-        contract_model_paths = self._find_contract_models(box)
+        contract_model_paths = self._find_knowledge_models(box)
         existing_contract_paths = [
             path for path in contract_model_paths if os.path.isfile(path)
         ]
 
         print(f"  📖 Requirements: {Path(requirements_prolog_path).name}")
-        print(f"  📖 Contract models: {len(existing_contract_paths)}")
+        print(f"  📖 Knowledge models: {len(existing_contract_paths)}")
 
         generated_ground_files = self._run_semantic_grounding(
             requirements_prolog_path, existing_contract_paths, str(output_dir),
@@ -80,31 +80,33 @@ class SemanticBridgeJob(Job):
         print(f"\n✅ Semantic bridge complete: {len(generated_ground_files)} ground files generated")
         return box
 
-    # ── Contract model discovery ─────────────────────────────────────────
+    # ── Knowledge model discovery ──────────────────────────────────────────
 
     @staticmethod
-    def _find_contract_models(box: Box) -> list:
-        """Find contract models, preferring UFO-grounded over guided."""
-        contract_models = box.artifacts.get("ufo_models", [])
-        if not contract_models:
-            contract_models = box.artifacts.get("guided_models", [])
-            if contract_models:
-                print("  ℹ️  Using guided models (no UFO models).")
-        return contract_models
+    def _find_knowledge_models(box: Box) -> list:
+        """Find knowledge models, preferring grounded over guided."""
+        # Try multiple artifact keys in priority order
+        for key in ("grounded_models", "ufo_models", "guided_models"):
+            models = box.artifacts.get(key, [])
+            if models:
+                if key == "guided_models":
+                    print("  ℹ️  Using guided models (no grounded models).")
+                return models
+        return []
 
     # ── Semantic grounding ───────────────────────────────────────────────
 
     @staticmethod
     def _run_semantic_grounding(
         requirements_prolog_path: str,
-        contract_model_paths: list,
+        model_paths: list,
         output_dir: str,
     ) -> list:
         """Run the deterministic semantic grounding pipeline."""
         from koa_framework.pipelines.semantic_bridge import run_semantic_ground
         return run_semantic_ground(
             requirements_pl_path=requirements_prolog_path,
-            contract_pl_paths=contract_model_paths,
+            model_pl_paths=model_paths,
             output_dir=output_dir,
         )
 

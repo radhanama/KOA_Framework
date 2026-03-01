@@ -113,7 +113,7 @@ Modeling requirements
 
 3. Linking to base ontology:
    - For each OWL class/property, link to base ontology concepts using :mapsTo
-   - Example: :ContractValue :mapsTo koa:valor_total
+   - Example: :DomainConcept :mapsTo koa:predicate_name
 
 4. Competency-question alignment:
    - For each competency question, create a :CompetencyQuestion instance

@@ -26,12 +26,6 @@ class HybridQueryEngine:
         goal = intent.get("goal", "") or ""
         entities = intent.get("entities", []) or []
 
-        # Exemplo simples: se a intenção envolve "número do contrato",
-        # usar o predicado contract_number/1.
-        lower_goal = goal.lower()
-        if "número do contrato" in lower_goal or "numero do contrato" in lower_goal:
-            return "contract_number(Number)"
-
         # Caso genérico: não sabemos mapear ainda
         return None
 
@@ -64,12 +58,19 @@ class HybridEngine:
     """
     Simplified hybrid query engine for the pipeline.
     This version is persister-agnostic and can work with any knowledge representation.
+
+    The ``keyword_map`` parameter allows domain-specific keyword→predicate
+    mappings to be injected at construction time.  When omitted, the
+    engine is domain-agnostic and will return "unknown" for queries that
+    cannot be mapped.
     """
     
-    def __init__(self):
+    def __init__(self, keyword_map: Dict[str, list] | None = None):
         self.knowledge_base = {}
         self.semantic_bridge = None
         self.prolog_engine = None
+        # Domain-specific keyword→predicate mapping (injectable)
+        self._keyword_map: Dict[str, list[str]] = keyword_map or {}
     
     def load_knowledge(self, knowledge: Dict[str, str]) -> None:
         """
@@ -128,21 +129,7 @@ class HybridEngine:
         q = (question or "").strip()
         q_lower = q.lower()
 
-        keyword_map = {
-            "valor": ["valor_total", "valor_estimado"],
-            "data de início": ["data_inicio"],
-            "data de inicio": ["data_inicio"],
-            "data de término": ["data_fim"],
-            "data de termino": ["data_fim"],
-            "prazo": ["prazo_vigencia"],
-            "vigência": ["prazo_vigencia"],
-            "vigencia": ["prazo_vigencia"],
-            "contratante": ["contratante"],
-            "contratada": ["contratada"],
-            "cnpj": ["cnpj"],
-            "objeto": ["objeto"],
-            "pagamento": ["forma_de_pagamento", "modelo_cobranca"],
-        }
+        keyword_map = self._keyword_map
 
         predicates: list[str] = []
         for kw, preds in keyword_map.items():

@@ -12,6 +12,7 @@ from .load_prolog_kb_job import LoadPrologKBJob
 from .merge_deduplicate_job import MergeDeduplicateJob
 from .text_to_prolog_job import TextToPrologJob
 from .generic_ontology_grounding_job import GenericOntologyGroundingJob
+from .record_processing_job import RecordProcessingJob, find_completed_record_ids
 
 __all__ = [
     'OnboardingJob',
@@ -28,4 +29,6 @@ __all__ = [
     'MergeDeduplicateJob',
     'TextToPrologJob',
     'GenericOntologyGroundingJob',
+    'RecordProcessingJob',
+    'find_completed_record_ids',
 ]

@@ -1,4 +1,16 @@
-"""Initial Onboarding — TXT contracts → Prolog base models via LLM."""
+"""Initial Onboarding — documents → Prolog base models via LLM.
+
+Domain-agnostic: processes text files from ``input_dir`` and converts
+each to a Prolog model using ``OntologyGenerationAgent``.
+
+The domain-specific behaviour is controlled by two optional Box
+attributes:
+
+* ``prompt_template`` — injected into the agent (see
+  ``OntologyGenerationAgent`` for placeholder details).
+* ``file_extensions`` — list of glob patterns to match input files
+  (default ``["*.txt"]``).
+"""
 
 import os
 import logging
@@ -12,33 +24,39 @@ logger = logging.getLogger(__name__)
 
 class OnboardingJob(Job):
     """
-    Initial Onboarding — generate Prolog base models from TXT contract files.
+    Initial Onboarding — generate Prolog base models from document files.
 
     Based on new_notebooks/1_KOA_Onboarding.ipynb.
     Uses the OntologyGenerationAgent with multi-part generation support.
 
     Expects in Box:
-        - input_dir: Directory with .txt contracts
+        - input_dir: Directory with document files
         - output_dir: Directory to save generated .pl files
         - llm_model_name or gemini_model: Model name (default: gemini-2.0-flash-lite)
         - max_output_tokens: Token limit (default: 8192)
         - temperature: Generation temperature (default: 0.2)
         - max_continuation_calls: Max continuation attempts (default: 6)
+        - prompt_template (optional): Domain-specific prompt for the agent
+        - file_extensions (optional): List of glob patterns (default: ["*.txt"])
     """
 
     def __init__(self):
         pass
 
     def validate(self, box: Box) -> bool:
-        """Validate that input directory exists and contains .txt files."""
+        """Validate that input directory exists and contains matching files."""
         input_dir = getattr(box, 'input_dir', None)
         if not input_dir or not os.path.isdir(input_dir):
             return False
-        contract_files = list(Path(input_dir).glob("*.txt"))
-        return len(contract_files) > 0
+        extensions = getattr(box, 'file_extensions', None) or ["*.txt"]
+        input_path = Path(input_dir)
+        for ext in extensions:
+            if list(input_path.glob(ext)):
+                return True
+        return False
 
     def execute(self, box: Box) -> Box:
-        """Generate Prolog models from contract .txt files."""
+        """Generate Prolog models from document files."""
         print("=== Onboarding ===")
 
         try:
@@ -52,9 +70,13 @@ class OnboardingJob(Job):
         output_dir.mkdir(parents=True, exist_ok=True)
 
         agent_config = self._read_agent_config(box)
-        # Pass pre-configured LLM model if available
+        prompt_template = getattr(box, 'prompt_template', None)
         llm_model = getattr(box, 'llm_model', None)
-        generated_model_paths = self._process_all_contracts(input_dir, output_dir, agent_config, llm_model)
+        extensions = getattr(box, 'file_extensions', None) or ["*.txt"]
+        generated_model_paths = self._process_all_documents(
+            input_dir, output_dir, agent_config, llm_model,
+            prompt_template=prompt_template, file_extensions=extensions,
+        )
 
         box.artifacts['onboarding_models'] = generated_model_paths
         box.artifacts['onboarding_completed'] = True
@@ -75,29 +97,41 @@ class OnboardingJob(Job):
             "max_continuation_calls": getattr(box, 'max_continuation_calls', 6),
         }
 
-    # ── Contract processing ──────────────────────────────────────────────
+    # ── Document processing ──────────────────────────────────────────────
 
     @staticmethod
-    def _process_all_contracts(
+    def _process_all_documents(
         input_dir: Path,
         output_dir: Path,
         agent_config: dict,
         llm_model=None,
+        *,
+        prompt_template: str | None = None,
+        file_extensions: list[str] | None = None,
     ) -> list:
-        """Process all .txt contract files and return paths of generated models."""
+        """Process all matching document files and return paths of generated models."""
         from koa_framework.pipelines.gemini_onboarding import OntologyGenerationAgent
 
+        extensions = file_extensions or ["*.txt"]
         generated_model_paths = []
 
-        for contract_file in input_dir.glob("*.txt"):
-            print(f"\n📄 Processing: {contract_file.name}")
+        # Collect files from all extensions
+        doc_files: list[Path] = []
+        for ext in extensions:
+            doc_files.extend(input_dir.glob(ext))
+        doc_files = sorted(set(doc_files))
 
-            prolog_model = _generate_prolog_for_contract(contract_file, agent_config, llm_model)
+        for doc_file in doc_files:
+            print(f"\n📄 Processing: {doc_file.name}")
+
+            prolog_model = _generate_prolog_for_document(
+                doc_file, agent_config, llm_model, prompt_template=prompt_template,
+            )
             if not prolog_model:
-                print(f"  ❌ Failed to generate model for {contract_file.name}")
+                print(f"  ❌ Failed to generate model for {doc_file.name}")
                 continue
 
-            output_path = _save_prolog_model(prolog_model, contract_file, output_dir)
+            output_path = _save_prolog_model(prolog_model, doc_file, output_dir)
             print(f"  ✅ Saved: {output_path.name}")
             generated_model_paths.append(str(output_path))
 
@@ -106,17 +140,24 @@ class OnboardingJob(Job):
 
 # ── Helpers ──────────────────────────────────────────────────────────────
 
-def _generate_prolog_for_contract(contract_file: Path, agent_config: dict, llm_model=None) -> str:
-    """Generate Prolog ontology from a single contract file using LLM."""
+def _generate_prolog_for_document(
+    doc_file: Path,
+    agent_config: dict,
+    llm_model=None,
+    *,
+    prompt_template: str | None = None,
+) -> str:
+    """Generate Prolog ontology from a single document file using LLM."""
     from koa_framework.pipelines.gemini_onboarding import OntologyGenerationAgent
 
     agent = OntologyGenerationAgent(
-        file_path=str(contract_file),
+        file_path=str(doc_file),
         model_name=agent_config["model_name"],
         max_output_tokens=agent_config["max_output_tokens"],
         temperature=agent_config["temperature"],
         max_continuation_calls=agent_config["max_continuation_calls"],
         llm_model=llm_model,
+        prompt_template=prompt_template,
     )
     return agent.generate_prolog_ontology()
 

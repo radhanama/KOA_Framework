@@ -61,7 +61,8 @@ class QueryEngineJob(Job):
         persister = box.artifacts["persister"]
         all_knowledge = persister.load_all()
 
-        engine = HybridEngine()
+        keyword_map = getattr(box, "keyword_map", None)
+        engine = HybridEngine(keyword_map=keyword_map)
         engine.load_knowledge(all_knowledge)
         engine.load_semantic_bridge(box.semantic_bridge_file)
         return engine

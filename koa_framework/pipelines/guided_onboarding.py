@@ -1,8 +1,11 @@
 """
 Bootstrap-Guided Onboarding
-TXT contracts + TBox bootstrap + example model → better Prolog models
+Documents + TBox bootstrap + example model → better Prolog models
 
 Based on new_notebooks/3_KOA_Onboarding_from_Bootstrap.ipynb
+
+Domain-agnostic: the prompt references "ontology definition" and "text"
+without assuming a specific domain (contracts, papers, etc.).
 
 Supports any LLM with .generate_content(prompt) → response.text
 (e.g. OllamaModel, genai.GenerativeModel).
@@ -21,7 +24,7 @@ except ImportError:
 
 class ModelGenerationAgent:
     """
-    Reads a contract text and generates a Prolog model using a bootstrap + example.
+    Reads a document text and generates a Prolog model using a bootstrap + example.
     Supports multi-part generation to avoid output truncation.
 
     Accepts any LLM with .generate_content(prompt) → response.text
@@ -97,9 +100,9 @@ class ModelGenerationAgent:
     def _build_initial_prompt(self) -> str:
         return f"""
 You are a knowledge representation and Prolog expert.
-Based on the following ontology definition and the contract text, generate a formal Prolog model using the output example.
+Based on the following ontology definition and the text, generate a formal Prolog model using the output example.
 The output must be ONLY Prolog code (no explanations, no markdown fences).
-Use only Portuguese identifiers/labels when applicable.
+Use the original language of the text for identifiers/labels when applicable.
 
 CRITICAL OUTPUT RULES:
 - Output ONLY Prolog code.

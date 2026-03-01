@@ -113,7 +113,7 @@ class UFOOnboardingJob(Job):
         output_dir: Path,
     ) -> list:
         """Process all guided models through UFO grounding."""
-        from koa_framework.pipelines.ufo_grounding import build_ufo_model_for_contract
+        from .ufo_grounding import build_ufo_model_for_contract
 
         ufo_model_paths = []
 
@@ -139,7 +139,7 @@ class UFOOnboardingJob(Job):
 
 def _generate_ufo_model(model_path: str, ufo_ontology_path: str, gemini_model_obj) -> str:
     """Generate a UFO-grounded model for a single contract."""
-    from koa_framework.pipelines.ufo_grounding import build_ufo_model_for_contract
+    from .ufo_grounding import build_ufo_model_for_contract
 
     try:
         ufo_content = build_ufo_model_for_contract(

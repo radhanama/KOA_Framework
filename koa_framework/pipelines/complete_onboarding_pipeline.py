@@ -5,7 +5,7 @@ Pipeline completo que executa todo o fluxo de onboarding do KOA:
 1. Extração de documentos (Notebook 1)
 2. Bootstrap da ontologia (Notebook 2)
 3. Onboarding guiado pelo bootstrap (Notebook 3)
-4. UFO Onboarding - Ontological grounding (Notebook 4)
+4. Ontology Grounding genérico — 0..N ontologias via ``ontology_configs`` (Notebook 4)
 5. Unpacking semântico (Notebook 5)
 6. Geração da ponte semântica (Notebook 6)
 7. Sistema de queries com clarificação (Notebook 7)
@@ -16,7 +16,10 @@ Uso:
     pipeline = CompleteOnboardingPipeline(
         input_dir="./contratos",
         output_dir="./modelos",
-        competency_questions_file="./questions.txt"
+        competency_questions_file="./questions.txt",
+        ontology_configs=[
+            {"name": "UFO", "source": "data/modelos/UFO.pl", "domain": "legal"},
+        ],
     )
     
     result = pipeline.run()
@@ -31,7 +34,6 @@ from koa_framework.pipeline.pipeline import Pipeline
 from koa_framework.pipeline.jobs.onboarding_job import OnboardingJob
 from koa_framework.pipeline.jobs.ontology_bootstrap_job import OntologyBootstrapJob
 from koa_framework.pipeline.jobs.bootstrap_guided_onboarding_job import BootstrapGuidedOnboardingJob
-from koa_framework.pipeline.jobs.ufo_onboarding_job import UFOOnboardingJob
 from koa_framework.pipeline.jobs.generic_ontology_grounding_job import GenericOntologyGroundingJob
 from koa_framework.pipeline.jobs.semantic_unpacking_job import SemanticUnpackingJob
 from koa_framework.pipeline.jobs.semantic_bridge_job import SemanticBridgeJob
@@ -76,7 +78,7 @@ class CompleteOnboardingPipeline:
     1. **Onboarding Inicial**: Extrai conhecimento de documentos
     2. **Bootstrap de Ontologia**: Cria TBox (schema OWL)
     3. **Onboarding Guiado**: Re-processa com estrutura consistente
-    4. **UFO Onboarding**: Grounding ontológico com UFO
+    4. **Ontology Grounding**: Grounding ontológico genérico (0..N ontologias, via ``ontology_configs``)
     5. **Unpacking Semântico**: Estrutura perguntas de competência
     6. **Ponte Semântica**: Mapeia perguntas para ontologia
     7. **Query Engine**: Sistema de Q&A com clarificação
@@ -113,9 +115,9 @@ class CompleteOnboardingPipeline:
             llm_model_name: Model name string (for logging/config)
             ollama_model: Ollama model name (used if use_local_llm=True and no llm_model)
             ontology_configs: Optional list of ontology dicts for generic grounding.
-                When provided, ``GenericOntologyGroundingJob`` instances are used
-                **instead** of the hardcoded ``UFOOnboardingJob``.
+                Each dict creates a ``GenericOntologyGroundingJob`` instance.
                 Each dict must have ``name`` and ``source``; ``domain`` is optional.
+                When omitted, the grounding step is simply skipped.
             prompt_cache: Optional ``PromptCache`` to pass to grounding jobs.
         """
         self.input_dir = Path(input_dir)
@@ -151,9 +153,9 @@ class CompleteOnboardingPipeline:
     def _build_pipeline(self) -> Pipeline:
         """Constrói o pipeline com todas as etapas.
 
-        When ``ontology_configs`` is provided, the hardcoded
-        ``UFOOnboardingJob`` is replaced by one
-        ``GenericOntologyGroundingJob`` per ontology config.
+        When ``ontology_configs`` is provided, one
+        ``GenericOntologyGroundingJob`` is created per ontology config.
+        When omitted, the grounding step is skipped.
         """
         
         jobs = [
@@ -179,9 +181,7 @@ class CompleteOnboardingPipeline:
                         prompt_cache=self.prompt_cache,
                     )
                 )
-        else:
-            # Legacy: UFO Onboarding - Grounding ontológico (Notebook 4)
-            jobs.append(UFOOnboardingJob())
+        # When no ontology_configs, grounding is simply skipped
 
         jobs.extend([
             # Unpacking semântico (Notebook 5)
@@ -241,7 +241,7 @@ class CompleteOnboardingPipeline:
                 1: Onboarding inicial
                 2: Bootstrap ontologia (pure Python)
                 3: Onboarding guiado
-                4: UFO Onboarding
+                4: Ontology Grounding (se configurado)
                 5: Unpacking semântico
                 6: Ponte semântica
         

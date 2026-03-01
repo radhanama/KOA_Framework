@@ -19,7 +19,7 @@ if env_file.exists():
 
 from koa_framework.pipeline.box import Box
 from koa_framework.pipeline.pipeline import Pipeline
-from koa_framework.pipeline.jobs.ufo_onboarding_job import UFOOnboardingJob
+from .ufo_onboarding_job import UFOOnboardingJob
 from koa_framework.pipeline.jobs.semantic_unpacking_job import SemanticUnpackingJob
 from koa_framework.pipeline.jobs.semantic_bridge_job import SemanticBridgeJob
 
