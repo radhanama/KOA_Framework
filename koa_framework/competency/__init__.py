@@ -1,5 +1,5 @@
-"""Compatibility package for older imports.
+"""Competency question enrichment.
 
-Some integration tests and external code refer to `koa_framework.competency.*`.
-The canonical competency-related implementations live under `koa_framework.graph`.
+Provides ``CompetencyBasedEnricher`` for Prolog knowledge base enrichment.
+Graph-level competency enrichers live in the instance layer.
 """

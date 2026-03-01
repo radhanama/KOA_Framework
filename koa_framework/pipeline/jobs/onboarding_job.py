@@ -1,170 +1,135 @@
 """Initial Onboarding — documents → Prolog base models via LLM.
 
-Domain-agnostic: processes text files from ``input_dir`` and converts
-each to a Prolog model using ``OntologyGenerationAgent``.
+Accepts a ``DocumentSource`` to fetch documents from any backend
+(files, Neo4j, CSV, API, etc.).  Falls back to file-based processing
+when no ``DocumentSource`` is provided (backward compatibility).
 
-The domain-specific behaviour is controlled by two optional Box
-attributes:
+Multi-part generation is handled via ``OntologyGenerationAgent``.
+All orchestration (resume, progress, pacing) is inherited from
+``RecordProcessingJob``.
 
-* ``prompt_template`` — injected into the agent (see
-  ``OntologyGenerationAgent`` for placeholder details).
-* ``file_extensions`` — list of glob patterns to match input files
-  (default ``["*.txt"]``).
+Usage with DocumentSource (recommended)::
+
+    source = Neo4jDocumentSource(driver, prompt_manager)
+    job = OnboardingJob(llm_model, document_source=source)
+
+Usage without DocumentSource (file-based, legacy)::
+
+    job = OnboardingJob(llm_model)
+    # box.input_dir must point to a directory with .txt files
 """
 
-import os
 import logging
 from pathlib import Path
+from typing import Dict, Any, Optional
 
-from koa_framework.pipeline.job import Job
 from koa_framework.pipeline.box import Box
+from koa_framework.pipeline.document_source import DocumentSource
+from koa_framework.pipeline.jobs.record_processing_job import RecordProcessingJob
+from koa_framework.pipelines.gemini_onboarding import OntologyGenerationAgent
 
 logger = logging.getLogger(__name__)
 
 
-class OnboardingJob(Job):
+class OnboardingJob(RecordProcessingJob):
+    """Generate Prolog base models from documents via LLM.
+
+    When a ``DocumentSource`` is injected, documents come from that source
+    (e.g. Neo4j records, CSV rows, API results).  The source also provides
+    prompt building and context extraction.
+
+    When no source is injected, falls back to reading ``box.artifacts["records"]``
+    (must be pre-populated by the caller).
+
+    Parameters
+    ----------
+    llm_model
+        Any object with ``.generate_content(prompt) → response``.
+    document_source : DocumentSource | None
+        Injected document provider.  If None, records must be in
+        ``box.artifacts["records"]``.
+    max_continuation_calls : int
+        Max multi-part continuation rounds for the agent.
+    sleep_between, retry_max, retry_backoff, resume
+        Inherited from ``RecordProcessingJob``.
     """
-    Initial Onboarding — generate Prolog base models from document files.
 
-    Based on new_notebooks/1_KOA_Onboarding.ipynb.
-    Uses the OntologyGenerationAgent with multi-part generation support.
+    _stage_name = "Onboarding"
+    _file_suffix = ".pl"
+    _label_prefix = "S1"
+    _output_subdir_name = "onboarding"
 
-    Expects in Box:
-        - input_dir: Directory with document files
-        - output_dir: Directory to save generated .pl files
-        - llm_model_name or gemini_model: Model name (default: gemini-2.0-flash-lite)
-        - max_output_tokens: Token limit (default: 8192)
-        - temperature: Generation temperature (default: 0.2)
-        - max_continuation_calls: Max continuation attempts (default: 6)
-        - prompt_template (optional): Domain-specific prompt for the agent
-        - file_extensions (optional): List of glob patterns (default: ["*.txt"])
-    """
+    def __init__(
+        self,
+        llm_model,
+        *,
+        document_source: Optional[DocumentSource] = None,
+        sleep_between: float = 1.0,
+        retry_max: int = 3,
+        retry_backoff: float = 30.0,
+        resume: bool = True,
+        max_continuation_calls: int = 3,
+    ):
+        super().__init__(
+            llm_model,
+            sleep_between=sleep_between,
+            retry_max=retry_max,
+            retry_backoff=retry_backoff,
+            resume=resume,
+        )
+        self._source = document_source
+        self._max_continuation_calls = max_continuation_calls
 
-    def __init__(self):
-        pass
+    # ── Job interface ────────────────────────────────────────────────────
 
     def validate(self, box: Box) -> bool:
-        """Validate that input directory exists and contains matching files."""
-        input_dir = getattr(box, 'input_dir', None)
-        if not input_dir or not os.path.isdir(input_dir):
-            return False
-        extensions = getattr(box, 'file_extensions', None) or ["*.txt"]
-        input_path = Path(input_dir)
-        for ext in extensions:
-            if list(input_path.glob(ext)):
-                return True
-        return False
+        if self._source:
+            return self._source.validate(box)
+        return super().validate(box)
 
     def execute(self, box: Box) -> Box:
-        """Generate Prolog models from document files."""
-        print("=== Onboarding ===")
+        if self._source:
+            documents = self._source.fetch_documents(box)
+            if not documents:
+                logger.warning(f"{self._stage_name}: source returned no documents")
+                return box
+            box.artifacts["records"] = documents
 
-        try:
-            from koa_framework.pipelines.gemini_onboarding import OntologyGenerationAgent
-        except ImportError:
-            print("⚠️  gemini_onboarding module not found. Skipping onboarding.")
-            return box
+        return super().execute(box)
 
-        input_dir = Path(box.input_dir)
-        output_dir = Path(box.output_dir)
-        output_dir.mkdir(parents=True, exist_ok=True)
+    # ── RecordProcessingJob hooks ────────────────────────────────────────
 
-        agent_config = self._read_agent_config(box)
-        prompt_template = getattr(box, 'prompt_template', None)
-        llm_model = getattr(box, 'llm_model', None)
-        extensions = getattr(box, 'file_extensions', None) or ["*.txt"]
-        generated_model_paths = self._process_all_documents(
-            input_dir, output_dir, agent_config, llm_model,
-            prompt_template=prompt_template, file_extensions=extensions,
+    def _pre_execute(self, box: Box) -> Dict[str, Any]:
+        if self._source:
+            return self._source.get_context(box)
+        return {}
+
+    def _build_prompt(self, record: Dict[str, Any], **context) -> str:
+        if self._source:
+            return self._source.build_prompt(record, **context)
+        return record.get("content", "")
+
+    def _post_execute(self, box, results, output_subdir):
+        if self._source:
+            return self._source.store_results(box, results, str(output_subdir))
+        return super()._post_execute(box, results, output_subdir)
+
+    def _output_filename(self, record: Dict[str, Any]) -> str:
+        if self._source:
+            return self._source.output_filename(record, self._file_suffix)
+        return super()._output_filename(record)
+
+    def _call_llm(self, prompt: str, record: Dict[str, Any], **context) -> str:
+        """Multi-part generation via OntologyGenerationAgent.
+
+        Escapes literal braces in the rendered prompt before passing
+        to the agent's format-based template system.
+        """
+        safe_prompt = prompt.replace("{", "{{").replace("}", "}}")
+        template = safe_prompt + "\n{content}{continue_marker}"
+        return OntologyGenerationAgent.generate_from_content(
+            content="",
+            llm_model=self.llm_model,
+            prompt_template=template,
+            max_continuation_calls=self._max_continuation_calls,
         )
-
-        box.artifacts['onboarding_models'] = generated_model_paths
-        box.artifacts['onboarding_completed'] = True
-
-        print(f"\n✅ Onboarding complete: {len(generated_model_paths)} models generated")
-        return box
-
-    # ── Configuration ────────────────────────────────────────────────────
-
-    @staticmethod
-    def _read_agent_config(box: Box) -> dict:
-        """Read generation agent configuration from the Box."""
-        return {
-            "model_name": getattr(box, 'llm_model_name', None)
-                          or getattr(box, 'gemini_model', 'gemini-2.0-flash-lite'),
-            "max_output_tokens": getattr(box, 'max_output_tokens', 8192),
-            "temperature": getattr(box, 'temperature', 0.2),
-            "max_continuation_calls": getattr(box, 'max_continuation_calls', 6),
-        }
-
-    # ── Document processing ──────────────────────────────────────────────
-
-    @staticmethod
-    def _process_all_documents(
-        input_dir: Path,
-        output_dir: Path,
-        agent_config: dict,
-        llm_model=None,
-        *,
-        prompt_template: str | None = None,
-        file_extensions: list[str] | None = None,
-    ) -> list:
-        """Process all matching document files and return paths of generated models."""
-        from koa_framework.pipelines.gemini_onboarding import OntologyGenerationAgent
-
-        extensions = file_extensions or ["*.txt"]
-        generated_model_paths = []
-
-        # Collect files from all extensions
-        doc_files: list[Path] = []
-        for ext in extensions:
-            doc_files.extend(input_dir.glob(ext))
-        doc_files = sorted(set(doc_files))
-
-        for doc_file in doc_files:
-            print(f"\n📄 Processing: {doc_file.name}")
-
-            prolog_model = _generate_prolog_for_document(
-                doc_file, agent_config, llm_model, prompt_template=prompt_template,
-            )
-            if not prolog_model:
-                print(f"  ❌ Failed to generate model for {doc_file.name}")
-                continue
-
-            output_path = _save_prolog_model(prolog_model, doc_file, output_dir)
-            print(f"  ✅ Saved: {output_path.name}")
-            generated_model_paths.append(str(output_path))
-
-        return generated_model_paths
-
-
-# ── Helpers ──────────────────────────────────────────────────────────────
-
-def _generate_prolog_for_document(
-    doc_file: Path,
-    agent_config: dict,
-    llm_model=None,
-    *,
-    prompt_template: str | None = None,
-) -> str:
-    """Generate Prolog ontology from a single document file using LLM."""
-    from koa_framework.pipelines.gemini_onboarding import OntologyGenerationAgent
-
-    agent = OntologyGenerationAgent(
-        file_path=str(doc_file),
-        model_name=agent_config["model_name"],
-        max_output_tokens=agent_config["max_output_tokens"],
-        temperature=agent_config["temperature"],
-        max_continuation_calls=agent_config["max_continuation_calls"],
-        llm_model=llm_model,
-        prompt_template=prompt_template,
-    )
-    return agent.generate_prolog_ontology()
-
-
-def _save_prolog_model(prolog_content: str, source_file: Path, output_dir: Path) -> Path:
-    """Save generated Prolog model to .pl file alongside the source."""
-    output_filename = source_file.stem + ".pl"
-    output_path = output_dir / output_filename
-    output_path.write_text(prolog_content, encoding='utf-8')
-    return output_path

@@ -1,181 +1,145 @@
 """Bootstrap-Guided Onboarding — re-onboarding with frozen TBox schema guidance.
 
-Domain-agnostic: processes document files from ``input_dir`` with a TBox
-bootstrap and gold example.  The ``file_extensions`` Box attribute
-controls which files to match (default ``["*.txt"]``).
+Accepts a ``DocumentSource`` to fetch documents from any backend.
+Falls back to reading ``box.artifacts["records"]`` when no source is provided.
+
+Multi-part generation is handled via ``ModelGenerationAgent``.
+All orchestration (resume, progress, pacing) is inherited from
+``RecordProcessingJob``.
+
+Usage with DocumentSource (recommended)::
+
+    source = Neo4jGuidedDocumentSource(driver, prompt_manager, bootstrap_path)
+    job = BootstrapGuidedOnboardingJob(llm_model, document_source=source)
+
+Usage without DocumentSource::
+
+    job = BootstrapGuidedOnboardingJob(llm_model)
+    # box.artifacts["records"] must be pre-populated
 """
 
-import os
-import time
 import logging
 from pathlib import Path
+from typing import Dict, Any, Optional
 
-from koa_framework.pipeline.job import Job
 from koa_framework.pipeline.box import Box
+from koa_framework.pipeline.document_source import DocumentSource
+from koa_framework.pipeline.jobs.record_processing_job import RecordProcessingJob
+from koa_framework.pipelines.guided_onboarding import ModelGenerationAgent
 
 logger = logging.getLogger(__name__)
 
-API_RATE_LIMIT_PAUSE_SECONDS = 2
+MAX_ABSTRACT_CHARS = 4000
 
 
-class BootstrapGuidedOnboardingJob(Job):
+class BootstrapGuidedOnboardingJob(RecordProcessingJob):
+    """Re-onboarding documents with TBox schema guidance.
+
+    When a ``DocumentSource`` is injected, documents come from that source.
+    The source also provides prompt building (which should include bootstrap
+    context), context extraction, and result storage.
+
+    When no source is injected, reads from ``box.artifacts["records"]`` and
+    uses a minimal prompt from the record's content.
+
+    Parameters
+    ----------
+    llm_model
+        Any object with ``.generate_content(prompt) → response``.
+    document_source : DocumentSource | None
+        Injected document provider.
+    max_parts : int
+        Max multi-part generation rounds.
+    sleep_between, retry_max, retry_backoff, resume
+        Inherited from ``RecordProcessingJob``.
     """
-    Bootstrap-Guided Onboarding — re-onboarding with schema guidance
 
-    Based on new_notebooks/3_KOA_Onboarding_from_Bootstrap.ipynb
+    _stage_name = "Guided Onboarding"
+    _file_suffix = "_guided.pl"
+    _label_prefix = "G"
+    _output_subdir_name = "guided"
 
-    Uses:
-    - The frozen TBox bootstrap from ontology bootstrapping as schema guidance
-    - A "gold" .pl model from onboarding as few-shot example
-    - Raw document files as input
+    def __init__(
+        self,
+        llm_model,
+        *,
+        document_source: Optional[DocumentSource] = None,
+        sleep_between: float = 1.0,
+        retry_max: int = 3,
+        retry_backoff: float = 30.0,
+        resume: bool = True,
+        max_parts: int = 2,
+    ):
+        super().__init__(
+            llm_model,
+            sleep_between=sleep_between,
+            retry_max=retry_max,
+            retry_backoff=retry_backoff,
+            resume=resume,
+        )
+        self._source = document_source
+        self._max_parts = max_parts
 
-    Produces new, better-structured .pl models that conform to the TBox vocabulary.
-
-    Expects in Box:
-        - input_dir: Directory with document files
-        - output_dir: Directory to save .pl files
-        - ontology_bootstrap_file: Path to bootstrap .pl
-        - artifacts['gold_model']: Path to example .pl from onboarding
-        - artifacts['bootstrap_completed']: Must be True
-        - file_extensions (optional): List of glob patterns (default: ["*.txt"])
-    """
-
-    def __init__(self):
-        pass
+    # ── Job interface ────────────────────────────────────────────────────
 
     def validate(self, box: Box) -> bool:
-        """Validate that bootstrap completed and bootstrap + gold example exist."""
-        if not box.artifacts.get('bootstrap_completed'):
-            print("⚠️  Bootstrap not completed. Guided onboarding needs the TBox.")
+        # Always check bootstrap
+        if not box.artifacts.get("bootstrap_completed"):
+            logger.warning(f"{self._stage_name}: bootstrap not completed")
+            return False
+        bootstrap_path = getattr(box, "ontology_bootstrap_file", None)
+        if not bootstrap_path or not Path(bootstrap_path).is_file():
+            logger.warning(f"{self._stage_name}: bootstrap file missing")
             return False
 
-        bootstrap_path = getattr(box, 'ontology_bootstrap_file', None)
-        if not bootstrap_path or not os.path.isfile(bootstrap_path):
-            print("⚠️  Bootstrap file not found.")
-            return False
-
-        gold_model_path = box.artifacts.get('gold_model')
-        if not gold_model_path or not os.path.isfile(gold_model_path):
-            print("⚠️  Gold model (example) not found.")
-            return False
-
-        input_dir = getattr(box, 'input_dir', None)
-        if not input_dir or not os.path.isdir(input_dir):
-            return False
-
-        return True
+        if self._source:
+            return self._source.validate(box)
+        return super().validate(box)
 
     def execute(self, box: Box) -> Box:
-        """Re-onboard documents with TBox schema guidance."""
-        print("=== Bootstrap-Guided Onboarding ===")
+        if self._source:
+            documents = self._source.fetch_documents(box)
+            if not documents:
+                logger.warning(f"{self._stage_name}: source returned no documents")
+                return box
+            box.artifacts["records"] = documents
 
-        from koa_framework.pipelines.guided_onboarding import ModelGenerationAgent
+        return super().execute(box)
 
-        input_dir = Path(box.input_dir)
-        output_dir = Path(box.output_dir)
-        output_dir.mkdir(parents=True, exist_ok=True)
+    # ── RecordProcessingJob hooks ────────────────────────────────────────
 
-        bootstrap_content = _read_text_file(box.ontology_bootstrap_file)
-        gold_example_content = _read_text_file(box.artifacts['gold_model'])
-        model_name = (getattr(box, 'llm_model_name', None)
-                      or getattr(box, 'gemini_model', 'gemini-2.0-flash-lite'))
-        llm_model = getattr(box, 'llm_model', None)
-        extensions = getattr(box, 'file_extensions', None) or ["*.txt"]
+    def _pre_execute(self, box: Box) -> Dict[str, Any]:
+        if self._source:
+            return self._source.get_context(box)
+        return {}
 
-        print(f"  📖 Bootstrap: {Path(box.ontology_bootstrap_file).name}")
-        print(f"  📖 Example: {Path(box.artifacts['gold_model']).name}")
-        print(f"  🤖 Model: {type(llm_model).__name__ if llm_model else model_name}")
+    def _build_prompt(self, record: Dict[str, Any], **context) -> str:
+        if self._source:
+            return self._source.build_prompt(record, **context)
+        return record.get("content", "")
 
-        generated_model_paths = self._process_all_documents(
-            input_dir, output_dir,
-            bootstrap_content, gold_example_content,
-            model_name, llm_model,
-            file_extensions=extensions,
+    def _post_execute(self, box, results, output_subdir):
+        if self._source:
+            return self._source.store_results(box, results, str(output_subdir))
+        return super()._post_execute(box, results, output_subdir)
+
+    def _output_filename(self, record: Dict[str, Any]) -> str:
+        if self._source:
+            return self._source.output_filename(record, self._file_suffix)
+        return super()._output_filename(record)
+
+    def _call_llm(self, prompt: str, record: Dict[str, Any], **context) -> str:
+        """Multi-part generation via ModelGenerationAgent.
+
+        The rendered prompt is passed as ``bootstrap`` (schema guidance);
+        ``content`` carries the document's abstract/content.
+        """
+        abstract = (record.get("abstract") or record.get("content") or "")[:MAX_ABSTRACT_CHARS]
+        return ModelGenerationAgent.generate_from_content(
+            content=abstract,
+            bootstrap=prompt,
+            llm_model=self.llm_model,
+            example="",
+            max_parts=self._max_parts,
+            sleep_seconds=0,
         )
-
-        box.artifacts['guided_models'] = generated_model_paths
-        box.artifacts['guided_completed'] = True
-
-        print(f"\n✅ Guided onboarding complete: {len(generated_model_paths)} bootstrap-guided models generated")
-        return box
-
-    # ── Document processing ──────────────────────────────────────────────
-
-    @staticmethod
-    def _process_all_documents(
-        input_dir: Path,
-        output_dir: Path,
-        bootstrap_content: str,
-        gold_example_content: str,
-        model_name: str,
-        llm_model=None,
-        *,
-        file_extensions: list[str] | None = None,
-    ) -> list:
-        """Process all matching document files with schema guidance and return generated paths."""
-        from koa_framework.pipelines.guided_onboarding import ModelGenerationAgent
-
-        extensions = file_extensions or ["*.txt"]
-        generated_model_paths = []
-
-        # Collect files from all extensions
-        doc_files: list[Path] = []
-        for ext in extensions:
-            doc_files.extend(input_dir.glob(ext))
-        doc_files = sorted(set(doc_files))
-
-        for doc_file in doc_files:
-            print(f"\n  📄 Processing: {doc_file.name}")
-
-            prolog_model = _generate_guided_model(
-                doc_file, bootstrap_content, gold_example_content, model_name, llm_model,
-            )
-
-            if not prolog_model or len(prolog_model.strip()) < 50:
-                print(f"    ❌ Failed to generate model")
-                continue
-
-            output_path = _save_guided_model(prolog_model, doc_file, output_dir)
-            print(f"    ✅ Saved: {output_path.name}")
-            generated_model_paths.append(str(output_path))
-
-            time.sleep(API_RATE_LIMIT_PAUSE_SECONDS)
-
-        return generated_model_paths
-
-
-# ── Helpers ──────────────────────────────────────────────────────────────
-
-def _read_text_file(file_path: str) -> str:
-    """Read a text file and return its content."""
-    with open(file_path, 'r', encoding='utf-8') as text_file:
-        return text_file.read()
-
-
-def _generate_guided_model(
-    doc_file: Path,
-    bootstrap_content: str,
-    gold_example_content: str,
-    model_name: str,
-    llm_model=None,
-) -> str:
-    """Generate a TBox-guided Prolog model for a single document."""
-    from koa_framework.pipelines.guided_onboarding import ModelGenerationAgent
-
-    agent = ModelGenerationAgent(
-        file_path=str(doc_file),
-        bootstrap=bootstrap_content,
-        example=gold_example_content,
-        model_name=model_name,
-        llm_model=llm_model,
-    )
-    return agent.generate_prolog_model()
-
-
-def _save_guided_model(prolog_content: str, source_file: Path, output_dir: Path) -> Path:
-    """Save a guided Prolog model with KOA_ prefix."""
-    sanitized_stem = source_file.stem.replace(" ", "_")
-    output_filename = f"KOA_{sanitized_stem}.pl"
-    output_path = output_dir / output_filename
-    output_path.write_text(prolog_content, encoding='utf-8')
-    return output_path

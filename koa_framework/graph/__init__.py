@@ -8,6 +8,7 @@ Note: SemanticQueryEngine and UnifiedEnricher are now base classes.
 Domain-specific implementations are in instances/ directory.
 """
 
+from .graph_engine import GraphEngine
 from .neo4j_engine import Neo4jEngine, GraphQueryResult, normalize_relationship_type
 from .semantic_graph_builder import BaseSemanticGraphBuilder, SemanticRelation
 from .semantic_query_engine import BaseSemanticQueryEngine, SemanticSearchResult
@@ -18,6 +19,7 @@ from .unified_enricher import BaseUnifiedEnricher
 from .semantic_enricher import BaseSemanticEnricher, SemanticRelation as ExtractedRelation
 
 __all__ = [
+    'GraphEngine',
     'Neo4jEngine',
     'GraphQueryResult',
     'normalize_relationship_type',

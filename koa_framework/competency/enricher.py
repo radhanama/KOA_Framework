@@ -1,7 +1,8 @@
-"""Compatibility shim for legacy module path.
+"""Competency-based enricher for Prolog ontologies.
 
-Tests patch `koa_framework.competency.enricher.genai`.
-The real competency enricher implementation is in `koa_framework.graph.competency_enricher`.
+Provides a lightweight ``CompetencyBasedEnricher`` that uses a Gemini
+model to extend Prolog knowledge bases with answers to competency
+questions.
 """
 
 from __future__ import annotations

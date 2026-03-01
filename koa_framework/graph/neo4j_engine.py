@@ -11,6 +11,7 @@ from neo4j import GraphDatabase, Driver, Session
 import os
 import logging
 
+from .graph_engine import GraphEngine
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +32,7 @@ class GraphQueryResult:
         return self.records[index]
 
 
-class Neo4jEngine:
+class Neo4jEngine(GraphEngine):
     """
     Motor de execução Neo4j para o KOA Framework.
     

@@ -1,25 +1,23 @@
-"""Ollama providers — drop-in replacements for Gemini LLM and SentenceTransformer.
+"""Ollama text-generation provider — drop-in replacement for Gemini LLM.
 
 Uses Ollama HTTP API (llama.cpp backend) which runs on GPU and supports
 older CUDA architectures (e.g., GTX 980 Ti / sm_52).
 
 Provides:
   - OllamaModel     → drop-in for genai.GenerativeModel
-  - OllamaEmbedder  → drop-in for sentence_transformers.SentenceTransformer
 
-Interface contracts:
+Note: Embedding providers (OllamaEmbedder, EmbeddingProvider ABC) live in
+the instance layer (app.instances.graph), not in the framework.
+
+Interface contract:
     model.generate_content(prompt) → response.text
-    embedder.encode(texts) → np.ndarray
 
 Usage:
-    from koa_framework.llm.ollama_model import OllamaModel, OllamaEmbedder
+    from koa_framework.llm.ollama_model import OllamaModel
 
     model = OllamaModel("qwen2.5:3b")
     resp = model.generate_content("Translate to Prolog: ...")
     print(resp.text)
-
-    embedder = OllamaEmbedder("nomic-embed-text")
-    vectors = embedder.encode(["text1", "text2"])  # shape: (2, 768)
 """
 
 import logging
@@ -132,108 +130,3 @@ class OllamaModel:
 
     def __repr__(self):
         return f"OllamaModel({self.model_name!r})"
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-#  EMBEDDINGS — drop-in replacement for SentenceTransformer
-# ═══════════════════════════════════════════════════════════════════════════
-
-class OllamaEmbedder:
-    """Drop-in replacement for sentence_transformers.SentenceTransformer.
-
-    Uses Ollama's /api/embed endpoint which runs on GPU via llama.cpp.
-    Compatible with GTX 980 Ti (sm_52) since it doesn't use PyTorch CUDA.
-
-    Implements:
-        .encode(texts) → np.ndarray      (batch)
-        .encode(text)  → np.ndarray       (single)
-    """
-
-    def __init__(
-        self,
-        model_name: str = "nomic-embed-text",
-        base_url: str = DEFAULT_OLLAMA_URL,
-        batch_size: int = 64,
-        timeout: int = 120,
-    ):
-        self.model_name = model_name
-        self.base_url = base_url.rstrip("/")
-        self.batch_size = batch_size
-        self.timeout = timeout
-        self._dimensions = None
-        self._verify()
-
-    def _verify(self):
-        """Verify model is available and detect embedding dimensions."""
-        try:
-            r = requests.post(
-                f"{self.base_url}/api/embed",
-                json={"model": self.model_name, "input": "test"},
-                timeout=30,
-            )
-            r.raise_for_status()
-            emb = r.json().get("embeddings", [[]])
-            if emb and emb[0]:
-                self._dimensions = len(emb[0])
-                logger.info(
-                    f"✅ Ollama embedder ready: {self.model_name} "
-                    f"(dim={self._dimensions}, GPU)"
-                )
-            else:
-                raise RuntimeError(f"Empty embedding from {self.model_name}")
-        except requests.ConnectionError:
-            raise RuntimeError(
-                f"Cannot connect to Ollama at {self.base_url}. "
-                "Start it with: ollama serve"
-            )
-
-    @property
-    def dimensions(self) -> int:
-        """Embedding dimensionality."""
-        if self._dimensions is None:
-            self._verify()
-        return self._dimensions
-
-    def encode(
-        self,
-        sentences: Union[str, List[str]],
-        show_progress_bar: bool = False,
-        batch_size: int = None,
-        **kwargs,
-    ) -> np.ndarray:
-        """Encode texts into embeddings — same interface as SentenceTransformer.encode().
-
-        Args:
-            sentences: Single string or list of strings
-            show_progress_bar: Ignored (compatibility)
-            batch_size: Override default batch size
-            **kwargs: Ignored (compatibility)
-
-        Returns:
-            np.ndarray of shape (n, dim) for list input, (dim,) for single string
-        """
-        single_input = isinstance(sentences, str)
-        if single_input:
-            sentences = [sentences]
-
-        effective_batch = batch_size or self.batch_size
-        all_embeddings = []
-
-        for i in range(0, len(sentences), effective_batch):
-            batch = sentences[i : i + effective_batch]
-            r = requests.post(
-                f"{self.base_url}/api/embed",
-                json={"model": self.model_name, "input": batch},
-                timeout=self.timeout,
-            )
-            r.raise_for_status()
-            embeddings = r.json().get("embeddings", [])
-
-            if len(embeddings) != len(batch):
-                raise RuntimeError(
-                    f"Expected {len(batch)} embeddings, got {len(embeddings)}"
-                )
-            all_embeddings.extend(embeddings)
-
-        result = np.array(all_embeddings, dtype=np.float32)
-        return result[0] if single_input else result

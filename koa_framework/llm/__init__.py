@@ -1,13 +1,16 @@
 """LLM providers and utilities for the KOA Framework.
 
 Canonical location for:
-  - OllamaModel / OllamaEmbedder  (GPU-backed via llama.cpp)
+  - OllamaModel                      (GPU-backed via llama.cpp)
   - SimpleLLMProvider               (legacy, uses ollama Python package)
   - call_llm_with_retry / call_llm_json  (shared retry utilities)
   - auto_detect_llm                 (Ollama → Gemini → None)
+
+Note: Embedding providers (OllamaEmbedder, EmbeddingProvider ABC) live in
+the instance layer (app.instances.graph), not in the framework.
 """
 
-from .ollama_model import OllamaModel, OllamaEmbedder, OllamaResponse
+from .ollama_model import OllamaModel, OllamaResponse
 from .simple_provider import SimpleLLMProvider
 from .utils import (
     call_llm_with_retry,
@@ -20,7 +23,6 @@ from .utils import (
 
 __all__ = [
     "OllamaModel",
-    "OllamaEmbedder",
     "OllamaResponse",
     "SimpleLLMProvider",
     "call_llm_with_retry",
