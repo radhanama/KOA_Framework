@@ -23,7 +23,7 @@ Uso:
 """
 
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, List, Any
 from dataclasses import dataclass
 
 from koa_framework.pipeline.box import Box
@@ -32,8 +32,10 @@ from koa_framework.pipeline.jobs.onboarding_job import OnboardingJob
 from koa_framework.pipeline.jobs.ontology_bootstrap_job import OntologyBootstrapJob
 from koa_framework.pipeline.jobs.bootstrap_guided_onboarding_job import BootstrapGuidedOnboardingJob
 from koa_framework.pipeline.jobs.ufo_onboarding_job import UFOOnboardingJob
+from koa_framework.pipeline.jobs.generic_ontology_grounding_job import GenericOntologyGroundingJob
 from koa_framework.pipeline.jobs.semantic_unpacking_job import SemanticUnpackingJob
 from koa_framework.pipeline.jobs.semantic_bridge_job import SemanticBridgeJob
+from koa_framework.pipeline.prompt_cache import PromptCache
 
 
 @dataclass
@@ -94,6 +96,8 @@ class CompleteOnboardingPipeline:
         llm_model=None,
         llm_model_name: Optional[str] = None,
         ollama_model: Optional[str] = None,
+        ontology_configs: Optional[List[Dict[str, str]]] = None,
+        prompt_cache: Optional[PromptCache] = None,
     ):
         """
         Args:
@@ -108,6 +112,11 @@ class CompleteOnboardingPipeline:
             llm_model: Pre-configured model object with .generate_content()
             llm_model_name: Model name string (for logging/config)
             ollama_model: Ollama model name (used if use_local_llm=True and no llm_model)
+            ontology_configs: Optional list of ontology dicts for generic grounding.
+                When provided, ``GenericOntologyGroundingJob`` instances are used
+                **instead** of the hardcoded ``UFOOnboardingJob``.
+                Each dict must have ``name`` and ``source``; ``domain`` is optional.
+            prompt_cache: Optional ``PromptCache`` to pass to grounding jobs.
         """
         self.input_dir = Path(input_dir)
         self.output_dir = Path(output_dir)
@@ -119,6 +128,8 @@ class CompleteOnboardingPipeline:
         self.gemini_api_key_env = gemini_api_key_env
         self.ufo_ontology_file = ufo_ontology_file
         self.ollama_model = ollama_model or "qwen2.5:3b"
+        self.ontology_configs = ontology_configs
+        self.prompt_cache = prompt_cache
         
         # Resolve the LLM model object
         self.llm_model = llm_model
@@ -138,7 +149,12 @@ class CompleteOnboardingPipeline:
         self.pipeline = self._build_pipeline()
     
     def _build_pipeline(self) -> Pipeline:
-        """Constrói o pipeline com todas as etapas"""
+        """Constrói o pipeline com todas as etapas.
+
+        When ``ontology_configs`` is provided, the hardcoded
+        ``UFOOnboardingJob`` is replaced by one
+        ``GenericOntologyGroundingJob`` per ontology config.
+        """
         
         jobs = [
             # Onboarding inicial (Notebook 1)
@@ -149,16 +165,31 @@ class CompleteOnboardingPipeline:
             
             # Onboarding guiado pelo bootstrap (Notebook 3)
             BootstrapGuidedOnboardingJob(),
-            
-            # UFO Onboarding - Grounding ontológico (Notebook 4)
-            UFOOnboardingJob(),
-            
+        ]
+
+        if self.ontology_configs:
+            # Generic grounding — one job per ontology
+            for cfg in self.ontology_configs:
+                jobs.append(
+                    GenericOntologyGroundingJob(
+                        self.llm_model,
+                        ontology_name=cfg["name"],
+                        ontology_source=cfg["source"],
+                        domain_hint=cfg.get("domain", ""),
+                        prompt_cache=self.prompt_cache,
+                    )
+                )
+        else:
+            # Legacy: UFO Onboarding - Grounding ontológico (Notebook 4)
+            jobs.append(UFOOnboardingJob())
+
+        jobs.extend([
             # Unpacking semântico (Notebook 5)
             SemanticUnpackingJob(),
             
             # Ponte semântica (Notebook 6)
             SemanticBridgeJob(),
-        ]
+        ])
         
         return Pipeline(jobs=jobs)
     
