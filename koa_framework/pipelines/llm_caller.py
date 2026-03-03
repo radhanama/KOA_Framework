@@ -20,6 +20,8 @@ import re
 import time
 from typing import Callable, Optional
 
+from .llm_prolog_sanitizer import sanitize_prolog_output
+
 
 # Marker inserted by the LLM to request continuation
 CONTINUE_MARKER = "%% CONTINUE"
@@ -27,20 +29,19 @@ CONTINUE_MARKER = "%% CONTINUE"
 
 # ── Standalone helpers (also used by generate_from_content classmethods) ──
 
-def clean_prolog_text(text: str) -> str:
-    """Remove markdown code fences, YAML front matter, and other non-Prolog artifacts from LLM output."""
-    if not text:
-        return ""
-    # Remove markdown code fences
-    text = re.sub(r"```(?:prolog|pl|)\s*", "", text, flags=re.I)
-    text = text.replace("```", "")
-    # Remove YAML front matter (--- ... --- at the start)
-    text = re.sub(r"^---+\s*\n", "", text)
-    # Remove standalone --- lines (Markdown horizontal rules)
-    text = re.sub(r"^---+\s*$", "", text, flags=re.MULTILINE)
-    # Remove ==== lines (Markdown section dividers)
-    text = re.sub(r"^={3,}\s*$", "", text, flags=re.MULTILINE)
-    return text.strip()
+def clean_prolog_text(text: str, llm_model=None) -> str:
+    """Sanitize LLM Prolog output.
+
+    Delegates to llm_prolog_sanitizer which reads rules from
+    prolog_output_config.yml. No inline parsers here — if a new LLM error
+    pattern is found, add it to the YAML config, not to this function.
+
+    Args:
+        text:      Raw LLM output.
+        llm_model: Optional LLM for deep sanitization of complex errors.
+                   When None, only safe delimiter stripping is applied.
+    """
+    return sanitize_prolog_output(text, llm_model=llm_model)
 
 
 def strip_continue_marker(text: str) -> tuple[str, bool]:

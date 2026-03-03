@@ -35,6 +35,12 @@ class ConcatenateArtifactsJob(Job):
         output_dir = Path(box.output_dir)
 
         self._concatenate(
+            paths=box.artifacts.get("onboarding_models", []),
+            dest=output_dir / "KOA_all_onboarding_models.pl",
+            label="Onboarding models",
+        )
+
+        self._concatenate(
             paths=box.artifacts.get("guided_models", []),
             dest=output_dir / "KOA_all_guided_models.pl",
             label="Guided models",

@@ -1,0 +1,317 @@
+# =============================================================================
+# KOA Prolog Output Configuration
+# =============================================================================
+#
+# PROPÓSITO: Centralizar TODAS as regras sobre o que o LLM pode e não pode
+#   gerar em Prolog. Evitar parsers frágeis no código Python.
+#
+# INSTRUÇÕES PARA O AGENTE (leia ANTES de qualquer tarefa neste projeto):
+#   1. NUNCA escreva parsers manuais (re.sub, startswith, split) para
+#      interpretar ou limpar saída do LLM. Se o output do LLM precisar de
+#      limpeza estrutural, use o LLM para limpar (ver llm_prolog_sanitizer.py).
+#   2. NUNCA hardcode predicados permitidos/proibidos em código Python.
+#      Use este arquivo como fonte única de verdade.
+#   3. Se descobrir um novo padrão de erro do LLM, ADICIONE aqui (seção
+#      known_llm_errors) ao invés de criar novo re.sub no código.
+#   4. Este arquivo é lido em runtime por PrologOutputConfig. Qualquer
+#      mudança aqui tem efeito imediato sem rebuild.
+#   5. Ao criar novo pipeline ou job, pergunte: "Onde está a lógica de
+#      validação do output?" → sempre aqui, nunca no código Python.
+#
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Predicados que fazem parte do schema real da KB acadêmica
+# ---------------------------------------------------------------------------
+allowed_predicates:
+
+  # Core: obrigatórios em toda produção
+  core:
+    - name: producao
+      arity: 4
+      description: "producao(ProdId, Titulo, Ano, Tipo)"
+      example: "producao('abc123', \"Título\", 2024, \"Artigo\")."
+
+    - name: autor
+      arity: 3
+      description: "autor(ProdId, NomeCompleto, Ordem)"
+      example: "autor('abc123', \"Maria Silva\", 1)."
+      notes: "Ordem DEVE ser inteiro (1, 2, 3...). NUNCA string ou atom 'contract'."
+
+    - name: pesquisa_area
+      arity: 2
+      description: "pesquisa_area(ProdId, AreaTopico)"
+      example: "pesquisa_area('abc123', \"Machine Learning aplicado à saúde\")."
+      notes: "AreaTopico deve ser o tema real da pesquisa, NUNCA o nome da ontologia (ex: 'CSO VIVO')."
+
+  # Conceitos e competências
+  concepts:
+    - name: domina_conceito
+      arity: 2
+      example: "domina_conceito('abc123', 'machine_learning')."
+      notes: "Segundo arg deve ser atom da ontologia CSO/VIVO, não string livre."
+
+    - name: tipo_contribuicao
+      arity: 2
+      example: "tipo_contribuicao('abc123', \"estudo experimental\")."
+
+    - name: utiliza_metodo
+      arity: 2
+      example: "utiliza_metodo('abc123', \"quasi-experimento\")."
+
+    - name: aplica_em
+      arity: 2
+      example: "aplica_em('abc123', \"educação universitária\")."
+
+  # Relações de conteúdo (obrigatório 4 args)
+  relations:
+    - name: relacao_conteudo
+      arity: 4
+      description: "relacao_conteudo(ProdId, Sujeito, Predicado, Objeto)"
+      example: "relacao_conteudo('abc123', \"framework\", \"propõe\", \"busca semântica\")."
+      notes: "SEMPRE 4 args. relacao_conteudo/3 é versão legada — não gerar."
+
+  # Ontologia (gerado pelo TBox, não pelo LLM de onboarding)
+  ontology:
+    - name: conceito_vivo
+      arity: 3
+    - name: conceito_cso
+      arity: 3
+    - name: equivalente
+      arity: 2
+
+# ---------------------------------------------------------------------------
+# Predicados PROIBIDOS — o LLM não deve gerar esses jamais
+# ---------------------------------------------------------------------------
+forbidden_predicates:
+  - name: especialidade
+    reason: "Substituído por pesquisa_area/2. Legado do onboarding antigo."
+  - name: conceito_cs
+    reason: "Predicado inexistente. Legado de prompt desatualizado."
+  - name: trata_de
+    reason: "Predicado inexistente."
+  - name: contribuicao_tipo
+    reason: "Use tipo_contribuicao/2."
+  - name: metodo_pesquisa
+    reason: "Use utiliza_metodo/2."
+  - name: resultado_principal
+    reason: "Predicado inexistente."
+  - name: objetivo
+    reason: "Predicado inexistente."
+  - name: keyword
+    reason: "Predicado inexistente."
+  - name: subcampo_de
+    arity: 3
+    reason: "subcampo_de aceita apenas 2 args."
+  - name: relacao_conteudo
+    arity: 3
+    reason: "Use relacao_conteudo/4 (4 argumentos obrigatórios)."
+  - name: relacao_entre
+    reason: "Predicado inexistente no schema atual."
+  - name: contract
+    reason: "Atom legado de outro domínio (contratos). Não usar no domínio acadêmico."
+
+# ---------------------------------------------------------------------------
+# Erros conhecidos do LLM — descrição + como tratar
+# ---------------------------------------------------------------------------
+known_llm_errors:
+
+  doubled_closing_quote:
+    pattern: '""(?=[),\.])'
+    description: >
+      LLM fecha string com aspas duplas extras: relacao_conteudo('id', "texto""). 
+      Indica que o LLM repetiu o fechamento da string.
+    fix: llm_sanitize  # usar LLM para corrigir, não regex
+
+  prose_leak:
+    pattern: '^(?!.*\.$)(?!.*,$)(?!^%|^:-).*\w.*$'
+    description: >
+      LLM vaza texto em prosa (ex: "Note: The output includes only Prolog code.").
+      Linhas que não terminam em '.' ou ',' e não são comentários/diretivas.
+    fix: llm_sanitize
+
+  note_instruction_leak:
+    examples:
+      - "Note: The output includes only Prolog code as per the instruction."
+      - "Here is the Prolog output:"
+      - "Output:"
+    description: >
+      LLM repete as instruções do prompt no output. 
+    fix: llm_sanitize
+
+  markdown_fence:
+    examples:
+      - "```prolog"
+      - "```"
+    description: "LLM inclui fences markdown mesmo quando instruído a não incluir."
+    fix: strip_simple  # seguro fazer com replace simples pois é delimitador exato
+
+  yaml_frontmatter:
+    examples:
+      - "---"
+    description: "LLM adiciona frontmatter YAML antes do código."
+    fix: strip_simple
+
+  integer_as_string_in_autor:
+    examples:
+      - "autor('id', \"Nome\", \"1\")."
+      - "autor('id', \"Nome\", contract)."
+    description: >
+      LLM usa string ou atom no terceiro arg de autor/3 ao invés de inteiro.
+    fix: llm_sanitize
+
+  hex_id_without_quotes:
+    examples:
+      - "producao(abc123def456789, ..."
+    description: >
+      LLM omite aspas simples ao redor do ID hexadecimal, causando erro de sintaxe
+      (SWI-Prolog trata como operador).
+    fix: llm_sanitize
+
+# ---------------------------------------------------------------------------
+# Sanitizer config — como chamar o LLM para limpar o output
+# ---------------------------------------------------------------------------
+sanitizer:
+  # Quando acionar o sanitizer LLM (em vez de apenas strip simples)
+  trigger_on:
+    - prose_leak
+    - doubled_closing_quote
+    - note_instruction_leak
+    - integer_as_string_in_autor
+    - hex_id_without_quotes
+
+  # Prompt de sistema para o sanitizer
+  system_prompt: |
+    Você recebe código Prolog gerado por um LLM que pode conter erros.
+    Corrija APENAS os problemas listados e retorne o código Prolog válido.
+    NÃO adicione nem remova fatos. NÃO explique nada. Apenas código Prolog.
+
+  # O que o sanitizer deve corrigir
+  fix_instructions: |
+    - Remova qualquer linha que não seja Prolog válido (comentários %, diretivas :-, fatos terminados em ., continuações em ,)
+    - Corrija aspas duplas duplicadas: "texto"") → "texto")
+    - Corrija o terceiro arg de autor/3 para ser inteiro: autor('id', "Nome", 1).
+    - Envolva IDs hexadecimais sem aspas com aspas simples: abc123 → 'abc123'
+    - Não altere o conteúdo semântico dos fatos
+
+# ---------------------------------------------------------------------------
+# Agent / ReAct config — formatos de protocolo esperados do LLM
+# ---------------------------------------------------------------------------
+agent:
+  # Prefixos de linha que o LLM usa no protocolo ReAct (pt-BR)
+  # Adicione variantes aqui se o LLM usar outros prefixos.
+  thought_prefixes:
+    - "PENSAMENTO:"
+    - "THOUGHT:"
+  action_prefixes:
+    - "AÇÃO:"
+    - "ACAO:"
+    - "ACTION:"
+  answer_skip_prefixes:
+    - "PENSAMENTO:"
+    - "THOUGHT:"
+    - "AÇÃO:"
+    - "ACAO:"
+    - "ACTION:"
+
+  # Stopwords para extração de termos de busca (pt-BR)
+  # Adicione novas stopwords aqui, nunca no código Python.
+  search_stopwords:
+    - quem
+    - qual
+    - quais
+    - que
+    - como
+    - onde
+    - quando
+    - porque
+    - alguém
+    - alguem
+    - algum
+    - alguma
+    - trabalha
+    - pesquisa
+    - estuda
+    - publica
+    - escreveu
+    - fez
+    - faz
+    - sobre
+    - com
+    - de
+    - do
+    - da
+    - dos
+    - das
+    - em
+    - no
+    - na
+    - nos
+    - nas
+    - um
+    - uma
+    - uns
+    - umas
+    - o
+    - a
+    - os
+    - as
+    - é
+    - são
+    - ou
+    - e
+    - para
+    - por
+    - professor
+    - professores
+    - produções
+    - artigos
+    - artigo
+    - trabalho
+    - trabalhos
+    - tem
+    - existe
+# (gerado automaticamente pelo tbox_bootstrap.py ao ler este arquivo)
+# ---------------------------------------------------------------------------
+discontiguous_predicates:
+  # Schema principal
+  - [producao, 4]
+  - [autor, 3]
+  - [pesquisa_area, 2]
+  - [relacao_conteudo, 4]
+  - [domina_conceito, 2]
+  - [tipo_contribuicao, 2]
+  - [utiliza_metodo, 2]
+  - [aplica_em, 2]
+  - [conceito_vivo, 3]
+  - [conceito_cso, 3]
+  - [equivalente, 2]
+  # Semantic Bridge
+  - [question_frame, 1]
+  - [frame_question, 2]
+  - [frame_intent, 2]
+  - [frame_target, 2]
+  - [frame_slot, 5]
+  - [evidence, 3]
+  - [best_clause_for_intent, 3]
+  - [best_clause_for_question, 3]
+  - [best_clause_for_concept, 3]
+  - [clause_text_for_bridge, 2]
+  - [answer_question_frame, 4]
+  - [answer_intent, 4]
+  # Inference helpers
+  - [concept, 1]
+  - [concept_label, 2]
+  - [concept_definition, 2]
+  - [concept_role, 2]
+  - [category, 1]
+  - [category_label, 2]
+  - [category_type, 2]
+  - [category_level, 5]
+  # Legacy (backward compat — não gerar novos, mas tolerar antigos)
+  - [especialidade, 2]
+  - [relacao_entre, 4]
+  - [subcampo_de, 2]
+  - [subcampo_de, 3]
+  - [relacao_conteudo, 3]
+  - [metodo_pesquisa, 2]
