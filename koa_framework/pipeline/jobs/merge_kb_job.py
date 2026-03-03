@@ -10,11 +10,78 @@ If not present in the Box, sensible defaults are used.
 
 import datetime
 import logging
+import re
 from pathlib import Path
 from typing import Dict, Any, List, Tuple
 
 from koa_framework.pipeline import Job
 from koa_framework.pipeline.box import Box
+
+
+# ── Prolog sanitization helpers ──────────────────────────────────────────
+
+def _fix_unquoted_hex_ids(text: str) -> str:
+    """Wrap bare hex IDs (8+ hex chars starting with a digit) in single quotes.
+
+    SWI-Prolog parses ``275361424a68b398`` as ``275361424 a 68b398``
+    (integer, operator, atom) which causes a syntax error.
+    The fix: ``'275361424a68b398'``.
+    """
+    def _quote(match):
+        return match.group(1) + "'" + match.group(2) + "'" + match.group(3)
+
+    text = re.sub(r'(\()([0-9][0-9a-f]{7,})([\s,)])', _quote, text)
+    text = re.sub(r'(,\s*)([0-9][0-9a-f]{7,})([\s,)])', _quote, text)
+    return text
+
+
+def _strip_module_declaration(text: str) -> str:
+    """Remove :- module(...). blocks so predicates stay in the user module."""
+    text = re.sub(r"^:-\s*module\([^)]*\)\.\s*\n?", "", text, flags=re.MULTILINE)
+    return text
+
+
+def _strip_consult_directives(text: str) -> str:
+    """Remove :- consult / use_module / ensure_loaded directives.
+    Files are already merged, so relative paths would fail at load time."""
+    return re.sub(
+        r"^:-\s*(consult|use_module|ensure_loaded)\s*\([^)]*\)\.\s*\n?",
+        "",
+        text,
+        flags=re.MULTILINE,
+    )
+
+
+def _fix_subcampo_de_arity(text: str) -> str:
+    """Fix subcampo_de/3 → subcampo_de/2 + pesquisa_area/2.
+
+    Some LLMs generate subcampo_de('prod_id', "Sub", "Parent") with 3 args.
+    The predicate is defined as subcampo_de/2 (SubField, ParentField).
+    We split the 3-arg form into the correct 2-arg form plus pesquisa_area/2.
+    """
+    def _rewrite(match):
+        prod_id = match.group(1).strip()
+        sub_field = match.group(2).strip()
+        parent_field = match.group(3).strip()
+        return (
+            f"subcampo_de({sub_field}, {parent_field}).\n"
+            f"pesquisa_area({prod_id}, {parent_field})."
+        )
+
+    return re.sub(
+        r"subcampo_de\(('?[0-9][0-9a-f]{7,}'?)\s*,\s*([^,)]+)\s*,\s*([^)]+)\)\.",
+        _rewrite,
+        text,
+    )
+
+
+def _sanitize_prolog(text: str) -> str:
+    """Apply all sanitization passes to raw Prolog artifact content."""
+    text = _strip_module_declaration(text)
+    text = _strip_consult_directives(text)
+    text = _fix_unquoted_hex_ids(text)
+    text = _fix_subcampo_de_arity(text)
+    return text
 
 logger = logging.getLogger(__name__)
 
@@ -147,12 +214,19 @@ def _write_kb_header(output_file, header_lines: List[str]) -> int:
 
 
 def _append_artifact_section(output_file, label: str, artifact_path: Path) -> int:
-    """Append a single artifact file as a labeled section in the merged KB."""
+    """Append a single artifact file as a labeled section in the merged KB.
+
+    Sanitization applied before writing:
+      - Remove :- module(...) declarations (isolate predicates in named module)
+      - Remove :- consult / use_module directives (relative paths break at load)
+      - Wrap bare hex IDs in single quotes (prevent syntax errors)
+    """
     if not artifact_path.exists():
         logger.warning(f"  ⚠️ {label}: não encontrado ({artifact_path.name})")
         return 0
 
     content = artifact_path.read_text(encoding="utf-8")
+    content = _sanitize_prolog(content)
     content_line_count = len(content.splitlines())
 
     section_header = f"\n% ── {label} ({artifact_path.name}) ──\n% {content_line_count} linhas\n\n"

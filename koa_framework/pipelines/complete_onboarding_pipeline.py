@@ -192,50 +192,50 @@ class CompleteOnboardingPipeline:
         ])
         
         return Pipeline(jobs=jobs)
-    
-    def run(self, initial_box: Optional[Box] = None) -> Box:
+
+    def _make_box(self, base: Optional[Box] = None) -> Box:
+        """Populate a Box with this pipeline's configuration.
+
+        Single place where pipeline parameters are written into the Box,
+        used by both ``run()`` and ``run_partial()``.
         """
-        Executa o pipeline completo.
-        
+        box = base if base is not None else Box()
+        box.input_dir = str(self.input_dir)
+        box.output_dir = str(self.output_dir)
+        box.competency_questions_file = (
+            str(self.competency_questions_file) if self.competency_questions_file else None
+        )
+        box.domain = self.domain
+        box.language = self.language
+        box.use_local_llm = self.use_local_llm
+
+        if self.llm_model is not None:
+            box.llm_model = self.llm_model
+        if self.llm_model_name:
+            box.llm_model_name = self.llm_model_name
+        if self.gemini_model:
+            box.gemini_model = self.gemini_model
+        if self.gemini_api_key_env:
+            box.gemini_api_key_env = self.gemini_api_key_env
+        if self.ufo_ontology_file:
+            box.ufo_ontology_file = self.ufo_ontology_file
+
+        return box
+
+    def run(self, initial_box: Optional[Box] = None) -> Box:
+        """Executa o pipeline completo.
+
         Args:
             initial_box: Box inicial (opcional, cria um vazio se não fornecido)
-        
+
         Returns:
             Box com todos os artefatos gerados
         """
-        if initial_box is None:
-            initial_box = Box()
-        
-        # Configurar Box com parâmetros do pipeline
-        initial_box.input_dir = str(self.input_dir)
-        initial_box.output_dir = str(self.output_dir)
-        initial_box.competency_questions_file = str(self.competency_questions_file) if self.competency_questions_file else None
-        initial_box.domain = self.domain
-        initial_box.language = self.language
-        initial_box.use_local_llm = self.use_local_llm
+        return self.pipeline.run(self._make_box(initial_box))
 
-        # LLM model — provider-agnostic
-        if self.llm_model is not None:
-            initial_box.llm_model = self.llm_model
-        if self.llm_model_name:
-            initial_box.llm_model_name = self.llm_model_name
-
-        if self.gemini_model:
-            initial_box.gemini_model = self.gemini_model
-        if self.gemini_api_key_env:
-            initial_box.gemini_api_key_env = self.gemini_api_key_env
-        if self.ufo_ontology_file:
-            initial_box.ufo_ontology_file = self.ufo_ontology_file
-        
-        # Executar pipeline
-        result_box = self.pipeline.run(initial_box)
-        
-        return result_box
-    
     def run_partial(self, until_step: int) -> Box:
-        """
-        Executa parcialmente até determinada etapa.
-        
+        """Executa parcialmente até determinada etapa.
+
         Args:
             until_step: Número da etapa (1-6)
                 1: Onboarding inicial
@@ -244,40 +244,15 @@ class CompleteOnboardingPipeline:
                 4: Ontology Grounding (se configurado)
                 5: Unpacking semântico
                 6: Ponte semântica
-        
+
         Returns:
             Box com resultado parcial
         """
         if not 1 <= until_step <= 6:
             raise ValueError("until_step deve estar entre 1 e 6")
-        
-        # Criar Box inicial configurado
-        initial_box = Box()
-        initial_box.input_dir = str(self.input_dir)
-        initial_box.output_dir = str(self.output_dir)
-        initial_box.competency_questions_file = str(self.competency_questions_file) if self.competency_questions_file else None
-        initial_box.domain = self.domain
-        initial_box.language = self.language
-        initial_box.use_local_llm = self.use_local_llm
 
-        # LLM model — provider-agnostic
-        if self.llm_model is not None:
-            initial_box.llm_model = self.llm_model
-        if self.llm_model_name:
-            initial_box.llm_model_name = self.llm_model_name
-
-        if self.gemini_model:
-            initial_box.gemini_model = self.gemini_model
-        if self.gemini_api_key_env:
-            initial_box.gemini_api_key_env = self.gemini_api_key_env
-        if self.ufo_ontology_file:
-            initial_box.ufo_ontology_file = self.ufo_ontology_file
-        
-        # Executar apenas os jobs necessários
-        partial_jobs = self.pipeline.jobs[:until_step]
-        partial_pipeline = Pipeline(jobs=partial_jobs)
-        
-        return partial_pipeline.run(initial_box)
+        partial_pipeline = Pipeline(jobs=self.pipeline.jobs[:until_step])
+        return partial_pipeline.run(self._make_box())
 
 
 def create_pipeline(

@@ -12,14 +12,15 @@ Supports any LLM with .generate_content(prompt) → response.text
 """
 
 import os
-import re
-import time
 from pathlib import Path
+from typing import Optional
 
 try:
     import google.generativeai as genai
 except ImportError:
     genai = None  # optional — not needed when using Ollama
+
+from .llm_caller import LlmCaller, CONTINUE_MARKER, clean_prolog_text, dedup_lines
 
 
 class ModelGenerationAgent:
@@ -42,60 +43,35 @@ class ModelGenerationAgent:
         llm_model=None,
     ):
         self.file_path = file_path
-        self.content = self._read_document()
+        self.content = LlmCaller.read_file(file_path)
         self.bootstrap = bootstrap
         self.example = example
         self.prolog_model = None
-
         self.model_name = model_name
         self.sleep_seconds = sleep_seconds
         self.max_parts = max_parts
 
-        # Use pre-configured model if provided, else create Gemini
+        # Resolve LLM model
         if llm_model is not None:
-            self.model = llm_model
+            resolved_model = llm_model
         elif genai is not None:
             gemini_api_key = os.environ.get("GOOGLE_API_KEY")
             if not gemini_api_key:
                 raise ValueError("Please set the GOOGLE_API_KEY environment variable.")
             genai.configure(api_key=gemini_api_key)
-            self.model = genai.GenerativeModel(self.model_name)
+            resolved_model = genai.GenerativeModel(model_name)
         else:
             raise RuntimeError(
                 "No LLM model provided and google-generativeai is not installed. "
                 "Either pass llm_model= or install google-generativeai."
             )
 
-    def _read_document(self) -> str:
-        try:
-            with open(self.file_path, "r", encoding="utf-8") as f:
-                return f.read()
-        except Exception as e:
-            print(f"Error reading '{self.file_path}': {e}")
-            return ""
-
-    @staticmethod
-    def _strip_code_fences(text: str) -> str:
-        """Remove ```prolog ... ``` or ``` ... ```"""
-        text = re.sub(r"```(?:prolog)?\s*", "", text, flags=re.IGNORECASE)
-        text = re.sub(r"\s*```", "", text)
-        return text.strip()
-
-    @staticmethod
-    def _dedup_lines_keep_order(text: str) -> str:
-        """Simple line-level dedup (works well if the model repeats blocks)."""
-        seen = set()
-        out_lines = []
-        for line in text.splitlines():
-            key = line.strip()
-            if not key:
-                out_lines.append(line)
-                continue
-            if key in seen:
-                continue
-            seen.add(key)
-            out_lines.append(line)
-        return "\n".join(out_lines).strip() + "\n"
+        # Compose LlmCaller
+        self._caller = LlmCaller(
+            resolved_model,
+            sleep_seconds=sleep_seconds,
+            max_parts=max_parts,
+        )
 
     def _build_initial_prompt(self) -> str:
         return f"""
@@ -103,6 +79,21 @@ You are a knowledge representation and Prolog expert.
 Based on the following ontology definition and the text, generate a formal Prolog model using the output example.
 The output must be ONLY Prolog code (no explanations, no markdown fences).
 Use the original language of the text for identifiers/labels when applicable.
+
+CRITICAL PROLOG SYNTAX RULES:
+1. IDs that contain hex digits (e.g. 275361424a68b398) MUST be wrapped in single quotes:
+   CORRECT: producao('275361424a68b398', "Title", 2024, "Article").
+   WRONG:   producao(275361424a68b398, "Title", 2024, "Article").
+   Without single quotes, SWI-Prolog raises a syntax error (operator expected).
+2. Text strings use double quotes: "Natural Language Processing".
+3. NEVER generate :- module(...) declarations. They isolate predicates from the user
+   module and make the KB invisible to queries. Use :- discontiguous instead if needed.
+4. NEVER generate :- consult(...) or :- use_module(...) with relative paths.
+   Relative paths fail when the KB is loaded from a different working directory.
+5. subcampo_de/2 takes exactly 2 args: subcampo_de("SubField", "ParentField").
+   To link a production to a research area use: pesquisa_area('prod_id', "Area").
+   NEVER generate subcampo_de/3.
+6. Each fact ends with a period. No semicolons as terminators.
 
 CRITICAL OUTPUT RULES:
 - Output ONLY Prolog code.
@@ -128,7 +119,7 @@ Text to analyze:
 Prolog Model (PART 1):
 """.strip()
 
-    def _build_continuation_prompt(self, partial_prolog: str) -> str:
+    def _build_continuation_prompt(self, so_far: str) -> str:
         return f"""
 You are continuing the generation of a Prolog model that was truncated due to output limits.
 
@@ -142,57 +133,20 @@ You MUST:
 
 Already generated Prolog (DO NOT REPEAT):
 ---
-{partial_prolog}
+{so_far}
 ---
 
 Continue the Prolog model (NEXT PART):
 """.strip()
 
-    def _call_llm(self, prompt: str) -> str:
-        """Call LLM with retry on rate limits."""
-        for attempt in range(5):
-            try:
-                resp = self.model.generate_content(prompt)
-                text = getattr(resp, "text", "") or ""
-                return text
-            except Exception as e:
-                msg = str(e)
-                if "429" in msg or "Resource exhausted" in msg:
-                    wait = self.sleep_seconds * (attempt + 1)
-                    print(f"  ⚠️ Rate limit. Sleeping {wait}s...")
-                    time.sleep(wait)
-                else:
-                    raise
-        return ""
-
-    def _generate_model_multi_part(self) -> str:
-        parts = []
-
-        # Part 1
-        p1 = self._call_llm(self._build_initial_prompt())
-        p1 = self._strip_code_fences(p1)
-        parts.append(p1)
-
-        # Additional parts
-        for i in range(2, self.max_parts + 1):
-            time.sleep(self.sleep_seconds)
-            so_far = "\n".join(parts).strip()
-            cont_prompt = self._build_continuation_prompt(so_far)
-            pi = self._call_llm(cont_prompt)
-            pi = self._strip_code_fences(pi)
-
-            if len(pi.strip()) < 20:
-                break
-
-            parts.append(pi)
-
-        combined = "\n".join(parts).strip()
-        combined = self._dedup_lines_keep_order(combined)
-        return combined
-
     def generate_prolog_model(self) -> str:
         """Public method to generate the Prolog model."""
-        self.prolog_model = self._generate_model_multi_part()
+        initial_prompt = self._build_initial_prompt()
+        self.prolog_model = self._caller.call_with_continuation(
+            initial_prompt,
+            build_continuation=self._build_continuation_prompt,
+        )
+        self.prolog_model = dedup_lines(self.prolog_model)
         return self.prolog_model
 
     @classmethod
@@ -218,15 +172,19 @@ Continue the Prolog model (NEXT PART):
             max_parts:     Maximum continuation parts.
             sleep_seconds: Pause between parts (0 = no pause, suitable for Ollama).
         """
-        # Build a temporary agent-like object without file I/O
+        # Build a minimal instance to reuse _build_initial_prompt/_build_continuation_prompt
         instance = cls.__new__(cls)
         instance.content = content
         instance.bootstrap = bootstrap
         instance.example = example
-        instance.model = llm_model
-        instance.model_name = ""
-        instance.sleep_seconds = sleep_seconds
-        instance.max_parts = max_parts
-        instance.prolog_model = None
+        instance._caller = LlmCaller(
+            llm_model,
+            sleep_seconds=sleep_seconds,
+            max_parts=max_parts,
+        )
 
-        return instance._generate_model_multi_part()
+        result = instance._caller.call_with_continuation(
+            instance._build_initial_prompt(),
+            build_continuation=instance._build_continuation_prompt,
+        )
+        return dedup_lines(result)

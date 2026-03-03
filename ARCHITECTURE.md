@@ -135,6 +135,87 @@ Instâncias podem estender:
 - `Pipeline` (genérico)
 - Sem dependências de tecnologias específicas
 
+---
+
+## 🚫 Regras de Herança (OBRIGATÓRIO)
+
+### Regra 1 — Máximo 2 níveis de herança
+```
+✅ PERMITIDO:
+    Job (abstrata)
+    └── ConcreteJob (implementação)
+
+✅ PERMITIDO:
+    Job (abstrata)
+    └── DomainBaseJob (abstrata com comportamento comum)
+        └── ConcreteJob (implementação)
+
+❌ PROIBIDO — 3 ou mais níveis:
+    Job
+    └── BaseJob
+        └── MiddleJob
+            └── ConcreteJob   ← viola a regra
+```
+
+### Regra 2 — Herança apenas para substituição polimórfica (is-a)
+Use herança somente quando a subclasse **é** genuinamente do mesmo tipo e pode substituir o pai em qualquer contexto (Liskov Substitution Principle).
+
+```python
+# ✅ CORRETO — OnboardingJob IS-A Job
+class OnboardingJob(Job):
+    def validate(self, box): ...
+    def execute(self, box): ...
+
+# ❌ ERRADO — herança só para reaproveitar código
+class OnboardingJob(RecordProcessingJob):  # viola: OnboardingJob não "é" um RecordProcessingJob
+    pass
+```
+
+### Regra 3 — Código compartilhado → Composição
+Quando dois jobs precisam do mesmo código auxiliar (ex: orquestração de registros, conexão com LLM), **não crie uma classe base**: crie um helper/dataclass e injete-o via composição.
+
+```python
+# ✅ CORRETO — composição
+class OnboardingJob(Job):
+    def __init__(self, llm_model, processor: RecordProcessor, ...):
+        self._processor = processor   # helper injetado
+
+    def execute(self, box):
+        return self._processor.run(box, build_prompt=self._build_prompt)
+
+# ❌ ERRADO — herança para compartilhamento de código
+class OnboardingJob(RecordProcessingJob):   # herança só para reusar _process_all_records
+    pass
+```
+
+### Regra 4 — Helpers reutilizáveis são funções ou dataclasses, não classes base
+```python
+# ✅ CORRETO
+@dataclass
+class EnrichmentDeps:
+    engine: Neo4jEngine
+    llm: SimpleLLMProvider
+    stats: dict
+
+def clean_llm_response(response: str) -> str: ...
+
+# ❌ ERRADO
+class BaseEnrichmentJob(Job):
+    """Classe base só para guardar engine, llm e _clean_llm_response"""
+    pass
+```
+
+### Resumo rápido
+
+| Situação | Solução |
+|---|---|
+| Reutilizar código | Composição / função auxiliar |
+| Mesma interface, comportamento diferente | Herança (máx. 2 níveis) |
+| Estado compartilhado (engine, llm) | Dataclass injetada |
+| Configuração de pipeline | Parâmetros no `__init__`, não herança |
+
+---
+
 ## 📦 Uso em Instâncias
 
 ### QuemPUC (exemplo)
