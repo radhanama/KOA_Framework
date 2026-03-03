@@ -66,15 +66,11 @@ def escape_prolog_string(text: str) -> str:
 def clean_llm_response(response: str) -> str:
     """Remove markdown code fences from an LLM response.
 
+    Delegates to ``strip_markdown_fences`` in ``koa_framework.llm.utils``
+    to avoid duplicating the fence-stripping logic.
+
     >>> clean_llm_response("```json\\n{}\n```")
     '{}'
     """
-    response = response.strip()
-    if response.startswith("```"):
-        lines = response.split("\n")
-        if lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].startswith("```"):
-            lines = lines[:-1]
-        return "\n".join(lines).strip()
-    return response
+    from koa_framework.llm.utils import strip_markdown_fences
+    return strip_markdown_fences(response.strip())

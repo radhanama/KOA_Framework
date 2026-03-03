@@ -52,35 +52,17 @@ def _strip_consult_directives(text: str) -> str:
     )
 
 
-def _fix_subcampo_de_arity(text: str) -> str:
-    """Fix subcampo_de/3 → subcampo_de/2 + pesquisa_area/2.
-
-    Some LLMs generate subcampo_de('prod_id', "Sub", "Parent") with 3 args.
-    The predicate is defined as subcampo_de/2 (SubField, ParentField).
-    We split the 3-arg form into the correct 2-arg form plus pesquisa_area/2.
-    """
-    def _rewrite(match):
-        prod_id = match.group(1).strip()
-        sub_field = match.group(2).strip()
-        parent_field = match.group(3).strip()
-        return (
-            f"subcampo_de({sub_field}, {parent_field}).\n"
-            f"pesquisa_area({prod_id}, {parent_field})."
-        )
-
-    return re.sub(
-        r"subcampo_de\(('?[0-9][0-9a-f]{7,}'?)\s*,\s*([^,)]+)\s*,\s*([^)]+)\)\.",
-        _rewrite,
-        text,
-    )
-
-
 def _sanitize_prolog(text: str) -> str:
-    """Apply all sanitization passes to raw Prolog artifact content."""
+    """Apply structural sanitization passes to raw Prolog artifact content.
+
+    Only safe, structural operations are applied here:
+      - Remove :- module(...) declarations (predicates must stay in user module)
+      - Remove :- consult/use_module/ensure_loaded directives (paths break at load)
+      - Wrap bare hex IDs in single quotes (prevent SWI-Prolog syntax errors)
+    """
     text = _strip_module_declaration(text)
     text = _strip_consult_directives(text)
     text = _fix_unquoted_hex_ids(text)
-    text = _fix_subcampo_de_arity(text)
     return text
 
 logger = logging.getLogger(__name__)

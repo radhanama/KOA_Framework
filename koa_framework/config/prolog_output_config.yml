@@ -168,6 +168,14 @@ known_llm_errors:
       (SWI-Prolog trata como operador).
     fix: llm_sanitize
 
+  subcampo_de_wrong_arity:
+    examples:
+      - "subcampo_de('abc123', \"Sub\", \"Parent\")."
+    description: >
+      LLM gera subcampo_de/3 (com prod_id como primeiro arg) ao invés de
+      subcampo_de/2 (SubField, ParentField) + pesquisa_area/2 separado.
+    fix: llm_sanitize
+
 # ---------------------------------------------------------------------------
 # Sanitizer config — como chamar o LLM para limpar o output
 # ---------------------------------------------------------------------------
@@ -179,6 +187,7 @@ sanitizer:
     - note_instruction_leak
     - integer_as_string_in_autor
     - hex_id_without_quotes
+    - subcampo_de_wrong_arity
 
   # Prompt de sistema para o sanitizer
   system_prompt: |
