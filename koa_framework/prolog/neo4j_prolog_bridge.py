@@ -18,7 +18,7 @@ from neo4j import GraphDatabase
 try:
     from pyswip import Prolog
     PYSWIP_AVAILABLE = True
-except ImportError:
+except Exception:  # ImportError (no pyswip) or SwiPrologNotFoundError (no native binary)
     PYSWIP_AVAILABLE = False
 
 

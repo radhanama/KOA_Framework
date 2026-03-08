@@ -24,7 +24,6 @@ import logging
 from dataclasses import dataclass
 from typing import List, Union
 
-import numpy as np
 import requests
 
 logger = logging.getLogger(__name__)

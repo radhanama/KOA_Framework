@@ -5,7 +5,7 @@ import os
 
 try:  # pragma: no cover - optional dependency in CI/test environments
     from pyswip import Prolog as _SWIProlog
-except ImportError:  # pragma: no cover
+except Exception:  # ImportError (no pyswip) or SwiPrologNotFoundError (no native binary)  # pragma: no cover
     _SWIProlog = None
 
 
