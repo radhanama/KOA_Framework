@@ -12,7 +12,13 @@ import json
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 from dataclasses import dataclass, asdict
-from neo4j import GraphDatabase
+
+try:
+    from neo4j import GraphDatabase
+    NEO4J_AVAILABLE = True
+except Exception:  # optional infrastructure dependency
+    GraphDatabase = None  # type: ignore[assignment,misc]
+    NEO4J_AVAILABLE = False
 
 # Pyswip é opcional - apenas para queries interativas
 try:
