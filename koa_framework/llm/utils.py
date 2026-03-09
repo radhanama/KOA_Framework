@@ -6,6 +6,7 @@ All functions work with any model implementing:
     model.generate_content(prompt) → response.text
 """
 
+import inspect
 import json
 import logging
 import re
@@ -108,10 +109,22 @@ def call_llm_json(
                 "Pass a model (e.g. OllamaModel) or install google-generativeai."
             )
 
+    # Detect if the model's generate_content accepts **kwargs (e.g. OllamaModel).
+    # Gemini models only accept the prompt positional arg, so response_format
+    # must not be forwarded to them.
+    _sig = inspect.signature(model.generate_content)
+    _accepts_kwargs = any(
+        p.kind == inspect.Parameter.VAR_KEYWORD
+        for p in _sig.parameters.values()
+    )
+
     last_err = None
     for attempt in range(1, max_tries + 1):
         try:
-            resp = model.generate_content(prompt)
+            if _accepts_kwargs:
+                resp = model.generate_content(prompt, response_format="json")
+            else:
+                resp = model.generate_content(prompt)
             text = resp.text
 
             if isinstance(text, dict):
