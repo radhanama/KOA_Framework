@@ -81,6 +81,8 @@ _DEFAULT_HEADER_LINES = [
     "% ============================================",
     "% KOA KNOWLEDGE BASE",
     "% ============================================",
+    ":- set_prolog_flag(double_quotes, atom).",
+    "",
 ]
 
 
