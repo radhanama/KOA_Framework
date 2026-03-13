@@ -52,6 +52,39 @@ def _strip_consult_directives(text: str) -> str:
     )
 
 
+def _sanitize_line_level_artifacts(text: str) -> str:
+    """Remove known prompt-leak lines and repair simple malformed fact lines.
+
+    Defensive passes:
+      - Drop non-Prolog markers that may leak from LLM output.
+      - If a fact-like line ends with "." and has exactly one missing ")".
+        append it before "." (common broken pattern in relacao_conteudo/4).
+    """
+    drop_patterns = [
+        re.compile(r"^\s*```"),
+        re.compile(r"^\s*Prolog Model\s*\(PART\s*\d+\):\s*$", re.IGNORECASE),
+        re.compile(r"^\s*Metadata:\s*$", re.IGNORECASE),
+        re.compile(r"^\s*Output rules:\s*$", re.IGNORECASE),
+        re.compile(r"^\s*GUIDED MODEL \(input\):\s*$", re.IGNORECASE),
+    ]
+
+    sanitized_lines: List[str] = []
+    for line in text.splitlines():
+        if any(p.search(line) for p in drop_patterns):
+            continue
+
+        stripped = line.strip()
+        if stripped and not stripped.startswith("%") and stripped.endswith("."):
+            opens = line.count("(")
+            closes = line.count(")")
+            if opens == closes + 1:
+                line = line[:-1] + ")."
+
+        sanitized_lines.append(line)
+
+    return "\n".join(sanitized_lines)
+
+
 def _sanitize_prolog(text: str) -> str:
     """Apply structural sanitization passes to raw Prolog artifact content.
 
@@ -63,6 +96,7 @@ def _sanitize_prolog(text: str) -> str:
     text = _strip_module_declaration(text)
     text = _strip_consult_directives(text)
     text = _fix_unquoted_hex_ids(text)
+    text = _sanitize_line_level_artifacts(text)
     return text
 
 logger = logging.getLogger(__name__)
