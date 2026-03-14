@@ -2,11 +2,12 @@
 
 Este documento descreve, com foco **operacional** e **de integração**, cada job do `koa_framework` e como ele se conecta ao `Box` (estado compartilhado) e à pipeline concreta usada no QuemPUC.
 
-O objetivo aqui é deixar claro, para cada job:
+Para cada job, você vai encontrar:
 
-- **Entrada (conceitual)**: o que *representa* o que está entrando (ex.: artigos/records ainda não tratados).
-- **Saída (conceitual)**: o que *representa* o que sai (ex.: arquivos Prolog por artigo, KB final).
-- **Mapeamento técnico no Box**: onde isso fica no `Box`/`artifacts` (quando você precisar debugar/integrar).
+- **Entrada (conceitual)**: o que representa o que entra (ex.: artigos/records ainda não tratados).
+- **Saída (conceitual)**: o que representa o que sai (ex.: Prolog por artigo, KB final).
+- **Especificação do job**: **para quê existe**, **o que faz** e **como faz**.
+- **Mapeamento técnico no Box**: onde isso aparece no `Box`/`artifacts` (para debug/integração).
 
 > Arquivos-chave para navegar:
 > - Pipeline concreta (QuemPUC): `app/instances/pipelines/koa_ontology_pipeline.py`
@@ -30,7 +31,7 @@ A `Pipeline` (`koa_framework/pipeline/pipeline.py`) executa jobs em sequência, 
 
 ## Parte A — Jobs da `KoaOntologyPipeline` (pipeline principal do QuemPUC)
 
-A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta comportamento de domínio via `DocumentSource` (por exemplo, buscar artigos no Neo4j/DB e montar prompts com contexto).
+A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta comportamento de domínio via `DocumentSource` (por exemplo: buscar artigos no Neo4j/DB e montar prompts com contexto).
 
 - Classe: `app/instances/pipelines/koa_ontology_pipeline.py::KoaOntologyPipeline`
 - Ordem (por padrão):
@@ -51,12 +52,12 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
 | 1 | `OnboardingJob` | Artigos/records ainda não tratados (texto + metadados) | Modelos Prolog base (1 arquivo por artigo) |
 | 2 | `OntologyBootstrapJob` | Pelo menos 1 modelo Prolog base válido | TBox “congelada” (schema) em Prolog para guiar consistência |
 | 3 | `BootstrapGuidedOnboardingJob` | Artigos + TBox bootstrap | Modelos Prolog guiados (estrutura alinhada ao schema) |
-| 4 | `GenericOntologyGroundingJob` | Modelos guiados + ontologia de referência (VIVO/CSO/UFO/…) | Modelos grounded (1 arquivo por artigo) + um consolidado por ontologia |
+| 4 | `GenericOntologyGroundingJob` | Modelos guiados + ontologia de referência (VIVO/CSO/UFO/…) | Modelos grounded (1 arquivo por artigo) + consolidado por ontologia |
 | 5 | `PrepareCompetencyQuestionsJob` | Artigos + perguntas de competência (requisitos de informação) | Documento textual de requisitos (perguntas + abstracts) |
-| 6 | `SemanticUnpackingJob` | Documento textual de requisitos | Requisitos semânticos estruturados (JSON/YAML) + fatos Prolog de requisitos |
-| 7 | `SemanticBridgeJob` | Requisitos (Prolog) + modelos (guiados/grounded) | Ponte semântica determinística (arquivos Prolog por modelo) |
-| 8 | `ConcatenateArtifactsJob` | Arquivos Prolog por artigo (várias categorias) | Arquivos Prolog concatenados por categoria (para auditoria/merge) |
-| 9 | `KoaMergeKBJob` | Lista de artefatos Prolog a combinar + header/config | Uma KB Prolog final única, sanitizada e pronta para consulta |
+| 6 | `SemanticUnpackingJob` | Documento textual de requisitos | Requisitos semânticos (JSON/YAML) + fatos Prolog de requisitos |
+| 7 | `SemanticBridgeJob` | Requisitos (Prolog) + modelos (guiados/grounded) | Ponte semântica determinística (Prolog por modelo) |
+| 8 | `ConcatenateArtifactsJob` | Prolog por artigo (várias categorias) | Prolog concatenado por categoria (para auditoria/merge) |
+| 9 | `KoaMergeKBJob` | Artefatos Prolog a combinar + header/config | KB Prolog final única, sanitizada e pronta para consulta |
 
 ---
 
@@ -67,11 +68,20 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
 
 ### Entrada (conceitual)
 - Coleção de **artigos/records** (por exemplo vindos do banco/Neo4j) que ainda não foram convertidos em conhecimento formal.
-- Cada item normalmente carrega um `uid` e algum texto (`content`, `abstract`, etc.), além de metadados úteis para o prompt.
 
 ### Saída (conceitual)
 - Um conjunto de **modelos Prolog base**, tipicamente “um arquivo por artigo”.
-- Um índice/relatório de execução (quais `uid`s geraram arquivo, quais falharam, tamanhos etc.).
+- Um relatório de execução (quais itens foram processados, erros, tamanhos etc.).
+
+### Especificação do job
+- **Para quê existe**: criar a primeira representação formal (Prolog) a partir de texto, para que o resto da pipeline opere em cima de artefatos versionáveis/auditáveis.
+- **O que faz**:
+  1. obtém documentos/records (via `DocumentSource` ou do `Box`),
+  2. para cada `uid`, monta um prompt e chama o LLM,
+  3. grava 1 arquivo Prolog por record.
+- **Como faz**:
+  - usa `RecordProcessor` por **composição** para lidar com execução longa (resume por arquivo, pacing e logs),
+  - chama o LLM em modo multi-part via `OntologyGenerationAgent.generate_from_content(...)`.
 
 ### Mapeamento técnico no Box
 - **Consome**: `records` (via `DocumentSource` ou `box.artifacts["records"]`) e `box.output_dir`
@@ -79,14 +89,9 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
   - diretório `<output_dir>/onboarding/` com `KOA_<uid>.pl`
   - `box.artifacts["onboarding_models"]`, `onboarding_results`, `onboarding_completed`, `onboarding_dir`
 
-### Como faz (mecânica)
-- Orquestração via **composição** com `RecordProcessor` (resume por arquivo, pacing e retry/backoff).
-- Chamada LLM em modo multi-part via `OntologyGenerationAgent.generate_from_content(...)`.
-
-### Dependências principais
-- `koa_framework/pipeline/document_source.py::DocumentSource`
-- `koa_framework/pipeline/record_processor.py::RecordProcessor`
-- `koa_framework/pipelines/gemini_onboarding.py::OntologyGenerationAgent`
+### Critérios de sucesso (operacional)
+- Existem arquivos `.pl` não-vazios para uma parcela relevante dos `uid`s.
+- O job registra erros por record sem derrubar a execução inteira.
 
 ---
 
@@ -99,7 +104,15 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
 - Pelo menos um **modelo Prolog base** válido (gerado na etapa 1).
 
 ### Saída (conceitual)
-- Um arquivo Prolog que funciona como **TBox/bootstrap**: um schema congelado (assinaturas/estrutura) que padroniza a forma dos modelos nas próximas etapas.
+- Uma **TBox/bootstrap** em Prolog: schema congelado que padroniza a estrutura que os modelos devem seguir.
+
+### Especificação do job
+- **Para quê existe**: reduzir variação estrutural entre modelos e estabilizar a forma da KB antes do “guided onboarding”.
+- **O que faz**:
+  1. escolhe um “gold model” (primeiro arquivo Prolog existente da etapa 1),
+  2. extrai um schema (TBox) a partir dele,
+  3. grava o bootstrap em arquivo.
+- **Como faz**: execução 100% Python, via `generate_ontology_bootstrap(...)`.
 
 ### Mapeamento técnico no Box
 - **Consome**: `box.artifacts["onboarding_models"]` e `box.output_dir`
@@ -108,9 +121,9 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
   - `box.ontology_bootstrap_file`
   - `box.artifacts["bootstrap_completed"] = True` e `box.artifacts["gold_model"]`
 
-### Como faz
-- Sem LLM (puro Python)
-- Usa `koa_framework/pipelines/tbox_bootstrap.py::generate_ontology_bootstrap(...)`
+### Critérios de sucesso
+- O arquivo bootstrap existe e não está vazio.
+- `bootstrap_completed` está marcado, permitindo a etapa 3 validar.
 
 ---
 
@@ -120,11 +133,21 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
 - **Equivalência (notebook)**: `KOA/new_notebooks/3_KOA_Onboarding_from_Bootstrap.ipynb`
 
 ### Entrada (conceitual)
-- Os mesmos **artigos/records** da etapa 1.
-- A **TBox/bootstrap** produzida na etapa 2 (o schema congelado).
+- Artigos/records da etapa 1.
+- A TBox/bootstrap da etapa 2 (schema congelado).
 
 ### Saída (conceitual)
-- Um conjunto de **modelos Prolog guiados** (um arquivo por artigo), agora gerados “sob restrição” do schema, o que tende a reduzir variação estrutural e melhorar consistência.
+- Modelos Prolog **guiados pelo schema** (um arquivo por artigo), com estrutura mais consistente.
+
+### Especificação do job
+- **Para quê existe**: reescrever/normalizar modelos a partir de uma TBox, tornando o conjunto mais homogêneo para grounding, bridge e merge.
+- **O que faz**:
+  1. valida que o bootstrap existe,
+  2. para cada record, chama LLM com a TBox como guia,
+  3. grava 1 arquivo `_guided.pl` por record.
+- **Como faz**:
+  - orquestra via `RecordProcessor` (resume/pacing/retry),
+  - geração multi-part via `ModelGenerationAgent.generate_from_content(...)`.
 
 ### Mapeamento técnico no Box
 - **Consome**: `bootstrap_completed`, `box.ontology_bootstrap_file`, `records`, `box.output_dir`
@@ -132,9 +155,9 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
   - `<output_dir>/guided/KOA_<uid>_guided.pl`
   - `box.artifacts["guided_models"]`, `guided_results`, `guided_completed`, `guided_dir`
 
-### Como faz
-- Orquestração com `RecordProcessor`.
-- Chamada LLM multi-part via `ModelGenerationAgent.generate_from_content(...)`.
+### Critérios de sucesso
+- Existe um conjunto razoável de arquivos `_guided.pl`.
+- `guided_completed` está marcado para liberar etapas posteriores.
 
 ---
 
@@ -145,11 +168,23 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
 
 ### Entrada (conceitual)
 - Modelos Prolog guiados (etapa 3).
-- Uma **ontologia de referência** (VIVO, CSO, UFO, etc.) que define classes/relacionamentos desejados.
+- Uma **ontologia de referência** (VIVO, CSO, UFO etc.) que define vocabulário/estrutura alvo.
 
 ### Saída (conceitual)
-- Modelos Prolog “grounded”: os modelos guiados reescritos/ajustados para **alinhar vocabulário e estrutura** à ontologia alvo.
-- Um arquivo consolidado por ontologia (útil para auditoria e para merge posterior).
+- Modelos Prolog **grounded**: versões alinhadas à ontologia alvo.
+- Um consolidado por ontologia (útil para auditoria e potencialmente para o merge final).
+
+### Especificação do job
+- **Para quê existe**: alinhar semanticamente os modelos a ontologias externas (vocabulário padronizado), reduzindo ambiguidade e facilitando interoperabilidade.
+- **O que faz**:
+  1. obtém (ou gera) um prompt de grounding específico para a ontologia,
+  2. aplica esse prompt a cada modelo guided,
+  3. grava 1 arquivo grounded por `uid` + um arquivo merged da ontologia.
+- **Como faz**:
+  - analisa a ontologia com `OntologyAnalyzer`,
+  - gera o prompt via LLM com template `ontology_prompt_generator`,
+  - cacheia o prompt (`SqlitePromptCache`) para reaproveitar,
+  - executa grounding por modelo com retry/backoff e `resume` por arquivo.
 
 ### Mapeamento técnico no Box
 - **Consome**: `guided_models`, `guided_completed`, `box.output_dir` e o parâmetro `ontology_source`
@@ -158,14 +193,12 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
   - `<output_dir>/KOA_all_vivo_grounded.pl`
   - `box.artifacts["vivo_grounded_models"]`, `vivo_grounding_file`, `vivo_grounding_results`, `vivo_grounding_completed`
 
-### Como faz (resumo)
-- Analisa a ontologia (`OntologyAnalyzer`) e gera um prompt específico via LLM.
-- Cacheia o prompt em SQLite para reaproveitar (reduz custo/latência).
-- Aplica o prompt a cada modelo guided, com `resume` baseado em arquivo.
-
 ### Notas de integração (importante)
-- A etapa 7 (`SemanticBridgeJob`) **não consome automaticamente** `vivo_grounded_models`/`cso_grounded_models`. Se você quer que ela use grounded, o runner deve escolher e expor isso como a lista “oficial” de modelos a usar (ex.: preencher `grounded_models`).
-- O merge final (etapa 9) só inclui o que você apontar em `merge_artifact_files`.
+- A etapa 7 (`SemanticBridgeJob`) **não consome automaticamente** `vivo_grounded_models`/`cso_grounded_models`.
+  - Se você quer bridge/merge usando grounded, o runner deve escolher e expor isso (por exemplo, preencher `grounded_models` e ajustar `merge_artifact_files`).
+
+### Critérios de sucesso
+- Para a ontologia, o merged `KOA_all_<onto>_grounded.pl` existe e os grounded por `uid` foram gerados.
 
 ---
 
@@ -174,19 +207,27 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
 - **Arquivo/classe**: `pipeline/jobs/prepare_questions_job.py::PrepareCompetencyQuestionsJob`
 
 ### Entrada (conceitual)
-- Os **artigos/records** (para anexar contexto, principalmente abstracts).
-- Um conjunto de **perguntas de competência** (as necessidades de informação que vão orientar a extração semântica).
+- Artigos/records (principalmente abstracts/metadados).
+- Perguntas de competência (necessidades de informação) que irão orientar extração semântica.
 
 ### Saída (conceitual)
-- Um único arquivo texto com:
-  - cabeçalho com perguntas de competência
-  - seção com abstracts/metadados dos artigos
+- Um documento textual único com:
+  - perguntas de competência (cabeçalho)
+  - abstracts/metadados (corpo)
+
+### Especificação do job
+- **Para quê existe**: tornar o input do semantic unpacking reprodutível e auditável (um `.txt` por execução).
+- **O que faz**: renderiza o cabeçalho com perguntas e concatena abstracts por record, respeitando limites de tamanho.
+- **Como faz**: escreve `academic_requirements.txt` no `output_dir` usando defaults ou overrides do `Box`.
 
 ### Mapeamento técnico no Box
-- **Consome**: `box.artifacts["records"]` e overrides opcionais (`competency_questions`, `max_abstract_chars`, `competency_header_title`)
+- **Consome**: `records` e overrides opcionais (`competency_questions`, `max_abstract_chars`, `competency_header_title`)
 - **Produz**:
   - `<output_dir>/academic_requirements.txt`
   - `box.competency_questions_file`
+
+### Critérios de sucesso
+- O arquivo existe e contém perguntas + seção de abstracts.
 
 ---
 
@@ -196,20 +237,31 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
 - **Equivalência (notebook)**: `KOA/new_notebooks/5_KOA_Semantic_Unpacking.ipynb`
 
 ### Entrada (conceitual)
-- O documento textual de requisitos (perguntas + abstracts) produzido na etapa 5.
+- Documento textual de requisitos (perguntas + abstracts) produzido na etapa 5.
 
 ### Saída (conceitual)
-- Uma estrutura semântica canônica dos requisitos, exportada em:
+- Requisitos semânticos estruturados em:
   - JSON (extração)
   - YAML (representação rica)
-  - Prolog (fatos de requisitos para grounding/bridge)
+  - Prolog (fatos para grounding/bridge)
+
+### Especificação do job
+- **Para quê existe**: transformar intenção/perguntas em uma estrutura canônica que possa ser validada, versionada e usada por bridging/clarificação.
+- **O que faz**:
+  1. lê o `.txt` de requisitos,
+  2. chama a pipeline de extração semântica,
+  3. exporta JSON/YAML/Prolog e registra caminhos.
+- **Como faz**: delega para `run_semantic_unpacking(...)`, usando `box.llm_model` quando disponível (ou fallback legado Gemini).
 
 ### Mapeamento técnico no Box
 - **Consome**: `box.competency_questions_file`, `box.output_dir` e (opcional) `box.llm_model`
 - **Produz**:
   - `koa_semantic_requirements_extracted.json/.yml/.pl` em `output_dir`
   - `box.semantic_requirements_file` (YAML)
-  - `box.artifacts["semantic_requirements_prolog"]` + flags de conclusão
+  - `box.artifacts["semantic_requirements_prolog"]` + flag `semantic_unpacking_completed`
+
+### Critérios de sucesso
+- Os 3 arquivos existem e não estão vazios; a flag `semantic_unpacking_completed` está marcada.
 
 ---
 
@@ -219,18 +271,29 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
 - **Equivalência (notebook)**: `KOA/new_notebooks/6_KOA_Semantic_Ground_Bootstrapping.ipynb`
 
 ### Entrada (conceitual)
-- Requisitos semânticos (idealmente em Prolog) vindos da etapa 6.
-- Um conjunto de modelos Prolog (guiados ou grounded) contra os quais a ponte será construída.
+- Requisitos semânticos (preferencialmente em Prolog) produzidos na etapa 6.
+- Modelos Prolog (guiados ou grounded) contra os quais a ponte será construída.
 
 ### Saída (conceitual)
-- Arquivos Prolog que implementam uma **ponte determinística** (lexical + utilidades) entre requisitos e modelos.
-- Em modo legado, pode gerar uma ponte simples em TTL.
+- Arquivos Prolog que implementam uma **ponte determinística** entre requisitos e modelos.
+- (Fallback legado) uma ponte simples em TTL.
+
+### Especificação do job
+- **Para quê existe**: reduzir o “gap” entre linguagem dos requisitos e linguagem da KB, criando um artefato explícito que ajuda grounding/consulta.
+- **O que faz**:
+  1. escolhe a lista de modelos (grounded/guided),
+  2. gera regras/fatos de ponte por modelo,
+  3. registra os arquivos gerados.
+- **Como faz**: delega para `run_semantic_ground(...)` (modo determinístico); se não houver `.pl` de requisitos, cai no fallback TTL.
 
 ### Mapeamento técnico no Box
-- **Consome**: `semantic_requirements_prolog` (preferencial) e a lista de modelos (prioridade: `grounded_models` → `ufo_models` → `guided_models`)
+- **Consome**: `semantic_requirements_prolog` (preferencial) e modelos em prioridade `grounded_models` → `ufo_models` → `guided_models`
 - **Produz**:
   - lista `semantic_bridge_files` (paths)
   - `box.semantic_bridge_file` (primeiro arquivo)
+
+### Critérios de sucesso
+- Há ao menos 1 arquivo `KOA_semantic_ground_<id>.pl` e `semantic_bridge_completed` está marcado.
 
 ---
 
@@ -239,18 +302,23 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
 - **Arquivo/classe**: `pipeline/jobs/concatenate_artifacts_job.py::ConcatenateArtifactsJob`
 
 ### Entrada (conceitual)
-- Coleções de arquivos Prolog “por artigo” (onboarding, guided e ponte semântica), quando existirem.
+- Coleções de arquivos Prolog “por artigo” (onboarding, guided, bridge), quando existirem.
 
 ### Saída (conceitual)
-- Arquivos Prolog consolidados por categoria, úteis para:
-  - auditoria (“o que entrou no merge?”)
-  - depuração
-  - reduzir a complexidade do merge final
+- Arquivos consolidados por categoria, que tornam o merge final mais simples e auditável.
+
+### Especificação do job
+- **Para quê existe**: transformar “N arquivos por record” em poucos arquivos consolidados (melhor para auditoria e para o merge final).
+- **O que faz**: concatena (quando existirem) onboarding models, guided models e bridge files.
+- **Como faz**: escreve arquivos no `output_dir` com separadores (`% ── arquivo ──`) e ignora paths ausentes.
 
 ### Mapeamento técnico no Box
 - **Consome**: listas de paths em `onboarding_models`, `guided_models`, `semantic_bridge_files`
 - **Produz** (arquivos em `output_dir`):
   - `KOA_all_onboarding_models.pl`, `KOA_all_guided_models.pl`, `KOA_semantic_ground_academic.pl`
+
+### Critérios de sucesso
+- Os arquivos consolidados existem quando as listas de entrada não são vazias.
 
 ---
 
@@ -259,12 +327,20 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
 - **Arquivo/classe**: `pipeline/jobs/merge_kb_job.py::KoaMergeKBJob`
 
 ### Entrada (conceitual)
-- Um conjunto de artefatos Prolog (arquivos) que devem ser combinados na KB final.
-- Um cabeçalho/configuração (comentários e flags Prolog) para a KB consolidada.
+- Um conjunto de artefatos Prolog (arquivos) que devem compor a KB final.
+- Header/configuração (comentários/flags) do arquivo final.
 
 ### Saída (conceitual)
-- Uma KB Prolog única (arquivo final) pronta para carregar/consultar.
+- Uma KB Prolog única, sanitizada e pronta para carregar/consultar.
 - Métricas de merge (linhas, tamanho etc.).
+
+### Especificação do job
+- **Para quê existe**: produzir um único artefato final carregável e estável, mitigando problemas típicos de saída de LLM (ruído, diretivas, IDs quebrados).
+- **O que faz**:
+  1. resolve a lista de arquivos que devem entrar no merge,
+  2. aplica sanitização estrutural por arquivo,
+  3. escreve um `.pl` final com seções e métricas.
+- **Como faz**: concatena seções e aplica sanitização (remove `module/consult`, corrige hex IDs sem aspas, remove vazamentos comuns de prompt e repara um caso simples de parêntese faltando).
 
 ### Mapeamento técnico no Box
 - **Consome**: `merge_artifact_files`, `merge_kb_filename`, `merge_kb_header_lines` (geralmente setados pela pipeline concreta)
@@ -272,8 +348,8 @@ A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta com
   - KB final em `output_dir`
   - `box.artifacts["merge_result"]`
 
-### Sanitização aplicada (importante em produção)
-Antes de anexar cada artefato no arquivo final, o job remove diretivas perigosas, corrige IDs hex sem aspas e elimina vazamentos comuns de prompt, além de um reparo simples de parêntese faltando.
+### Critérios de sucesso
+- A KB final existe, tem tamanho > 0, e é carregável pelo engine Prolog (quando aplicável).
 
 ---
 
@@ -285,61 +361,101 @@ Esses jobs são úteis em outros fluxos (consulta, pós-processamento, ingestão
 
 - **Arquivo/classe**: `pipeline/jobs/query_engine_job.py::QueryEngineJob`
 
-**Entrada (conceitual)**
+#### Entrada (conceitual)
 - Um repositório/persistência de conhecimento já carregado (ontologias/artefatos).
 - A ponte semântica gerada (para apoiar clarificação e consulta).
 
-**Saída (conceitual)**
+#### Saída (conceitual)
 - Um motor de consulta híbrida pronto (consulta + clarificação), exposto para a camada de aplicação.
 
-**Mapeamento técnico no Box**
+#### Especificação do job
+- **Para quê existe**: encapsular a inicialização do stack de consulta (híbrido + clarificação) como uma etapa reutilizável.
+- **O que faz**: cria `HybridEngine`, `ClarificationEngine` e compõe `ConversationalQueryEngine`.
+- **Como faz**: carrega conhecimento do `persister`, carrega a ponte semântica e instancia os engines com configurações do `Box`.
+
+#### Mapeamento técnico no Box
 - Consome `persister` e `box.semantic_bridge_file`
 - Produz `hybrid_engine`, `clarification_engine`, `query_engine`
+
+---
 
 ### B.2) `SemanticRefinementJob`
 
 - **Arquivo/classe**: `pipeline/jobs/semantic_refinement_job.py::SemanticRefinementJob`
 
-**Entrada (conceitual)**
+#### Entrada (conceitual)
 - Ontologias base já persistidas.
-- Um conjunto de regras semânticas (Prolog) para refinamento.
+- Regras semânticas (Prolog) para refinamento.
 
-**Saída (conceitual)**
+#### Saída (conceitual)
 - Ontologias refinadas salvas de volta na persistência.
+
+#### Especificação do job
+- **Para quê existe**: aplicar refinamentos pós-onboarding como passo controlado/versão-do-fluxo.
+- **O que faz**: lê regras e aplica refinamento documento a documento.
+- **Como faz**: usa `SemanticRefinementAgent` e grava resultados via `Persister` com sufixo `_refined`.
+
+---
 
 ### B.3) `TextToPrologJob`
 
 - **Arquivo/classe**: `pipeline/jobs/text_to_prolog_job.py::TextToPrologJob`
 
-**Entrada (conceitual)**
+#### Entrada (conceitual)
 - Documentos textuais genéricos (não necessariamente o formato do fluxo acadêmico).
 
-**Saída (conceitual)**
+#### Saída (conceitual)
 - Um bloco de fatos Prolog com score de confiança + estatísticas de extração.
+
+#### Especificação do job
+- **Para quê existe**: fornecer um utilitário de extração texto→Prolog fora do fluxo KOA “acadêmico”.
+- **O que faz**: monta prompt, chama provider, parseia fatos e filtra por confiança.
+- **Como faz**: usa `llm_provider.generate(prompt)` e um parser simples linha-a-linha.
+
+---
 
 ### B.4) `LoadPrologKBJob`
 
 - **Arquivo/classe**: `pipeline/jobs/load_prolog_kb_job.py::LoadPrologKBJob`
 
-**Entrada (conceitual)**
+#### Entrada (conceitual)
 - Uma pasta contendo `.pl` (uma KB “em arquivos”).
 
-**Saída (conceitual)**
+#### Saída (conceitual)
 - Um `PrologEngine` com os arquivos carregados, pronto para queries.
+
+#### Especificação do job
+- **Para quê existe**: padronizar o carregamento de KBs em disco, preservando ordem de arquivos “core”.
+- **O que faz**: descobre `.pl`, carrega core files primeiro e depois o restante.
+- **Como faz**: lê arquivos, chama `PrologEngine.load_from_string(..., use_temp_file=True)` e ignora os que falharem.
+
+---
 
 ### B.5) `MergeDeduplicateJob`
 
 - **Arquivo/classe**: `pipeline/jobs/merge_deduplicate_job.py::MergeDeduplicateJob`
 
-**Entrada/Saída (conceitual)**
+#### Entrada/Saída (conceitual)
 - Recebe várias listas (de itens com ID) e retorna uma lista única, deduplicada.
+
+#### Especificação do job
+- **Para quê existe**: consolidar resultados de múltiplas etapas (ou múltiplas fontes) com regra clara de prioridade.
+- **O que faz**: merge em ordem, dedup por `id_field`, ordenação opcional.
+- **Como faz**: mantém um set de IDs vistos e preserva o primeiro item encontrado.
+
+---
 
 ### B.6) `RecordProcessingJob` (job utilitário)
 
 - **Arquivo/classe**: `pipeline/jobs/record_processing_job.py::RecordProcessingJob`
 
-**Entrada/Saída (conceitual)**
+#### Entrada/Saída (conceitual)
 - Mesmo padrão “lista de records → LLM → 1 arquivo por record”, com resume/progresso.
+
+#### Especificação do job
+- **Para quê existe**: oferecer um *base job* quando você quer herdar (em vez de compor) a lógica de record processing.
+- **O que faz**: implementa validação, processamento em lote, resume e armazenamento de resultados.
+- **Como faz**: chama `call_llm_with_retry`, grava arquivos e mantém estatísticas/ETA.
 
 > Importante: a pipeline principal atual usa **`RecordProcessor` (helper por composição)** em vez de herdar `RecordProcessingJob`.
 
