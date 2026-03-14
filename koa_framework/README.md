@@ -197,6 +197,8 @@ Este framework foi extraído e refatorado dos notebooks experimentais em:
 Para documentação completa, veja:
 - `framework_documentation.md` - Visão conceitual
 - `koa_framework_technical_spec.md` - Especificação técnica
+- `koa_framework/JOBS_PIPELINE_BOX.md` - Arquitetura de execução (Jobs, Pipeline e Box)
+- `koa_framework/JOBS_DETAILED_REFERENCE.md` - Referência detalhada de cada job
 
 ## Limitações e Próximos Passos
 
