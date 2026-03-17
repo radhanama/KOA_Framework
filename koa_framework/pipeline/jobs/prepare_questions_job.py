@@ -20,18 +20,19 @@ logger = logging.getLogger(__name__)
 # Defaults — used only when the Box does not provide overrides
 _DEFAULT_MAX_ABSTRACT_CHARS = 2000
 
-_DEFAULT_COMPETENCY_QUESTIONS = [
-    "1. Quais professores são especialistas em Machine Learning?",
-    "2. Quais produções tratam de processamento de linguagem natural?",
+_DEFAULT_COMPETENCY_QUESTIONS = [ #TODO: Refinar coerencia das perguntas.
+    "1. Quem dos professores é especialistas em Machine Learning?",
+    "2. Quem dos professores tratam de processamento de linguagem natural?",
     "3. Quem trabalha com inteligência artificial aplicada à saúde?",
-    "4. Quais são os principais métodos de pesquisa usados na área de redes?",
-    "5. Quais conceitos são mais frequentes nas produções de visão computacional?",
-    "6. Quais produções utilizam deep learning?",
+    "4. Quem são os principais métodos de pesquisa usados na área de redes?",
+    "5. Quem conceitos são mais frequentes nas professores de visão computacional?",
+    "6. Quem dos professores utilizam deep learning?",
     "7. Quem pesquisa sobre engenharia de software e métodos ágeis?",
-    "8. Quais são as áreas de aplicação mais comuns na ciência da computação?",
-    "9. Quais professores colaboram em tópicos de segurança da informação?",
-    "10. Quais produções combinam conceitos de banco de dados e big data?",
+    "8. Quem são as áreas de aplicação mais comuns na ciência da computação?",
+    "9. Quem dos professores colaboram em tópicos de segurança da informação?",
+    "10. Quem dos professores combinam conceitos de banco de dados e big data?",
 ]
+## TODO: Quais são as competecias da puc rio. Ex: competencia aero espacial não tem ninguem
 
 _DEFAULT_HEADER_TITLE = "NECESSIDADES DE INFORMAÇÃO — PESQUISA ACADÊMICA"
 
