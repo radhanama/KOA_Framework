@@ -41,7 +41,7 @@ allowed_predicates:
     - name: pesquisa_area
       arity: 2
       description: "pesquisa_area(ProdId, AreaTopico)"
-      example: "pesquisa_area('abc123', \"Machine Learning aplicado à saúde\")."
+      example: "pesquisa_area('abc123', \"Natural Language Processing\")."
       notes: "AreaTopico deve ser o tema real da pesquisa, NUNCA o nome da ontologia (ex: 'CSO VIVO')."
 
   # Conceitos e competências
@@ -272,9 +272,9 @@ agent:
     - para
     - por
     - professor
-    - professores
-    - produções
-    - artigos
+    - academic
+    - researcher
+    - publication
     - artigo
     - trabalho
     - trabalhos

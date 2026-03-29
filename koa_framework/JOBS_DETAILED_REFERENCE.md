@@ -1,6 +1,6 @@
 # KOA Framework — Referência detalhada de Jobs
 
-Este documento descreve, com foco **operacional** e **de integração**, cada job do `koa_framework` e como ele se conecta ao `Box` (estado compartilhado) e à pipeline concreta usada no QuemPUC.
+Este documento descreve, com foco **operacional** e **de integração**, cada job do `koa_framework` e como ele se conecta ao `Box` (estado compartilhado) e à pipeline concreta usada em uma instância.
 
 Para cada job, você vai encontrar:
 
@@ -10,7 +10,7 @@ Para cada job, você vai encontrar:
 - **Mapeamento técnico no Box**: onde isso aparece no `Box`/`artifacts` (para debug/integração).
 
 > Arquivos-chave para navegar:
-> - Pipeline concreta (QuemPUC): `app/instances/pipelines/koa_ontology_pipeline.py`
+> - Pipeline concreta (exemplo de instância): `app/instances/pipelines/koa_ontology_pipeline.py`
 > - Jobs (KOA): `KOA/koa_framework/pipeline/jobs/*.py`
 > - Conceitos (Jobs/Pipeline/Box): `KOA/koa_framework/JOBS_PIPELINE_BOX.md`
 
@@ -29,9 +29,9 @@ A `Pipeline` (`koa_framework/pipeline/pipeline.py`) executa jobs em sequência, 
 
 ---
 
-## Parte A — Jobs da `KoaOntologyPipeline` (pipeline principal do QuemPUC)
+## Parte A — Jobs da `KoaOntologyPipeline` (pipeline principal de exemplo)
 
-A `KoaOntologyPipeline` (QuemPUC) **compõe** jobs do KOA Framework e injeta comportamento de domínio via `DocumentSource` (por exemplo: buscar artigos no Neo4j/DB e montar prompts com contexto).
+A `KoaOntologyPipeline` (exemplo de instância) **compõe** jobs do KOA Framework e injeta comportamento de domínio via `DocumentSource` (por exemplo: buscar artigos no Neo4j/DB e montar prompts com contexto).
 
 - Classe: `app/instances/pipelines/koa_ontology_pipeline.py::KoaOntologyPipeline`
 - Ordem (por padrão):

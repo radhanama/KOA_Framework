@@ -1,11 +1,12 @@
 """Prepare competency questions text file from records for KOA SemanticUnpackingJob.
 
 All domain-specific data comes from the Box:
-    - artifacts['competency_questions']:       list of question strings
+    - artifacts['competency_questions']:       list of question strings (REQUIRED)
     - artifacts['max_abstract_chars']:          max chars per abstract (default 2000)
-    - artifacts['competency_header_title']:     header title text
+    - artifacts['competency_header_title']:     header title text (default: 'COMPETENCY QUESTIONS')
+    - artifacts['requirements_filename']:       output filename (default: 'requirements.txt')
 
-If not present in the Box, sensible defaults are used.
+The instance/application is responsible for providing competency_questions.
 """
 
 import logging
@@ -17,58 +18,52 @@ from koa_framework.pipeline.box import Box
 
 logger = logging.getLogger(__name__)
 
-# Defaults — used only when the Box does not provide overrides
+# Framework defaults (generic, not domain-specific)
 _DEFAULT_MAX_ABSTRACT_CHARS = 2000
-
-_DEFAULT_COMPETENCY_QUESTIONS = [ #TODO: Refinar coerencia das perguntas.
-    "1. Quem dos professores é especialistas em Machine Learning?",
-    "2. Quem dos professores tratam de processamento de linguagem natural?",
-    "3. Quem trabalha com inteligência artificial aplicada à saúde?",
-    "4. Quem são os principais métodos de pesquisa usados na área de redes?",
-    "5. Quem conceitos são mais frequentes nas professores de visão computacional?",
-    "6. Quem dos professores utilizam deep learning?",
-    "7. Quem pesquisa sobre engenharia de software e métodos ágeis?",
-    "8. Quem são as áreas de aplicação mais comuns na ciência da computação?",
-    "9. Quem dos professores colaboram em tópicos de segurança da informação?",
-    "10. Quem dos professores combinam conceitos de banco de dados e big data?",
-]
-## TODO: Quais são as competecias da puc rio. Ex: competencia aero espacial não tem ninguem
-
-_DEFAULT_HEADER_TITLE = "NECESSIDADES DE INFORMAÇÃO — PESQUISA ACADÊMICA"
+_DEFAULT_HEADER_TITLE = "COMPETENCY QUESTIONS"
+_DEFAULT_REQUIREMENTS_FILENAME = "requirements.txt"
 
 
 class PrepareCompetencyQuestionsJob(Job):
     """Write a competency-questions text file from records.
 
-    Domain-specific configuration is read from the Box at runtime:
+    Domain-specific configuration MUST be provided by the instance via the Box:
 
-    - ``artifacts['competency_questions']``      — list of question strings
-    - ``artifacts['max_abstract_chars']``         — max chars per abstract
-    - ``artifacts['competency_header_title']``    — header title
-
-    If not provided, defaults are used for backward compatibility.
+    - ``artifacts['competency_questions']``      — list of question strings (REQUIRED)
+    - ``artifacts['max_abstract_chars']``         — max chars per abstract (optional)
+    - ``artifacts['competency_header_title']``    — header title (optional)
+    - ``artifacts['requirements_filename']``      — output filename (optional)
 
     Box input:
         - artifacts['records']: list of dicts with uid/titulo/abstract/ano/autores
+        - artifacts['competency_questions']: list of question strings
 
     Box output:
-        - competency_questions_file: path to the generated .txt
+        - competency_questions_file: path to the generated requirements file
     """
 
     def validate(self, box: Box) -> bool:
-        return bool(box.artifacts.get("records"))
+        has_records = bool(box.artifacts.get("records"))
+        has_questions = bool(box.artifacts.get("competency_questions"))
+        if has_records and not has_questions:
+            logger.warning(
+                "PrepareCompetencyQuestionsJob: 'competency_questions' not provided in Box. "
+                "This job requires instance-specific questions to be injected."
+            )
+        return has_records and has_questions
 
     def execute(self, box: Box) -> Box:
         records = box.artifacts["records"]
         output_dir = Path(box.output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        # Read domain-specific data from Box (fall back to defaults)
-        questions = box.artifacts.get("competency_questions", _DEFAULT_COMPETENCY_QUESTIONS)
+        # Read domain-specific data from Box (questions are required, others optional)
+        questions = box.artifacts["competency_questions"]
         max_chars = box.artifacts.get("max_abstract_chars", _DEFAULT_MAX_ABSTRACT_CHARS)
         header_title = box.artifacts.get("competency_header_title", _DEFAULT_HEADER_TITLE)
+        filename = box.artifacts.get("requirements_filename", _DEFAULT_REQUIREMENTS_FILENAME)
 
-        requirements_file = output_dir / "academic_requirements.txt"
+        requirements_file = output_dir / filename
         requirements_text = self._build_requirements_document(records, questions, max_chars, header_title)
         requirements_file.write_text(requirements_text, encoding="utf-8")
 

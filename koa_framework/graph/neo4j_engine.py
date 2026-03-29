@@ -49,7 +49,7 @@ class Neo4jEngine(GraphEngine):
         engine = Neo4jEngine(uri="bolt://localhost:7687")
         
         # Criar conceito
-        engine.create_node("Conceito", {"id": "ml", "nome": "Machine Learning"})
+        engine.create_node("Conceito", {"id": "ai", "nome": "Artificial Intelligence"})
         
         # Query Cypher
         results = engine.query("MATCH (c:Conceito) RETURN c.nome LIMIT 5")
@@ -459,8 +459,8 @@ def format_cypher_properties(props: Dict[str, Any]) -> str:
     """
     Formata dict de propriedades para query Cypher.
     
-    Ex: {"id": "ml", "nome": "Machine Learning"}
-        -> "id: 'ml', nome: 'Machine Learning'"
+    Ex: {"id": "ai", "nome": "Artificial Intelligence"}
+        -> "id: 'ai', nome: 'Artificial Intelligence'"
     """
     parts = []
     for key, value in props.items():
