@@ -5,8 +5,9 @@ All domain-specific data comes from the Box:
     - artifacts['max_abstract_chars']:          max chars per abstract (default 2000)
     - artifacts['competency_header_title']:     header title text (default: 'COMPETENCY QUESTIONS')
     - artifacts['requirements_filename']:       output filename (default: 'requirements.txt')
+    - artifacts['requirements_section_labels']: dict with section/field labels (optional)
 
-The instance/application is responsible for providing competency_questions.
+The instance/application is responsible for providing competency_questions and labels.
 """
 
 import logging
@@ -22,6 +23,15 @@ logger = logging.getLogger(__name__)
 _DEFAULT_MAX_ABSTRACT_CHARS = 2000
 _DEFAULT_HEADER_TITLE = "COMPETENCY QUESTIONS"
 _DEFAULT_REQUIREMENTS_FILENAME = "requirements.txt"
+_DEFAULT_SECTION_LABELS = {
+    "questions_section": "COMPETENCY QUESTIONS:",
+    "records_section": "DOCUMENT ABSTRACTS:",
+    "record_prefix": "Document",
+    "field_title": "Title",
+    "field_year": "Year",
+    "field_authors": "Authors",
+    "field_abstract": "Abstract",
+}
 
 
 class PrepareCompetencyQuestionsJob(Job):
@@ -62,9 +72,10 @@ class PrepareCompetencyQuestionsJob(Job):
         max_chars = box.artifacts.get("max_abstract_chars", _DEFAULT_MAX_ABSTRACT_CHARS)
         header_title = box.artifacts.get("competency_header_title", _DEFAULT_HEADER_TITLE)
         filename = box.artifacts.get("requirements_filename", _DEFAULT_REQUIREMENTS_FILENAME)
+        labels = box.artifacts.get("requirements_section_labels", _DEFAULT_SECTION_LABELS)
 
         requirements_file = output_dir / filename
-        requirements_text = self._build_requirements_document(records, questions, max_chars, header_title)
+        requirements_text = self._build_requirements_document(records, questions, max_chars, header_title, labels)
         requirements_file.write_text(requirements_text, encoding="utf-8")
 
         box.competency_questions_file = str(requirements_file)
@@ -79,32 +90,33 @@ class PrepareCompetencyQuestionsJob(Job):
         questions: List[str],
         max_chars: int,
         header_title: str,
+        labels: Dict[str, str],
     ) -> str:
         """Build the full requirements document with questions + abstracts."""
-        header = _build_header_section(questions, header_title)
-        abstracts = _build_abstracts_section(records, max_chars)
+        header = _build_header_section(questions, header_title, labels)
+        abstracts = _build_abstracts_section(records, max_chars, labels)
         return header + abstracts
 
 
-def _build_header_section(questions: List[str], header_title: str) -> str:
+def _build_header_section(questions: List[str], header_title: str, labels: Dict[str, str]) -> str:
     """Build the header with competency questions."""
     lines = [
         f"{header_title}\n",
-        "PERGUNTAS DE COMPETÊNCIA:\n",
+        f"{labels['questions_section']}\n",
     ]
     lines.extend(questions)
-    lines.append("\n\nABSTRACTS DAS PRODUÇÕES:\n")
+    lines.append(f"\n\n{labels['records_section']}\n")
     return "\n".join(lines)
 
 
-def _build_abstracts_section(records: List[Dict[str, Any]], max_chars: int) -> str:
+def _build_abstracts_section(records: List[Dict[str, Any]], max_chars: int, labels: Dict[str, str]) -> str:
     """Build the abstracts section from all records."""
     lines = []
     for record in records:
-        lines.append(f"\n--- Produção: {record['uid']} ---")
-        lines.append(f"Título: {record['titulo']}")
-        lines.append(f"Ano: {record['ano']}")
-        lines.append(f"Autores: {', '.join(record['autores'])}")
-        lines.append(f"Abstract: {record['abstract'][:max_chars]}")
+        lines.append(f"\n--- {labels['record_prefix']}: {record['uid']} ---")
+        lines.append(f"{labels['field_title']}: {record['titulo']}")
+        lines.append(f"{labels['field_year']}: {record['ano']}")
+        lines.append(f"{labels['field_authors']}: {', '.join(record['autores'])}")
+        lines.append(f"{labels['field_abstract']}: {record['abstract'][:max_chars]}")
         lines.append("")
     return "\n".join(lines)
