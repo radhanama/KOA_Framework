@@ -40,44 +40,32 @@ class OnboardingJob(Job):
     (``Job → OnboardingJob``) and the job focused on its own concern:
     building prompts and delegating results to the document source.
 
+    Configuration (read from Box at runtime)
+    -----------------------------------------
+    Required:
+        - box.llm_model: LLM instance with .generate_content(prompt) → response
+    
+    Optional (via box.artifacts):
+        - document_source: DocumentSource instance (can also pass to constructor)
+        - sleep_between: float (default 1.0)
+        - retry_max: int (default 3)
+        - retry_backoff: float (default 30.0)
+        - resume: bool (default True)
+        - max_continuation_calls: int (default 3)
+        - stage_name: str (default "Onboarding")
+        - file_suffix: str (default ".pl")
+        - label_prefix: str (default "S1")
+
     Parameters
     ----------
-    llm_model
-        Any object with ``.generate_content(prompt) → response``.
     document_source : DocumentSource | None
-        Injected document provider.  If None, records must be in
-        ``box.artifacts["records"]``.
-    max_continuation_calls : int
-        Max multi-part continuation rounds for the agent.
-    sleep_between, retry_max, retry_backoff, resume
-        Forwarded to the internal ``RecordProcessor``.
+        Injected document provider.  If None, will try to read from Box.
+        If still None, records must be in ``box.artifacts["records"]``.
     """
 
-    def __init__(
-        self,
-        llm_model,
-        *,
-        document_source: Optional[DocumentSource] = None,
-        sleep_between: float = 1.0,
-        retry_max: int = 3,
-        retry_backoff: float = 30.0,
-        resume: bool = True,
-        max_continuation_calls: int = 3,
-    ):
-        self.llm_model = llm_model
+    def __init__(self, document_source: Optional[DocumentSource] = None):
         self._source = document_source
-        self._max_continuation_calls = max_continuation_calls
-
-        self._processor = RecordProcessor(
-            call_llm=self._call_llm,
-            sleep_between=sleep_between,
-            retry_max=retry_max,
-            retry_backoff=retry_backoff,
-            resume=resume,
-            stage_name="Onboarding",
-            file_suffix=".pl",
-            label_prefix="S1",
-        )
+        self._processor = None  # Lazy init in execute() to read Box config
 
     # ── Job interface ────────────────────────────────────────────────────
 
@@ -137,13 +125,14 @@ class OnboardingJob(Job):
 
     # ── LLM call (injected into RecordProcessor) ─────────────────────────
 
-    def _call_llm(self, prompt: str, record: Dict[str, Any]) -> str:
+    def _call_llm(self, prompt: str, record: Dict[str, Any], box: Box) -> str:
         """Multi-part generation via OntologyGenerationAgent."""
+        max_continuation_calls = box.artifacts.get("max_continuation_calls", 3)
         safe_prompt = prompt.replace("{", "{{").replace("}", "}}")
         template = safe_prompt + "\n{content}{continue_marker}"
         return OntologyGenerationAgent.generate_from_content(
             content="",
-            llm_model=self.llm_model,
+            llm_model=box.llm_model,
             prompt_template=template,
-            max_continuation_calls=self._max_continuation_calls,
+            max_continuation_calls=max_continuation_calls,
         )
