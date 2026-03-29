@@ -36,58 +36,53 @@ MAX_ABSTRACT_CHARS = 4000
 class BootstrapGuidedOnboardingJob(Job):
     """Re-onboarding documents with TBox schema guidance.
 
-    Orchestration is provided by a composed ``RecordProcessor`` instance,
-    not by inheritance.  This keeps the class hierarchy flat
-    (``Job → BootstrapGuidedOnboardingJob``).
-
-    When a ``DocumentSource`` is injected, documents come from that source.
-    The source also provides prompt building, context extraction, and result
-    storage.
-
-    When no source is injected, reads from ``box.artifacts["records"]`` and
-    uses a minimal prompt from the record's content.
+    Configuration (read from Box at runtime)
+    -----------------------------------------
+    Required:
+        - box.llm_model: LLM instance with .generate_content(prompt) → response
+    
+    Optional (via box.artifacts):
+        - document_source: DocumentSource instance
+        - sleep_between: float (default 1.0)
+        - retry_max: int (default 3)
+        - retry_backoff: float (default 30.0)
+        - resume: bool (default True)
+        - max_parts: int (default 2)
+        - stage_name: str (default "Guided Onboarding")
+        - file_suffix: str (default "_guided.pl")
+        - label_prefix: str (default "G")
+        - max_abstract_chars: int (default 4000)
 
     Parameters
     ----------
-    llm_model
-        Any object with ``.generate_content(prompt) → response.text``.
     document_source : DocumentSource | None
-        Injected document provider.
-    max_parts : int
-        Max multi-part generation rounds.
-    sleep_between, retry_max, retry_backoff, resume
-        Forwarded to the internal ``RecordProcessor``.
+        Injected document provider. Can also come from Box.
     """
 
-    def __init__(
-        self,
-        llm_model,
-        *,
-        document_source: Optional[DocumentSource] = None,
-        sleep_between: float = 1.0,
-        retry_max: int = 3,
-        retry_backoff: float = 30.0,
-        resume: bool = True,
-        max_parts: int = 2,
-    ):
-        self.llm_model = llm_model
+    def __init__(self, document_source: Optional[DocumentSource] = None, **legacy_kwargs):
+        """Initialize BootstrapGuidedOnboardingJob.
+        
+        Args:
+            document_source: Optional document source strategy
+            **legacy_kwargs: Deprecated parameters. Use Box injection instead.
+        """
+        if legacy_kwargs:
+            logger.warning(
+                f"BootstrapGuidedOnboardingJob: Constructor parameters deprecated: {list(legacy_kwargs.keys())}. "
+                "Use Box injection instead."
+            )
         self._source = document_source
-        self._max_parts = max_parts
-
-        self._processor = RecordProcessor(
-            call_llm=self._call_llm,
-            sleep_between=sleep_between,
-            retry_max=retry_max,
-            retry_backoff=retry_backoff,
-            resume=resume,
-            stage_name="Guided Onboarding",
-            file_suffix="_guided.pl",
-            label_prefix="G",
-        )
+        self._processor = None  # Lazy init in execute()
 
     # ── Job interface ────────────────────────────────────────────────────
 
     def validate(self, box: Box) -> bool:
+        # Check LLM model
+        if not hasattr(box, 'llm_model') or box.llm_model is None:
+            logger.error("BootstrapGuidedOnboardingJob: box.llm_model is required")
+            return False
+        
+        # Check bootstrap
         if not box.artifacts.get("bootstrap_completed"):
             logger.warning("Guided Onboarding: bootstrap not completed")
             return False
@@ -95,8 +90,11 @@ class BootstrapGuidedOnboardingJob(Job):
         if not bootstrap_path or not Path(bootstrap_path).is_file():
             logger.warning("Guided Onboarding: bootstrap file missing")
             return False
-        if self._source:
-            return self._source.validate(box)
+        
+        # Check source/records
+        source = self._source or box.artifacts.get("document_source")
+        if source:
+            return source.validate(box)
         records = box.artifacts.get("records", [])
         if not records:
             logger.warning("Guided Onboarding: no records in box")
@@ -104,8 +102,14 @@ class BootstrapGuidedOnboardingJob(Job):
         return True
 
     def execute(self, box: Box) -> Box:
-        if self._source:
-            documents = self._source.fetch_documents(box)
+        # Lazy init processor with Box configuration
+        if self._processor is None:
+            self._init_processor(box)
+        
+        # Fetch documents if source provided
+        source = self._source or box.artifacts.get("document_source")
+        if source:
+            documents = source.fetch_documents(box)
             if not documents:
                 logger.warning("Guided Onboarding: source returned no documents")
                 return box
@@ -113,7 +117,7 @@ class BootstrapGuidedOnboardingJob(Job):
 
         records = box.artifacts["records"]
         output_subdir = Path(box.output_dir) / "guided"
-        context = self._source.get_context(box) if self._source else {}
+        context = source.get_context(box) if source else {}
 
         results = self._processor.run(
             records,
@@ -125,21 +129,46 @@ class BootstrapGuidedOnboardingJob(Job):
 
         return self._store_results(box, results, output_subdir)
 
+    
+    def _init_processor(self, box: Box):
+        """Initialize processor with configuration from Box."""
+        sleep_between = box.artifacts.get("sleep_between", 1.0)
+        retry_max = box.artifacts.get("retry_max", 3)
+        retry_backoff = box.artifacts.get("retry_backoff", 30.0)
+        resume = box.artifacts.get("resume", True)
+        stage_name = box.artifacts.get("stage_name", "Guided Onboarding")
+        file_suffix = box.artifacts.get("file_suffix", "_guided.pl")
+        label_prefix = box.artifacts.get("label_prefix", "G")
+        
+        self._processor = RecordProcessor(
+            call_llm=self._call_llm,
+            sleep_between=sleep_between,
+            retry_max=retry_max,
+            retry_backoff=retry_backoff,
+            resume=resume,
+            stage_name=stage_name,
+            file_suffix=file_suffix,
+            label_prefix=label_prefix,
+        )
+
     # ── Prompt / filename builders ───────────────────────────────────────
 
     def _build_prompt(self, record: Dict[str, Any], **context) -> str:
-        if self._source:
-            return self._source.build_prompt(record, **context)
+        source = self._source or context.get("document_source")
+        if source:
+            return source.build_prompt(record, **context)
         return record.get("content", "")
 
     def _output_filename(self, record: Dict[str, Any]) -> str:
-        if self._source:
-            return self._source.output_filename(record, "_guided.pl")
+        source = self._source or getattr(self, '_context_source', None)
+        if source:
+            return source.output_filename(record, "_guided.pl")
         return f"KOA_{record['uid']}_guided.pl"
 
     def _store_results(self, box: Box, results, output_subdir: Path) -> Box:
-        if self._source:
-            return self._source.store_results(box, results, str(output_subdir))
+        source = self._source or box.artifacts.get("document_source")
+        if source:
+            return source.store_results(box, results, str(output_subdir))
         box.artifacts["guided_results"] = results
         box.artifacts["guided_models"] = [
             r["output_file"] for r in results if "error" not in r
@@ -150,14 +179,16 @@ class BootstrapGuidedOnboardingJob(Job):
 
     # ── LLM call (injected into RecordProcessor) ─────────────────────────
 
-    def _call_llm(self, prompt: str, record: Dict[str, Any]) -> str:
+    def _call_llm(self, prompt: str, record: Dict[str, Any], box: Box) -> str:
         """Multi-part generation via ModelGenerationAgent."""
-        abstract = (record.get("abstract") or record.get("content") or "")[:MAX_ABSTRACT_CHARS]
+        max_abstract_chars = box.artifacts.get("max_abstract_chars", MAX_ABSTRACT_CHARS)
+        max_parts = box.artifacts.get("max_parts", 2)
+        abstract = (record.get("abstract") or record.get("content") or "")[:max_abstract_chars]
         return ModelGenerationAgent.generate_from_content(
             content=abstract,
             bootstrap=prompt,
-            llm_model=self.llm_model,
+            llm_model=box.llm_model,
             example="",
-            max_parts=self._max_parts,
+            max_parts=max_parts,
             sleep_seconds=0,
         )

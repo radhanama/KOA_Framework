@@ -70,38 +70,34 @@ class GenericOntologyGroundingJob(Job):
 
     def __init__(
         self,
-        llm_model,
         *,
         ontology_name: str,
         ontology_source: str,
-        domain_hint: str = "",
-        sleep_between: float = 0.5,
-        retry_max: int = 3,
-        retry_backoff: float = 10.0,
-        resume: bool = True,
-        prompt_cache: Optional[PromptCache] = None,
+        **legacy_kwargs
     ):
-        """
+        """Initialize GenericOntologyGroundingJob.
+        
+        Configuration (read from Box at runtime):
+            - box.llm_model: LLM instance (REQUIRED)
+            - box.artifacts['domain_hint']: domain description (default "")
+            - box.artifacts['sleep_between']: pause between calls (default 0.5)
+            - box.artifacts['retry_max']: max retries (default 3)
+            - box.artifacts['retry_backoff']: backoff seconds (default 10.0)
+            - box.artifacts['resume']: skip processed models (default True)
+            - box.artifacts['prompt_cache']: PromptCache instance (default SqlitePromptCache)
+        
         Args:
-            llm_model: any LLM with ``.generate_content(prompt) → response.text``
-            ontology_name: short name (e.g. ``"UFO"``, ``"VIVO"``, ``"CSO"``)
-            ontology_source: path to the ontology file (``.owl``, ``.csv``, ``.pl``)
-            domain_hint: optional domain description (e.g. ``"legal"``, ``"academic"``)
-            sleep_between: pause between LLM calls (seconds)
-            retry_max: max retries on LLM error
-            retry_backoff: backoff base in seconds
-            resume: skip already-processed models when True
-            prompt_cache: a ``PromptCache`` instance (defaults to ``SqlitePromptCache``)
+            ontology_name: short name (e.g. "UFO", "VIVO", "CSO")
+            ontology_source: path to ontology file (.owl, .csv, .pl)
+            **legacy_kwargs: Deprecated parameters. Use Box injection instead.
         """
-        self.llm_model = llm_model
+        if legacy_kwargs:
+            logger.warning(
+                f"GenericOntologyGroundingJob: Constructor parameters deprecated: {list(legacy_kwargs.keys())}. "
+                "Use Box injection instead."
+            )
         self.ontology_name = ontology_name.upper()
         self.ontology_source = Path(ontology_source)
-        self.domain_hint = domain_hint
-        self.sleep_between = sleep_between
-        self.retry_max = retry_max
-        self.retry_backoff = retry_backoff
-        self.resume = resume
-        self.prompt_cache = prompt_cache
 
         # Lazy-initialised
         self._grounding_prompt: Optional[str] = None
@@ -110,6 +106,11 @@ class GenericOntologyGroundingJob(Job):
     # ── Job interface ────────────────────────────────────────────────────
 
     def validate(self, box: Box) -> bool:
+        # Check LLM model
+        if not hasattr(box, 'llm_model') or box.llm_model is None:
+            logger.error(f"GenericOntologyGroundingJob[{self.ontology_name}]: box.llm_model is required")
+            return False
+        
         if not box.artifacts.get("guided_completed"):
             logger.warning(
                 f"GenericOntologyGroundingJob[{self.ontology_name}]: "
@@ -134,10 +135,18 @@ class GenericOntologyGroundingJob(Job):
         name_lower = self.ontology_name.lower()
         logger.info(f"=== Ontology Grounding: {self.ontology_name} ===")
 
+        # Read config from Box
+        domain_hint = box.artifacts.get("domain_hint", "")
+        sleep_between = box.artifacts.get("sleep_between", 0.5)
+        retry_max = box.artifacts.get("retry_max", 3)
+        retry_backoff = box.artifacts.get("retry_backoff", 10.0)
+        resume = box.artifacts.get("resume", True)
+        prompt_cache = box.artifacts.get("prompt_cache")
+
         # Ensure we have a cache backend
-        if self.prompt_cache is None:
+        if prompt_cache is None:
             cache_dir = Path(box.output_dir) if box.output_dir else Path.cwd()
-            self.prompt_cache = SqlitePromptCache(
+            prompt_cache = SqlitePromptCache(
                 db_path=cache_dir / "koa_prompt_cache.db",
             )
 

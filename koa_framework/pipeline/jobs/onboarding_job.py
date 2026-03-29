@@ -63,7 +63,19 @@ class OnboardingJob(Job):
         If still None, records must be in ``box.artifacts["records"]``.
     """
 
-    def __init__(self, document_source: Optional[DocumentSource] = None):
+    def __init__(self, document_source: Optional[DocumentSource] = None, **legacy_kwargs):
+        """Initialize OnboardingJob.
+        
+        Args:
+            document_source: Optional document source strategy
+            **legacy_kwargs: Deprecated parameters (llm_model, sleep_between, etc.)
+                            Will be ignored if present. Use Box injection instead.
+        """
+        if legacy_kwargs:
+            logger.warning(
+                f"OnboardingJob: Constructor parameters are deprecated: {list(legacy_kwargs.keys())}. "
+                "Use Box injection instead (box.llm_model, box.artifacts['sleep_between'], etc.)"
+            )
         self._source = document_source
         self._processor = None  # Lazy init in execute() to read Box config
 
