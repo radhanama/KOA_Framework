@@ -174,7 +174,7 @@ class GenericOntologyGroundingJob(Job):
             uid = model_path.stem.replace("KOA_", "")
             output_file = stage_dir / f"KOA_{self.ontology_name}_{uid}.pl"
 
-            if self.resume and output_file.exists() and output_file.stat().st_size > 10:
+            if resume and output_file.exists() and output_file.stat().st_size > 10:
                 logger.info(f"  ♻️  Resume: {output_file.name}")
                 results.append(
                     {"uid": uid, "output_file": str(output_file), "resumed": True}
@@ -191,8 +191,8 @@ class GenericOntologyGroundingJob(Job):
             label = f"G-{self.ontology_name}-{index + 1}"
             try:
                 grounded = call_llm_with_retry(
-                    self.llm_model, prompt, label,
-                    self.retry_max, self.retry_backoff,
+                    box.llm_model, prompt, label,
+                    retry_max, retry_backoff,
                 )
                 grounded = strip_markdown_fences(grounded).strip()
                 if not grounded:
@@ -208,7 +208,7 @@ class GenericOntologyGroundingJob(Job):
                 results.append({"uid": uid, "error": str(exc)})
 
             if index < len(guided_models) - 1:
-                time.sleep(self.sleep_between)
+                time.sleep(sleep_between)
 
         # ── Step 3: merge ──
         merged_file = output_dir / f"KOA_all_{name_lower}_grounded.pl"
@@ -237,8 +237,8 @@ class GenericOntologyGroundingJob(Job):
         ontology_hash = self._compute_ontology_hash()
 
         # Try cache
-        if self.prompt_cache:
-            cached = self.prompt_cache.get_cached_prompt(
+        if prompt_cache:
+            cached = prompt_cache.get_cached_prompt(
                 self.ontology_name, ontology_hash,
             )
             if cached:
@@ -260,8 +260,8 @@ class GenericOntologyGroundingJob(Job):
         self._grounding_prompt = generated_prompt
 
         # Save to cache
-        if self.prompt_cache:
-            self.prompt_cache.save_prompt(
+        if prompt_cache:
+            prompt_cache.save_prompt(
                 ontology_name=self.ontology_name,
                 ontology_hash=ontology_hash,
                 prompt_text=generated_prompt,
@@ -281,7 +281,7 @@ class GenericOntologyGroundingJob(Job):
             ontology_name=self.ontology_name,
             ontology_format=analysis.get("format", "unknown"),
             ontology_description=analysis.get("description", ""),
-            domain_hint=self.domain_hint or "general",
+            domain_hint=domain_hint or "general",
             num_classes=analysis.get("num_classes", 0),
             num_hierarchy=analysis.get("num_hierarchy_relations", 0),
             num_properties=analysis.get("num_properties", 0),
@@ -290,10 +290,10 @@ class GenericOntologyGroundingJob(Job):
 
         try:
             generated = call_llm_with_retry(
-                self.llm_model, meta_prompt,
+                box.llm_model, meta_prompt,
                 f"prompt-gen-{self.ontology_name}",
-                max_retries=self.retry_max,
-                backoff_seconds=self.retry_backoff,
+                max_retries=retry_max,
+                backoff_seconds=retry_backoff,
             )
             generated = generated.strip()
 
