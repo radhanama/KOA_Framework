@@ -135,8 +135,12 @@ class BootstrapGuidedOnboardingJob(Job):
         file_suffix = box.artifacts.get("file_suffix", "_guided.pl")
         label_prefix = box.artifacts.get("label_prefix", "G")
         
+        # Create wrapper that injects box into _call_llm
+        def call_llm_wrapper(prompt: str, record: Dict[str, Any]) -> str:
+            return self._call_llm(prompt, record, box)
+        
         self._processor = RecordProcessor(
-            call_llm=self._call_llm,
+            call_llm=call_llm_wrapper,
             sleep_between=sleep_between,
             retry_max=retry_max,
             retry_backoff=retry_backoff,
