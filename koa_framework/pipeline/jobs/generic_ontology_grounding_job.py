@@ -73,7 +73,6 @@ class GenericOntologyGroundingJob(Job):
         *,
         ontology_name: str,
         ontology_source: str,
-        **kwargs
     ):
         """Initialize GenericOntologyGroundingJob.
         
@@ -90,11 +89,6 @@ class GenericOntologyGroundingJob(Job):
             ontology_name: short name (e.g. "UFO", "VIVO", "CSO")
             ontology_source: path to ontology file (.owl, .csv, .pl)
         """
-        if kwargs:
-            raise TypeError(
-                f"GenericOntologyGroundingJob received unexpected arguments: {list(kwargs.keys())}. "
-                "Use Box injection instead."
-            )
         self.ontology_name = ontology_name.upper()
         self.ontology_source = Path(ontology_source)
 

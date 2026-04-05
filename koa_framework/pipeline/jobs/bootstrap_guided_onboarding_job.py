@@ -60,17 +60,12 @@ class BootstrapGuidedOnboardingJob(Job):
         Injected document provider. Can also come from Box.
     """
 
-    def __init__(self, document_source: Optional[DocumentSource] = None, **kwargs):
+    def __init__(self, document_source: Optional[DocumentSource] = None):
         """Initialize BootstrapGuidedOnboardingJob.
         
         Args:
             document_source: Optional document source strategy
         """
-        if kwargs:
-            raise TypeError(
-                f"BootstrapGuidedOnboardingJob received unexpected arguments: {list(kwargs.keys())}. "
-                "Use Box injection instead."
-            )
         self._source = document_source
         self._processor = None  # Lazy init in execute()
 

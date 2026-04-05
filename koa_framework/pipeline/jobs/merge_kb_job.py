@@ -133,16 +133,12 @@ class KoaMergeKBJob(Job):
     If not provided, defaults are used for backward compatibility.
     """
 
-    def __init__(self, **kwargs):
+    def __init__(self):
         """Initialize KoaMergeKBJob.
         
         All configuration is read from Box at runtime.
         """
-        if kwargs:
-            raise TypeError(
-                f"KoaMergeKBJob received unexpected arguments: {list(kwargs.keys())}. "
-                "Use box.artifacts['extra_prolog_files'] instead."
-            )
+        pass
 
     # ── Job interface ────────────────────────────────────────────────────
 

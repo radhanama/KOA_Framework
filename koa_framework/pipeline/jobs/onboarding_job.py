@@ -64,17 +64,12 @@ class OnboardingJob(Job):
         If still None, records must be in ``box.artifacts["records"]``.
     """
 
-    def __init__(self, document_source: Optional[DocumentSource] = None, **kwargs):
+    def __init__(self, document_source: Optional[DocumentSource] = None):
         """Initialize OnboardingJob.
         
         Args:
             document_source: Optional document source strategy
         """
-        if kwargs:
-            raise TypeError(
-                f"OnboardingJob received unexpected arguments: {list(kwargs.keys())}. "
-                "Use Box injection instead (box.llm_model, box.artifacts['sleep_between'], etc.)"
-            )
         self._source = document_source
         self._processor = None  # Lazy init in execute() to read Box config
 
