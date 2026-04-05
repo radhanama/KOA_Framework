@@ -10,11 +10,12 @@ Orchestration (resume, progress, pacing) is delegated to
 Usage with DocumentSource (recommended)::
 
     source = Neo4jGuidedDocumentSource(driver, prompt_manager, bootstrap_path)
-    job = BootstrapGuidedOnboardingJob(llm_model, document_source=source)
+    job = BootstrapGuidedOnboardingJob(document_source=source)
+    # box.llm_model must be set
 
 Usage without DocumentSource::
 
-    job = BootstrapGuidedOnboardingJob(llm_model)
+    job = BootstrapGuidedOnboardingJob()
     # box.artifacts["records"] must be pre-populated
 """
 
@@ -59,16 +60,15 @@ class BootstrapGuidedOnboardingJob(Job):
         Injected document provider. Can also come from Box.
     """
 
-    def __init__(self, document_source: Optional[DocumentSource] = None, **legacy_kwargs):
+    def __init__(self, document_source: Optional[DocumentSource] = None, **kwargs):
         """Initialize BootstrapGuidedOnboardingJob.
         
         Args:
             document_source: Optional document source strategy
-            **legacy_kwargs: Deprecated parameters. Use Box injection instead.
         """
-        if legacy_kwargs:
-            logger.warning(
-                f"BootstrapGuidedOnboardingJob: Constructor parameters deprecated: {list(legacy_kwargs.keys())}. "
+        if kwargs:
+            raise TypeError(
+                f"BootstrapGuidedOnboardingJob received unexpected arguments: {list(kwargs.keys())}. "
                 "Use Box injection instead."
             )
         self._source = document_source

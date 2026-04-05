@@ -107,15 +107,14 @@ persister = PrologPersister(output_dir="./output")
 
 # Definir jobs
 jobs = [
-    OnboardingJob(input_dir="./documents", persister=persister),
-    OntologyBootstrapJob(output_file="./ontology.ttl")
+    OnboardingJob(document_source=MyDocSource()),
+    OntologyBootstrapJob()
 ]
 
 # Criar e executar pipeline
 pipeline = Pipeline(jobs=jobs)
-result = pipeline.run(Box())
-
-print(f"Ontologia salva em: {result.ontology_bootstrap_file}")
+box = Box(llm_model=llm, output_dir="./output")
+result = pipeline.run(box)
 ```
 
 ## 🏢 Instâncias de Domínio

@@ -133,18 +133,14 @@ class KoaMergeKBJob(Job):
     If not provided, defaults are used for backward compatibility.
     """
 
-    def __init__(self, **legacy_kwargs):
+    def __init__(self, **kwargs):
         """Initialize KoaMergeKBJob.
         
         All configuration is read from Box at runtime.
-        
-        Args:
-            **legacy_kwargs: Deprecated parameters (extra_prolog_files, etc.)
-                            Will be ignored. Use Box injection instead.
         """
-        if legacy_kwargs:
-            logger.warning(
-                f"KoaMergeKBJob: Constructor parameters deprecated: {list(legacy_kwargs.keys())}. "
+        if kwargs:
+            raise TypeError(
+                f"KoaMergeKBJob received unexpected arguments: {list(kwargs.keys())}. "
                 "Use box.artifacts['extra_prolog_files'] instead."
             )
 

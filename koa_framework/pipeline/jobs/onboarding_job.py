@@ -11,11 +11,12 @@ Orchestration (resume, progress, pacing) is delegated to
 Usage with DocumentSource (recommended)::
 
     source = Neo4jDocumentSource(driver, prompt_manager)
-    job = OnboardingJob(llm_model, document_source=source)
+    job = OnboardingJob(document_source=source)
+    # box.llm_model must be set
 
 Usage without DocumentSource::
 
-    job = OnboardingJob(llm_model)
+    job = OnboardingJob()
     # box.artifacts["records"] must be pre-populated
 """
 
@@ -63,17 +64,15 @@ class OnboardingJob(Job):
         If still None, records must be in ``box.artifacts["records"]``.
     """
 
-    def __init__(self, document_source: Optional[DocumentSource] = None, **legacy_kwargs):
+    def __init__(self, document_source: Optional[DocumentSource] = None, **kwargs):
         """Initialize OnboardingJob.
         
         Args:
             document_source: Optional document source strategy
-            **legacy_kwargs: Deprecated parameters (llm_model, sleep_between, etc.)
-                            Will be ignored if present. Use Box injection instead.
         """
-        if legacy_kwargs:
-            logger.warning(
-                f"OnboardingJob: Constructor parameters are deprecated: {list(legacy_kwargs.keys())}. "
+        if kwargs:
+            raise TypeError(
+                f"OnboardingJob received unexpected arguments: {list(kwargs.keys())}. "
                 "Use Box injection instead (box.llm_model, box.artifacts['sleep_between'], etc.)"
             )
         self._source = document_source

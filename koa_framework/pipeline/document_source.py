@@ -14,7 +14,7 @@ Usage::
         def build_prompt(self, document, **context):
             return f"Process: {document['content']}"
 
-    job = OnboardingJob(llm_model, document_source=MySource())
+    job = OnboardingJob(document_source=MySource())
 """
 
 from abc import ABC, abstractmethod

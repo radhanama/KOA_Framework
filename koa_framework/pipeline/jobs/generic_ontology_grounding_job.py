@@ -73,7 +73,7 @@ class GenericOntologyGroundingJob(Job):
         *,
         ontology_name: str,
         ontology_source: str,
-        **legacy_kwargs
+        **kwargs
     ):
         """Initialize GenericOntologyGroundingJob.
         
@@ -89,11 +89,10 @@ class GenericOntologyGroundingJob(Job):
         Args:
             ontology_name: short name (e.g. "UFO", "VIVO", "CSO")
             ontology_source: path to ontology file (.owl, .csv, .pl)
-            **legacy_kwargs: Deprecated parameters. Use Box injection instead.
         """
-        if legacy_kwargs:
-            logger.warning(
-                f"GenericOntologyGroundingJob: Constructor parameters deprecated: {list(legacy_kwargs.keys())}. "
+        if kwargs:
+            raise TypeError(
+                f"GenericOntologyGroundingJob received unexpected arguments: {list(kwargs.keys())}. "
                 "Use Box injection instead."
             )
         self.ontology_name = ontology_name.upper()
