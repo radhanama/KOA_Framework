@@ -128,17 +128,25 @@ class KoaMergeKBJob(Job):
     - ``artifacts['merge_artifact_files']`` — which .pl files to merge
     - ``artifacts['merge_kb_filename']``    — output filename
     - ``artifacts['merge_kb_header_lines']``— header comment lines
+    - ``artifacts['extra_prolog_files']``   — additional .pl files to include
 
     If not provided, defaults are used for backward compatibility.
     """
 
-    def __init__(self, extra_prolog_files: List[Tuple[str, str]] | None = None):
-        """
+    def __init__(self, **legacy_kwargs):
+        """Initialize KoaMergeKBJob.
+        
+        All configuration is read from Box at runtime.
+        
         Args:
-            extra_prolog_files: Optional list of (label, path) for additional .pl
-                                files to include (e.g. enriched_cs.pl, ontologies.pl).
+            **legacy_kwargs: Deprecated parameters (extra_prolog_files, etc.)
+                            Will be ignored. Use Box injection instead.
         """
-        self.extra_prolog_files = extra_prolog_files or []
+        if legacy_kwargs:
+            logger.warning(
+                f"KoaMergeKBJob: Constructor parameters deprecated: {list(legacy_kwargs.keys())}. "
+                "Use box.artifacts['extra_prolog_files'] instead."
+            )
 
     # ── Job interface ────────────────────────────────────────────────────
 
@@ -152,6 +160,7 @@ class KoaMergeKBJob(Job):
         artifact_files = box.artifacts.get("merge_artifact_files", _DEFAULT_ARTIFACT_FILES)
         kb_filename = box.artifacts.get("merge_kb_filename", _DEFAULT_KB_FILENAME)
         header_lines = box.artifacts.get("merge_kb_header_lines", _DEFAULT_HEADER_LINES)
+        self.extra_prolog_files = box.artifacts.get("extra_prolog_files", [])
 
         merge_result = self._merge_all_artifacts(output_dir, artifact_files, kb_filename, header_lines)
         box.artifacts["merge_result"] = merge_result
