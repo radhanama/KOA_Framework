@@ -1,0 +1,67 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.dependencies import configure_native_service_adapters
+from app.api.routes.epistemic_clarification_cycle import router as epistemic_clarification_cycle_router
+from app.api.routes.execute_onboarding import router as execute_onboarding_router
+from app.api.routes.extract_semantic_requirements import router as extract_semantic_requirements_router
+from app.api.routes.formal_ontology import router as formal_ontology_router
+from app.api.routes.generate_answers import router as generate_answers_router
+from app.api.routes.generate_competency_questions import (
+    router as generate_competency_questions_router,
+)
+from app.api.routes.generate_knowledge_base import router as generate_knowledge_base_router
+from app.api.routes.generate_ontology_bootstrap import (
+    router as generate_ontology_bootstrap_router,
+)
+from app.api.routes.generate_semantic_bridge import router as generate_semantic_bridge_router
+from app.api.routes.generate_semantic_ground import router as generate_semantic_ground_router
+from app.api.routes.generate_ufo_projection import router as generate_ufo_projection_router
+from app.api.routes.knowledge_base import router as knowledge_base_router
+from app.api.routes.multiple_data_sources import router as multiple_data_sources_router
+from app.api.routes.pipelines import router as pipelines_router
+from app.api.routes.user_information_needs import router as user_information_needs_router
+from app.core.config import get_settings
+
+
+settings = get_settings()
+configure_native_service_adapters()
+
+app = FastAPI(
+    title=settings.app_name,
+    version=settings.app_version,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {
+        "status": "ok",
+        "app_name": settings.app_name,
+        "version": settings.app_version,
+    }
+
+
+app.include_router(pipelines_router)
+app.include_router(user_information_needs_router)
+app.include_router(formal_ontology_router)
+app.include_router(multiple_data_sources_router)
+app.include_router(execute_onboarding_router)
+app.include_router(extract_semantic_requirements_router)
+app.include_router(generate_ontology_bootstrap_router)
+app.include_router(generate_ufo_projection_router)
+app.include_router(generate_semantic_bridge_router)
+app.include_router(generate_knowledge_base_router)
+app.include_router(generate_semantic_ground_router)
+app.include_router(epistemic_clarification_cycle_router)
+app.include_router(generate_competency_questions_router)
+app.include_router(generate_answers_router)
+app.include_router(knowledge_base_router)

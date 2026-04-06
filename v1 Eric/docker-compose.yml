@@ -1,0 +1,22 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    container_name: eric-leao-v2-backend
+    environment:
+      APP_NAME: Eric Leao v2 Backend
+      APP_VERSION: 0.1.0
+      CORS_ORIGINS: http://localhost:5174,http://frontend:5174
+    ports:
+      - "8001:8001"
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: eric-leao-v2-frontend
+    environment:
+      VITE_V2_API_BASE_URL: http://localhost:8001
+    ports:
+      - "5174:5174"
+    depends_on:
+      - backend
