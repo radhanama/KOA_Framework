@@ -41,7 +41,7 @@ class SemanticUnpackingJob(Job):
         """Validate that the competency questions file exists."""
         questions_file_path = getattr(box, "competency_questions_file", None)
         if not questions_file_path or not os.path.isfile(questions_file_path):
-            print("⚠️  No competency questions file found.")
+            logger.warning("No competency questions file found.")
             return False
         return True
 
@@ -50,7 +50,7 @@ class SemanticUnpackingJob(Job):
         # Get pre-configured model from Box if available
         llm_model = getattr(box, "llm_model", None)
         model_type = type(llm_model).__name__ if llm_model else "Gemini (legacy)"
-        print(f"=== Semantic Unpacking ({model_type}) ===")
+        logger.info(f"=== Semantic Unpacking ({model_type}) ===")
 
         from koa_framework.pipelines.semantic_extraction import run_semantic_unpacking
 
@@ -80,7 +80,10 @@ class SemanticUnpackingJob(Job):
             import google.generativeai as genai
         except ImportError:
             return  # Gemini not installed — using Ollama
-        api_key_env_var = getattr(box, "gemini_api_key_env", "GOOGLE_API_KEY")
+        api_key_env_var = box.artifacts.get(
+            "gemini_api_key_env",
+            getattr(box, "gemini_api_key_env", "GOOGLE_API_KEY"),
+        )
         api_key = os.environ.get(api_key_env_var, "")
         if api_key:
             genai.configure(api_key=api_key)
@@ -88,11 +91,16 @@ class SemanticUnpackingJob(Job):
     @staticmethod
     def _read_extraction_config(box: Box) -> dict:
         """Read semantic extraction configuration from the Box."""
+        model_name = box.artifacts.get("llm_model_name")
+        if model_name is None:
+            model_name = getattr(box, "llm_model_name", None)
+        if model_name is None:
+            model_name = box.artifacts.get("gemini_model", getattr(box, "gemini_model", "gemini-2.0-flash-lite"))
+
         return {
-            "model_name": getattr(box, "llm_model_name", None)
-                          or getattr(box, "gemini_model", "gemini-2.0-flash-lite"),
-            "language": getattr(box, "language", "pt"),
-            "domain": getattr(box, "domain", "contracts"),
+            "model_name": model_name,
+            "language": box.artifacts.get("language", getattr(box, "language", "pt")),
+            "domain": box.artifacts.get("domain", getattr(box, "domain", "general")),
         }
 
     # ── Result storage ───────────────────────────────────────────────────
@@ -109,7 +117,7 @@ class SemanticUnpackingJob(Job):
     @staticmethod
     def _log_output_summary(extraction_result: dict):
         """Log a summary of the generated output files."""
-        print(f"\n✅ Semantic unpacking complete:")
-        print(f"    JSON:   {Path(extraction_result['json']).name}")
-        print(f"    YAML:   {Path(extraction_result['yaml']).name}")
-        print(f"    Prolog: {Path(extraction_result['prolog']).name}")
+        logger.info("Semantic unpacking complete:")
+        logger.info(f"  JSON:   {Path(extraction_result['json']).name}")
+        logger.info(f"  YAML:   {Path(extraction_result['yaml']).name}")
+        logger.info(f"  Prolog: {Path(extraction_result['prolog']).name}")

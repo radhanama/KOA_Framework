@@ -35,13 +35,13 @@ class OntologyBootstrapJob(Job):
         """Validate that onboarding produced at least one .pl model file."""
         onboarding_model_paths = box.artifacts.get('onboarding_models', [])
         if not onboarding_model_paths:
-            print("⚠️  No onboarding models found. Bootstrap needs at least one .pl file.")
+            logger.warning("No onboarding models found. Bootstrap needs at least one .pl file.")
             return False
         return any(os.path.isfile(model_path) for model_path in onboarding_model_paths)
 
     def execute(self, box: Box) -> Box:
         """Extract TBox bootstrap from the gold model."""
-        print("=== Ontology Bootstrapping ===")
+        logger.info("=== Ontology Bootstrapping ===")
 
         from koa_framework.pipelines.tbox_bootstrap import generate_ontology_bootstrap
 
@@ -49,7 +49,7 @@ class OntologyBootstrapJob(Job):
         output_dir.mkdir(parents=True, exist_ok=True)
 
         gold_model_path = self._find_gold_model(box.artifacts['onboarding_models'])
-        print(f"  📖 Gold model: {Path(gold_model_path).name}")
+        logger.info(f"  Gold model: {Path(gold_model_path).name}")
 
         bootstrap_filename = "KOA_ontology_bootstrap.pl"
         bootstrap_filepath = output_dir / bootstrap_filename
@@ -60,8 +60,8 @@ class OntologyBootstrapJob(Job):
         box.artifacts['bootstrap_completed'] = True
         box.artifacts['gold_model'] = str(gold_model_path)
 
-        print(f"  ✅ Generated bootstrap: {bootstrap_filename}")
-        print(f"     ({len(tbox_content)} chars)")
+        logger.info(f"  Generated bootstrap: {bootstrap_filename}")
+        logger.info(f"  ({len(tbox_content)} chars)")
         return box
 
     # ── Helpers ──────────────────────────────────────────────────────────

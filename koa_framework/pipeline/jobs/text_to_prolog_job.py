@@ -5,6 +5,7 @@ Uses an LLM to analyse text documents, extract entities and relations,
 and produce Prolog predicates with confidence scores.
 """
 import logging
+from pathlib import Path
 from typing import Optional, List, Dict, Any
 
 from ..job import Job
@@ -16,6 +17,13 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CONFIDENCE = 0.8
 PROGRESS_LOG_INTERVAL = 10
+
+_DEFAULT_PROMPT_TEMPLATE_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "prompts"
+    / "templates"
+    / "text_to_prolog_default.txt"
+)
 
 DEFAULT_PROMPT_TEMPLATE = """\
 Analise o texto abaixo e extraia informações estruturadas em formato Prolog.
@@ -41,6 +49,26 @@ beneficia('Telemedicina', 'Pacientes_Rurais', 0.90).
 analisa('Artigo', 'Impacto_Ambiental', 0.85).
 
 PREDICADOS PROLOG:"""
+
+
+def _load_prompt_template(
+    prompt_template: Optional[str],
+    prompt_template_path: Optional[str],
+) -> str:
+    """Resolve prompt template from explicit text, file path, or default file."""
+    if prompt_template:
+        return prompt_template
+
+    if prompt_template_path:
+        path = Path(prompt_template_path)
+        if path.exists():
+            return path.read_text(encoding="utf-8")
+        logger.warning("Prompt template path not found: %s", prompt_template_path)
+
+    if _DEFAULT_PROMPT_TEMPLATE_PATH.exists():
+        return _DEFAULT_PROMPT_TEMPLATE_PATH.read_text(encoding="utf-8")
+
+    return DEFAULT_PROMPT_TEMPLATE
 
 
 class TextToPrologJob(Job):
@@ -79,13 +107,14 @@ class TextToPrologJob(Job):
         confidence_threshold: float = 0.7,
         domain_context: str = "",
         prompt_template: Optional[str] = None,
+        prompt_template_path: Optional[str] = None,
     ):
         super().__init__()
         self.text_fields = text_fields or ["titulo", "abstract"]
         self.max_documents = max_documents
         self.confidence_threshold = confidence_threshold
         self.domain_context = domain_context
-        self.prompt_template = prompt_template or DEFAULT_PROMPT_TEMPLATE
+        self.prompt_template = _load_prompt_template(prompt_template, prompt_template_path)
 
     # ── Validation ────────────────────────────────────────────────────────
 

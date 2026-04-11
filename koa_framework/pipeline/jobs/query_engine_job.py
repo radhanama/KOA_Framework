@@ -36,7 +36,7 @@ class QueryEngineJob(Job):
 
     def execute(self, box: Box) -> Box:
         """Build HybridEngine → ClarificationEngine → ConversationalQueryEngine."""
-        print("Executing Query Engine Job...")
+        logger.info("Executing Query Engine Job...")
 
         hybrid_engine = self._build_hybrid_engine(box)
         clarification_engine = self._build_clarification_engine(box)
@@ -49,8 +49,8 @@ class QueryEngineJob(Job):
         box.artifacts["clarification_engine"] = clarification_engine
         box.artifacts["query_engine"] = conversational_engine
 
-        print("  Conversational Query Engine initialized and added to artifacts.")
-        print("Query Engine Job finished.")
+        logger.info("Conversational Query Engine initialized and added to artifacts.")
+        logger.info("Query Engine Job finished.")
         return box
 
     # ── Private helpers ───────────────────────────────────────────────────
@@ -71,8 +71,17 @@ class QueryEngineJob(Job):
     def _build_clarification_engine(box: Box) -> ClarificationEngine:
         """Create a ClarificationEngine from box attributes."""
         return ClarificationEngine(
-            semantic_requirements_file=getattr(box, "semantic_requirements_file", None),
-            use_local_llm=getattr(box, "use_local_llm", False),
-            gemini_model=getattr(box, "gemini_model", "gemini-2.0-flash-lite"),
-            api_key_env=getattr(box, "gemini_api_key_env", "GOOGLE_API_KEY"),
+            semantic_requirements_file=box.artifacts.get(
+                "semantic_requirements_file",
+                getattr(box, "semantic_requirements_file", None),
+            ),
+            use_local_llm=box.artifacts.get("use_local_llm", getattr(box, "use_local_llm", False)),
+            gemini_model=box.artifacts.get(
+                "gemini_model",
+                getattr(box, "gemini_model", "gemini-2.0-flash-lite"),
+            ),
+            api_key_env=box.artifacts.get(
+                "gemini_api_key_env",
+                getattr(box, "gemini_api_key_env", "GOOGLE_API_KEY"),
+            ),
         )

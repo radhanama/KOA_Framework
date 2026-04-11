@@ -3,6 +3,7 @@
 import os
 import logging
 from pathlib import Path
+from typing import Optional, List
 
 from koa_framework.pipeline.job import Job
 from koa_framework.pipeline.box import Box
@@ -35,50 +36,63 @@ class SemanticBridgeJob(Job):
 
     def validate(self, box: Box) -> bool:
         """Validate that semantic requirements and contract models exist."""
-        requirements_prolog_path = box.artifacts.get("semantic_requirements_prolog")
-
-        if not requirements_prolog_path or not os.path.isfile(requirements_prolog_path):
-            # Fallback: try legacy YAML path
-            semantic_yaml_path = getattr(box, "semantic_requirements_file", None)
-            if semantic_yaml_path and os.path.isfile(semantic_yaml_path):
+        requirements_prolog_path = self._resolve_requirements_prolog_path(box)
+        if requirements_prolog_path is None:
+            if self._has_legacy_requirements_yaml(box):
                 return True
-            print("⚠️  No semantic requirements Prolog file from semantic unpacking.")
+            logger.warning("No semantic requirements Prolog file from semantic unpacking.")
             return False
 
         contract_model_paths = self._find_knowledge_models(box)
         if not contract_model_paths:
-            print("⚠️  No knowledge models found (guided or grounded).")
+            logger.warning("No knowledge models found (guided or grounded).")
             return False
 
         return True
 
     def execute(self, box: Box) -> Box:
         """Build semantic ground bridge files."""
-        print("=== Semantic Ground Bootstrapping ===")
+        logger.info("=== Semantic Ground Bootstrapping ===")
 
         output_dir = Path(box.output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        requirements_prolog_path = box.artifacts.get("semantic_requirements_prolog")
-
-        if not requirements_prolog_path or not os.path.isfile(requirements_prolog_path):
+        requirements_prolog_path = self._resolve_requirements_prolog_path(box)
+        if requirements_prolog_path is None:
             return self._execute_legacy_ttl_fallback(box, output_dir)
 
         contract_model_paths = self._find_knowledge_models(box)
-        existing_contract_paths = [
-            path for path in contract_model_paths if os.path.isfile(path)
-        ]
+        existing_contract_paths = self._existing_paths(contract_model_paths)
 
-        print(f"  📖 Requirements: {Path(requirements_prolog_path).name}")
-        print(f"  📖 Knowledge models: {len(existing_contract_paths)}")
+        logger.info(f"  Requirements: {Path(requirements_prolog_path).name}")
+        logger.info(f"  Knowledge models: {len(existing_contract_paths)}")
 
         generated_ground_files = self._run_semantic_grounding(
             requirements_prolog_path, existing_contract_paths, str(output_dir),
         )
 
         self._store_results_in_box(box, generated_ground_files)
-        print(f"\n✅ Semantic bridge complete: {len(generated_ground_files)} ground files generated")
+        logger.info(f"Semantic bridge complete: {len(generated_ground_files)} ground files generated")
         return box
+
+    @staticmethod
+    def _resolve_requirements_prolog_path(box: Box) -> Optional[str]:
+        """Return semantic requirements .pl path when present and valid."""
+        requirements_prolog_path = box.artifacts.get("semantic_requirements_prolog")
+        if requirements_prolog_path and os.path.isfile(requirements_prolog_path):
+            return requirements_prolog_path
+        return None
+
+    @staticmethod
+    def _has_legacy_requirements_yaml(box: Box) -> bool:
+        """Return True when legacy YAML requirements file is available."""
+        semantic_yaml_path = getattr(box, "semantic_requirements_file", None)
+        return bool(semantic_yaml_path and os.path.isfile(semantic_yaml_path))
+
+    @staticmethod
+    def _existing_paths(paths: List[str]) -> List[str]:
+        """Filter paths list to only existing filesystem entries."""
+        return [path for path in paths if os.path.isfile(path)]
 
     # ── Knowledge model discovery ──────────────────────────────────────────
 
@@ -86,11 +100,15 @@ class SemanticBridgeJob(Job):
     def _find_knowledge_models(box: Box) -> list:
         """Find knowledge models, preferring grounded over guided."""
         # Try multiple artifact keys in priority order
-        for key in ("grounded_models", "ufo_models", "guided_models"):
+        priority_keys = box.artifacts.get(
+            "semantic_bridge_model_keys",
+            ["grounded_models", "ufo_models", "guided_models"],
+        )
+        for key in priority_keys:
             models = box.artifacts.get(key, [])
             if models:
                 if key == "guided_models":
-                    print("  ℹ️  Using guided models (no grounded models).")
+                    logger.info("Using guided models (no grounded models).")
                 return models
         return []
 
@@ -122,14 +140,14 @@ class SemanticBridgeJob(Job):
 
     def _execute_legacy_ttl_fallback(self, box: Box, output_dir: Path) -> Box:
         """Fallback: generate simple TTL bridge from YAML (old behavior)."""
-        print("  ℹ️  No requirements .pl — falling back to legacy TTL bridge.")
+        logger.info("No requirements .pl; falling back to legacy TTL bridge.")
         bridge_content = _build_legacy_ttl_bridge(box)
         bridge_file_path = output_dir / "KOA_semantic_bridge.ttl"
         bridge_file_path.write_text(bridge_content, encoding="utf-8")
 
         box.semantic_bridge_file = str(bridge_file_path)
         box.artifacts["semantic_bridge_completed"] = True
-        print(f"  ✅ Legacy bridge: {bridge_file_path.name}")
+        logger.info(f"Legacy bridge: {bridge_file_path.name}")
         return box
 
 

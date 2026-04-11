@@ -52,35 +52,39 @@ def _strip_consult_directives(text: str) -> str:
     )
 
 
+_DROP_LINE_PATTERNS = [
+    re.compile(r"^\s*```"),
+    re.compile(r"^\s*Prolog Model\s*\(PART\s*\d+\):\s*$", re.IGNORECASE),
+    re.compile(r"^\s*Metadata:\s*$", re.IGNORECASE),
+    re.compile(r"^\s*Output rules:\s*$", re.IGNORECASE),
+    re.compile(r"^\s*GUIDED MODEL \(input\):\s*$", re.IGNORECASE),
+]
+
+
+def _should_drop_line(line: str) -> bool:
+    """Return True for known non-Prolog markers leaked from prompts/LLM output."""
+    return any(pattern.search(line) for pattern in _DROP_LINE_PATTERNS)
+
+
+def _repair_malformed_fact_line(line: str) -> str:
+    """Repair simple malformed facts with one missing closing parenthesis."""
+    stripped = line.strip()
+    if not stripped or stripped.startswith("%") or not stripped.endswith("."):
+        return line
+
+    # Only count parenthesis outside quoted strings.
+    if _parenthesis_balance_outside_quotes(line) == 1:
+        return line[:-1] + ")."
+    return line
+
+
 def _sanitize_line_level_artifacts(text: str) -> str:
-    """Remove known prompt-leak lines and repair simple malformed fact lines.
-
-    Defensive passes:
-      - Drop non-Prolog markers that may leak from LLM output.
-      - If a fact-like line ends with "." and has exactly one missing ")".
-        append it before "." (common broken pattern in relacao_conteudo/4).
-    """
-    drop_patterns = [
-        re.compile(r"^\s*```"),
-        re.compile(r"^\s*Prolog Model\s*\(PART\s*\d+\):\s*$", re.IGNORECASE),
-        re.compile(r"^\s*Metadata:\s*$", re.IGNORECASE),
-        re.compile(r"^\s*Output rules:\s*$", re.IGNORECASE),
-        re.compile(r"^\s*GUIDED MODEL \(input\):\s*$", re.IGNORECASE),
-    ]
-
+    """Remove prompt-leak lines and repair simple malformed fact lines."""
     sanitized_lines: List[str] = []
     for line in text.splitlines():
-        if any(p.search(line) for p in drop_patterns):
+        if _should_drop_line(line):
             continue
-
-        stripped = line.strip()
-        if stripped and not stripped.startswith("%") and stripped.endswith("."):
-            # Only count parenthesis outside quoted strings.
-            if _parenthesis_balance_outside_quotes(line) == 1:
-                line = line[:-1] + ")."
-
-        sanitized_lines.append(line)
-
+        sanitized_lines.append(_repair_malformed_fact_line(line))
     return "\n".join(sanitized_lines)
 
 
@@ -132,13 +136,13 @@ logger = logging.getLogger(__name__)
 
 # Defaults — used only when the Box does not provide overrides
 _DEFAULT_ARTIFACT_FILES: List[Tuple[str, str]] = [
-    ("Bootstrap TBox", "KOA_academic_bootstrap.pl"),
+    ("Bootstrap TBox", "KOA_ontology_bootstrap.pl"),
     ("Guided Models", "KOA_all_guided_models.pl"),
     ("Semantic Requirements (Prolog)", "koa_semantic_requirements.pl"),
-    ("Semantic Bridge", "KOA_semantic_ground_academic.pl"),
+    ("Semantic Bridge", "KOA_semantic_ground.pl"),
 ]
 
-_DEFAULT_KB_FILENAME = "KOA_academic_kb.pl"
+_DEFAULT_KB_FILENAME = "KOA_knowledge_base.pl"
 
 _DEFAULT_HEADER_LINES = [
     "% ============================================",
@@ -175,6 +179,8 @@ class KoaMergeKBJob(Job):
         return box.output_dir is not None
 
     def execute(self, box: Box) -> Box:
+        if not box.output_dir:
+            raise ValueError("KoaMergeKBJob requires box.output_dir")
         output_dir = Path(box.output_dir)
 
         # Read domain-specific data from Box (fall back to defaults)

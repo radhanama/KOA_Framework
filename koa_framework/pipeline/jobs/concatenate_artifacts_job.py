@@ -33,22 +33,34 @@ class ConcatenateArtifactsJob(Job):
 
     def execute(self, box: Box) -> Box:
         output_dir = Path(box.output_dir)
+        onboarding_merged_filename = box.artifacts.get(
+            "concatenate_onboarding_filename",
+            "KOA_all_onboarding_models.pl",
+        )
+        guided_merged_filename = box.artifacts.get(
+            "concatenate_guided_filename",
+            "KOA_all_guided_models.pl",
+        )
+        bridge_merged_filename = box.artifacts.get(
+            "concatenate_bridge_filename",
+            "KOA_semantic_ground.pl",
+        )
 
         self._concatenate(
             paths=box.artifacts.get("onboarding_models", []),
-            dest=output_dir / "KOA_all_onboarding_models.pl",
+            dest=output_dir / onboarding_merged_filename,
             label="Onboarding models",
         )
 
         self._concatenate(
             paths=box.artifacts.get("guided_models", []),
-            dest=output_dir / "KOA_all_guided_models.pl",
+            dest=output_dir / guided_merged_filename,
             label="Guided models",
         )
 
         self._concatenate(
             paths=box.artifacts.get("semantic_bridge_files", []),
-            dest=output_dir / "KOA_semantic_ground_academic.pl",
+            dest=output_dir / bridge_merged_filename,
             label="Bridge files",
         )
 

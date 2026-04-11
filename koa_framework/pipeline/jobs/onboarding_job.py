@@ -93,15 +93,18 @@ class OnboardingJob(Job):
     def execute(self, box: Box) -> Box:
         # Lazy init processor with Box config
         if self._processor is None:
+            stage_name = box.artifacts.get("stage_name", "Onboarding")
+            file_suffix = box.artifacts.get("file_suffix", ".pl")
+            label_prefix = box.artifacts.get("label_prefix", "O")
             self._processor = RecordProcessor(
                 call_llm=lambda prompt, record: self._call_llm(prompt, record, box),
                 sleep_between=box.artifacts.get("sleep_between", 1.0),
                 retry_max=box.artifacts.get("retry_max", 3), 
                 retry_backoff=box.artifacts.get("retry_backoff", 30.0),
                 resume=box.artifacts.get("resume", True),
-                stage_name="Onboarding",
-                file_suffix=".pl",
-                label_prefix="O"
+                stage_name=stage_name,
+                file_suffix=file_suffix,
+                label_prefix=label_prefix,
             )
 
         source = self._resolve_source(box)

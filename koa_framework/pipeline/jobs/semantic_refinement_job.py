@@ -42,13 +42,13 @@ class SemanticRefinementJob(Job):
 
     def execute(self, box: Box) -> Box:
         """Apply semantic rules to every base ontology in the persister."""
-        print("Executing Semantic Refinement Job...")
+        logger.info("Executing Semantic Refinement Job...")
 
         persister = box.artifacts["persister"]
         all_knowledge = persister.load_all()
 
         if not all_knowledge:
-            print("  No base ontologies found. Skipping refinement.")
+            logger.info("No base ontologies found. Skipping refinement.")
             return box
 
         semantic_rules = self._read_semantic_rules()
@@ -56,8 +56,8 @@ class SemanticRefinementJob(Job):
             all_knowledge, semantic_rules, persister,
         )
 
-        print(f"  Refined {refined_count} ontologies with semantic rules.")
-        print("Semantic Refinement Job finished.")
+        logger.info(f"Refined {refined_count} ontologies with semantic rules.")
+        logger.info("Semantic Refinement Job finished.")
         return box
 
     # ── Helpers ───────────────────────────────────────────────────────────
@@ -76,7 +76,7 @@ class SemanticRefinementJob(Job):
         """Refine every ontology and save the result. Return the count."""
         refined_count = 0
         for document_id, base_content in all_knowledge.items():
-            print(f"  Refining {document_id}...")
+            logger.info(f"Refining {document_id}...")
             refined_content = self.refinement_agent.refine(
                 base_ontology=base_content,
                 semantic_rules=semantic_rules,
