@@ -144,7 +144,13 @@ class GenericOntologyGroundingJob(Job):
             )
 
         # ── Step 1: get or generate grounding prompt ──
-        grounding_prompt_template = self._get_or_generate_prompt()
+        grounding_prompt_template = self._get_or_generate_prompt(
+            box=box,
+            prompt_cache=prompt_cache,
+            domain_hint=domain_hint,
+            retry_max=retry_max,
+            retry_backoff=retry_backoff,
+        )
         if not grounding_prompt_template:
             logger.error(
                 f"❌ Could not obtain grounding prompt for {self.ontology_name}"
@@ -207,12 +213,19 @@ class GenericOntologyGroundingJob(Job):
         merged_file = output_dir / f"KOA_all_{name_lower}_grounded.pl"
         merged_count = self._write_merged_file(results, merged_file)
 
-        box.artifacts[f"{name_lower}_grounding_results"] = results
-        box.artifacts[f"{name_lower}_grounded_models"] = [
+        grounded_models = [
             r["output_file"] for r in results if "error" not in r
         ]
+        box.artifacts[f"{name_lower}_grounding_results"] = results
+        box.artifacts[f"{name_lower}_grounded_models"] = grounded_models
         box.artifacts[f"{name_lower}_grounding_file"] = str(merged_file)
         box.artifacts[f"{name_lower}_grounding_completed"] = True
+        existing_grounded = list(box.artifacts.get("grounded_models", []))
+        merged_grounded: List[str] = []
+        for path in existing_grounded + grounded_models:
+            if path and path not in merged_grounded:
+                merged_grounded.append(path)
+        box.artifacts["grounded_models"] = merged_grounded
 
         logger.info(
             f"✅ Grounding {self.ontology_name} complete: "
@@ -222,7 +235,15 @@ class GenericOntologyGroundingJob(Job):
 
     # ── Prompt generation pipeline ───────────────────────────────────────
 
-    def _get_or_generate_prompt(self) -> Optional[str]:
+    def _get_or_generate_prompt(
+        self,
+        *,
+        box: Box,
+        prompt_cache: PromptCache | None,
+        domain_hint: str,
+        retry_max: int,
+        retry_backoff: float,
+    ) -> Optional[str]:
         """Get cached prompt or generate a new one via LLM."""
         if self._grounding_prompt:
             return self._grounding_prompt
@@ -246,7 +267,14 @@ class GenericOntologyGroundingJob(Job):
 
         # Generate prompt via LLM
         logger.info(f"  🤖 Generating grounding prompt via LLM…")
-        generated_prompt = self._generate_grounding_prompt(analysis, context_text)
+        generated_prompt = self._generate_grounding_prompt(
+            box=box,
+            analysis=analysis,
+            context_text=context_text,
+            domain_hint=domain_hint,
+            retry_max=retry_max,
+            retry_backoff=retry_backoff,
+        )
         if not generated_prompt:
             return None
 
@@ -266,7 +294,14 @@ class GenericOntologyGroundingJob(Job):
         return generated_prompt
 
     def _generate_grounding_prompt(
-        self, analysis: Dict[str, Any], context_text: str,
+        self,
+        *,
+        box: Box,
+        analysis: Dict[str, Any],
+        context_text: str,
+        domain_hint: str,
+        retry_max: int,
+        retry_backoff: float,
     ) -> Optional[str]:
         """Use LLM to auto-generate a grounding prompt from the ontology analysis."""
         meta_prompt = _prompt_manager.get_prompt(
@@ -283,10 +318,11 @@ class GenericOntologyGroundingJob(Job):
 
         try:
             generated = call_llm_with_retry(
-                box.llm_model, meta_prompt,
+                box.llm_model,
+                meta_prompt,
                 f"prompt-gen-{self.ontology_name}",
-                max_retries=retry_max,
-                backoff_seconds=retry_backoff,
+                retry_max,
+                retry_backoff,
             )
             generated = generated.strip()
 

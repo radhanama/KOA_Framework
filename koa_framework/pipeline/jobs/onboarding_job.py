@@ -72,12 +72,18 @@ class OnboardingJob(Job):
         """
         self._source = document_source
         self._processor = None  # Lazy init in execute() to read Box config
+        self._runtime_source: Optional[DocumentSource] = None
+
+    def _resolve_source(self, box: Box) -> Optional[DocumentSource]:
+        """Resolve source from constructor or Box artifacts."""
+        return self._source or box.artifacts.get("document_source")
 
     # ── Job interface ────────────────────────────────────────────────────
 
     def validate(self, box: Box) -> bool:
-        if self._source:
-            return self._source.validate(box)
+        source = self._resolve_source(box)
+        if source:
+            return source.validate(box)
         records = box.artifacts.get("records", [])
         if not records:
             logger.warning("Onboarding: no records in box")
@@ -97,43 +103,53 @@ class OnboardingJob(Job):
                 file_suffix=".pl",
                 label_prefix="O"
             )
-        
-        if self._source:
-            documents = self._source.fetch_documents(box)
-            if not documents:
-                logger.warning("Onboarding: source returned no documents")
-                return box
-            box.artifacts["records"] = documents
 
-        records = box.artifacts["records"]
-        output_subdir = Path(box.output_dir) / "onboarding"
-        context = self._source.get_context(box) if self._source else {}
+        source = self._resolve_source(box)
+        self._runtime_source = source
+        try:
+            if source:
+                documents = source.fetch_documents(box)
+                if not documents:
+                    logger.warning("Onboarding: source returned no documents")
+                    return box
+                box.artifacts["records"] = documents
 
-        results = self._processor.run(
-            records,
-            output_subdir,
-            build_prompt=self._build_prompt,
-            output_filename=self._output_filename,
-            context=context,
-        )
+            records = box.artifacts["records"]
+            output_subdir = Path(box.output_dir) / "onboarding"
+            context = source.get_context(box) if source else {}
+            if source:
+                context = {"document_source": source, **context}
 
-        return self._store_results(box, results, output_subdir)
+            results = self._processor.run(
+                records,
+                output_subdir,
+                build_prompt=self._build_prompt,
+                output_filename=self._output_filename,
+                context=context,
+            )
+
+            return self._store_results(box, results, output_subdir)
+        finally:
+            self._runtime_source = None
 
     # ── Prompt / filename builders ───────────────────────────────────────
 
     def _build_prompt(self, record: Dict[str, Any], **context) -> str:
-        if self._source:
-            return self._source.build_prompt(record, **context)
+        source = self._source or self._runtime_source or context.get("document_source")
+        if source:
+            return source.build_prompt(record, **context)
         return record.get("content", "")
 
     def _output_filename(self, record: Dict[str, Any]) -> str:
-        if self._source:
-            return self._source.output_filename(record, ".pl")
+        source = self._source or self._runtime_source
+        if source:
+            return source.output_filename(record, ".pl")
         return f"KOA_{record['uid']}.pl"
 
     def _store_results(self, box: Box, results, output_subdir: Path) -> Box:
-        if self._source:
-            return self._source.store_results(box, results, str(output_subdir))
+        source = self._source or self._runtime_source
+        if source:
+            return source.store_results(box, results, str(output_subdir))
         box.artifacts["onboarding_results"] = results
         box.artifacts["onboarding_models"] = [
             r["output_file"] for r in results if "error" not in r

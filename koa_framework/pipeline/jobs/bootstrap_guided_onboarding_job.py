@@ -68,6 +68,15 @@ class BootstrapGuidedOnboardingJob(Job):
         """
         self._source = document_source
         self._processor = None  # Lazy init in execute()
+        self._runtime_source: Optional[DocumentSource] = None
+
+    def _resolve_source(self, box: Box) -> Optional[DocumentSource]:
+        """Resolve guided source from constructor or Box artifacts."""
+        return (
+            self._source
+            or box.artifacts.get("guided_document_source")
+            or box.artifacts.get("document_source")
+        )
 
     # ── Job interface ────────────────────────────────────────────────────
 
@@ -87,7 +96,7 @@ class BootstrapGuidedOnboardingJob(Job):
             return False
         
         # Check source/records
-        source = self._source or box.artifacts.get("document_source")
+        source = self._resolve_source(box)
         if source:
             return source.validate(box)
         records = box.artifacts.get("records", [])
@@ -100,29 +109,35 @@ class BootstrapGuidedOnboardingJob(Job):
         # Lazy init processor with Box configuration
         if self._processor is None:
             self._init_processor(box)
-        
-        # Fetch documents if source provided
-        source = self._source or box.artifacts.get("document_source")
-        if source:
-            documents = source.fetch_documents(box)
-            if not documents:
-                logger.warning("Guided Onboarding: source returned no documents")
-                return box
-            box.artifacts["records"] = documents
 
-        records = box.artifacts["records"]
-        output_subdir = Path(box.output_dir) / "guided"
-        context = source.get_context(box) if source else {}
+        source = self._resolve_source(box)
+        self._runtime_source = source
+        try:
+            # Fetch documents if source provided
+            if source:
+                documents = source.fetch_documents(box)
+                if not documents:
+                    logger.warning("Guided Onboarding: source returned no documents")
+                    return box
+                box.artifacts["records"] = documents
 
-        results = self._processor.run(
-            records,
-            output_subdir,
-            build_prompt=self._build_prompt,
-            output_filename=self._output_filename,
-            context=context,
-        )
+            records = box.artifacts["records"]
+            output_subdir = Path(box.output_dir) / "guided"
+            context = source.get_context(box) if source else {}
+            if source:
+                context = {"document_source": source, **context}
 
-        return self._store_results(box, results, output_subdir)
+            results = self._processor.run(
+                records,
+                output_subdir,
+                build_prompt=self._build_prompt,
+                output_filename=self._output_filename,
+                context=context,
+            )
+
+            return self._store_results(box, results, output_subdir)
+        finally:
+            self._runtime_source = None
 
     
     def _init_processor(self, box: Box):
@@ -153,19 +168,19 @@ class BootstrapGuidedOnboardingJob(Job):
     # ── Prompt / filename builders ───────────────────────────────────────
 
     def _build_prompt(self, record: Dict[str, Any], **context) -> str:
-        source = self._source or context.get("document_source")
+        source = self._source or self._runtime_source or context.get("document_source")
         if source:
             return source.build_prompt(record, **context)
         return record.get("content", "")
 
     def _output_filename(self, record: Dict[str, Any]) -> str:
-        source = self._source or getattr(self, '_context_source', None)
+        source = self._source or self._runtime_source
         if source:
             return source.output_filename(record, "_guided.pl")
         return f"KOA_{record['uid']}_guided.pl"
 
     def _store_results(self, box: Box, results, output_subdir: Path) -> Box:
-        source = self._source or box.artifacts.get("document_source")
+        source = self._source or self._runtime_source
         if source:
             return source.store_results(box, results, str(output_subdir))
         box.artifacts["guided_results"] = results

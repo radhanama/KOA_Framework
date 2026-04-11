@@ -75,14 +75,43 @@ def _sanitize_line_level_artifacts(text: str) -> str:
 
         stripped = line.strip()
         if stripped and not stripped.startswith("%") and stripped.endswith("."):
-            opens = line.count("(")
-            closes = line.count(")")
-            if opens == closes + 1:
+            # Only count parenthesis outside quoted strings.
+            if _parenthesis_balance_outside_quotes(line) == 1:
                 line = line[:-1] + ")."
 
         sanitized_lines.append(line)
 
     return "\n".join(sanitized_lines)
+
+
+def _parenthesis_balance_outside_quotes(line: str) -> int:
+    """Return (opens-closes) considering only chars outside quoted strings."""
+    in_single = False
+    in_double = False
+    escaped = False
+    balance = 0
+
+    for ch in line:
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\":
+            escaped = True
+            continue
+        if ch == "'" and not in_double:
+            in_single = not in_single
+            continue
+        if ch == '"' and not in_single:
+            in_double = not in_double
+            continue
+        if in_single or in_double:
+            continue
+        if ch == "(":
+            balance += 1
+        elif ch == ")":
+            balance -= 1
+
+    return balance
 
 
 def _sanitize_prolog(text: str) -> str:
