@@ -66,6 +66,62 @@ def _should_drop_line(line: str) -> bool:
     return any(pattern.search(line) for pattern in _DROP_LINE_PATTERNS)
 
 
+_DIGIT_ATOM_RE = re.compile(r"([,(]\s*)([0-9][A-Za-z0-9_:\-]*)(\s*[,).])")
+_NUMERIC_LITERAL_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$")
+
+
+def _is_inside_quotes(line: str, index: int) -> bool:
+    in_single = False
+    in_double = False
+    escaped = False
+    for i, ch in enumerate(line):
+        if i >= index:
+            break
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\":
+            escaped = True
+            continue
+        if ch == "'" and not in_double:
+            in_single = not in_single
+            continue
+        if ch == '"' and not in_single:
+            in_double = not in_double
+            continue
+    return in_single or in_double
+
+
+def _quote_digit_prefixed_atoms(line: str) -> str:
+    """Quote digit-prefixed atoms that are not numeric literals."""
+    if not line or line.lstrip().startswith("%"):
+        return line
+
+    pieces: List[str] = []
+    cursor = 0
+    for match in _DIGIT_ATOM_RE.finditer(line):
+        token_start = match.start(2)
+        token_end = match.end(2)
+        token = match.group(2)
+        if _NUMERIC_LITERAL_RE.fullmatch(token):
+            continue
+        if _is_inside_quotes(line, token_start):
+            continue
+        pieces.append(line[cursor:token_start])
+        pieces.append(f"'{token}'")
+        cursor = token_end
+
+    if cursor == 0:
+        return line
+    pieces.append(line[cursor:])
+    return "".join(pieces)
+
+
+def _fix_common_punctuation_glitches(line: str) -> str:
+    """Repair frequent malformed tail like: \"text\".)."""
+    return line.replace('".).', '").')
+
+
 def _repair_malformed_fact_line(line: str) -> str:
     """Repair simple malformed facts with one missing closing parenthesis."""
     stripped = line.strip()
@@ -73,8 +129,13 @@ def _repair_malformed_fact_line(line: str) -> str:
         return line
 
     # Only count parenthesis outside quoted strings.
-    if _parenthesis_balance_outside_quotes(line) == 1:
+    balance = _parenthesis_balance_outside_quotes(line)
+    if balance == 1:
         return line[:-1] + ")."
+    if balance == -1 and stripped.endswith(")."):
+        idx = line.rfind(")")
+        if idx != -1:
+            return line[:idx] + line[idx + 1:]
     return line
 
 
@@ -84,6 +145,8 @@ def _sanitize_line_level_artifacts(text: str) -> str:
     for line in text.splitlines():
         if _should_drop_line(line):
             continue
+        line = _fix_common_punctuation_glitches(line)
+        line = _quote_digit_prefixed_atoms(line)
         sanitized_lines.append(_repair_malformed_fact_line(line))
     return "\n".join(sanitized_lines)
 

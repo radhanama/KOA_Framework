@@ -412,6 +412,9 @@ def run_semantic_ground(
     requirements_pl_path: str,
     model_pl_paths: List[str],
     output_dir: str,
+    *,
+    inline_requirements: bool = False,
+    include_model_consult: bool = False,
 ) -> List[str]:
     """
     Run semantic ground bootstrapping for all knowledge models.
@@ -441,10 +444,15 @@ def run_semantic_ground(
             requirements_name=req_path.name,
         )
 
-        # Prepend the requirements facts (like the notebook does)
-        full_text = req_text.rstrip() + "\n\n"
-        full_text += f":- consult('{mp_path.name}').\n\n"
-        full_text += ground_text
+        # Keep semantic ground files lightweight for large runs.
+        # Requirements/model content is merged separately in the final KB.
+        parts: List[str] = []
+        if inline_requirements:
+            parts.append(req_text.rstrip())
+        if include_model_consult:
+            parts.append(f":- consult('{mp_path.name}').")
+        parts.append(ground_text.rstrip())
+        full_text = "\n\n".join(part for part in parts if part) + "\n"
 
         # derive model id for filename
         model_id = _derive_model_id(mp_path.stem)
