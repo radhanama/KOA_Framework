@@ -13,20 +13,23 @@ O framework fornece abstrações genéricas, enquanto **instances** implementam 
 O framework agora oferece uma **arquitetura de pipeline modular** que permite processar documentos através de múltiplas etapas configuráveis:
 
 ```
-Documentos → Onboarding → Bootstrap → Semantic → Bridge → Query
-    ↓            ↓           ↓          Unpacking    ↓        ↓
-  .txt/.pdf   Prolog/     Ontology      YAML      Mapping  Engine
-              Neo4j       Schema                  OWL/TTL
+Documentos → Onboarding → Bootstrap → Guided → Grounding → Semantic → Bridge → Query
+        ↓            ↓           ↓         ↓          ↓         ↓         ↓        ↓
+    .txt/.pdf   Prolog/     TBox      Prolog/      JSON/     Prolog/   Bridge   Engine
+                            Neo4j                  OWL/TTL      YAML      KB        Facts
 ```
 
 #### Jobs Disponíveis
 
 - **OnboardingJob**: Extrai conhecimento de documentos
-- **BootstrapGuidedOnboardingJob**: Extração guiada por schema
-- **SemanticRefinementJob**: Aplica regras semânticas
 - **OntologyBootstrapJob**: Cria schema ontológico
+- **BootstrapGuidedOnboardingJob**: Extração guiada por schema
+- **GenericOntologyGroundingJob**: Faz grounding em ontologias de domínio
+- **PrepareCompetencyQuestionsJob**: Estrutura perguntas de competência
 - **SemanticUnpackingJob**: Processa perguntas de competência
 - **SemanticBridgeJob**: Mapeia perguntas para ontologia
+- **ConcatenateArtifactsJob**: Consolida artefatos intermediários
+- **KoaMergeKBJob**: Gera a KB final unificada
 - **QueryEngineJob**: Inicializa motor de consultas
 
 ### 🏛️ Domain-Agnostic Architecture
@@ -81,7 +84,7 @@ pip install -e .
 ```python
 from koa_framework.pipelines import create_pipeline
 
-# Criar e executar pipeline completo (Notebooks 1-6)
+# Criar e executar pipeline completo
 pipeline = create_pipeline(
     input_dir="./contratos",
     output_dir="./output",

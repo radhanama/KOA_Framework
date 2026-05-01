@@ -1,6 +1,6 @@
 # 📄 KOA Framework - Instância para Contratos
 
-Esta instância do KOA Framework está configurada especificamente para análise de contratos, seguindo o fluxo completo dos notebooks 1-6.
+Esta instância do KOA Framework está configurada especificamente para análise de contratos, seguindo o fluxo conceitual completo do framework e suas etapas auxiliares de consolidação.
 
 ## 🎯 O que é?
 
@@ -9,9 +9,13 @@ Uma aplicação pronta para processar contratos usando o pipeline completo do KO
 1. **Onboarding** - Extrai conhecimento dos contratos em texto
 2. **Bootstrap** - Cria ontologia OWL (TBox/schema)
 3. **Onboarding Guiado** - Re-processa com estrutura consistente
-4. **Unpacking Semântico** - Estrutura perguntas de competência
-5. **Ponte Semântica** - Mapeia perguntas para ontologia
-6. **Query Engine** - Sistema de perguntas e respostas
+4. **Grounding Ontológico** - Alinha o conteúdo a uma ontologia de domínio quando disponível
+5. **Perguntas de Competência** - Estrutura as necessidades de informação
+6. **Unpacking Semântico** - Extrai conceitos e relações semânticas
+7. **Ponte Semântica** - Mapeia os conceitos à base de conhecimento
+8. **Query Engine** - Sistema de perguntas e respostas
+
+Na implementação completa, artefatos intermediários ainda podem ser consolidados por jobs de concatenação e merge antes da consulta final.
 
 ## 🚀 Início Rápido
 

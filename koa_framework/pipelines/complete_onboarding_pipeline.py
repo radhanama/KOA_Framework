@@ -37,6 +37,7 @@ from koa_framework.pipeline.jobs.bootstrap_guided_onboarding_job import Bootstra
 from koa_framework.pipeline.jobs.generic_ontology_grounding_job import GenericOntologyGroundingJob
 from koa_framework.pipeline.jobs.semantic_unpacking_job import SemanticUnpackingJob
 from koa_framework.pipeline.jobs.semantic_bridge_job import SemanticBridgeJob
+from koa_framework.pipeline.jobs.query_engine_job import QueryEngineJob
 from koa_framework.pipeline.prompt_cache import PromptCache
 
 
@@ -156,6 +157,9 @@ class CompleteOnboardingPipeline:
         When ``ontology_configs`` is provided, one
         ``GenericOntologyGroundingJob`` is created per ontology config.
         When omitted, the grounding step is skipped.
+
+        The final query stage is still executed, but it will be skipped
+        automatically when no persister is available in the Box.
         """
         
         jobs = [
@@ -174,11 +178,8 @@ class CompleteOnboardingPipeline:
             for cfg in self.ontology_configs:
                 jobs.append(
                     GenericOntologyGroundingJob(
-                        self.llm_model,
                         ontology_name=cfg["name"],
                         ontology_source=cfg["source"],
-                        domain_hint=cfg.get("domain", ""),
-                        prompt_cache=self.prompt_cache,
                     )
                 )
         # When no ontology_configs, grounding is simply skipped
@@ -189,6 +190,9 @@ class CompleteOnboardingPipeline:
             
             # Ponte semântica (Notebook 6)
             SemanticBridgeJob(),
+
+            # Query Engine (Notebook 7)
+            QueryEngineJob(),
         ])
         
         return Pipeline(jobs=jobs)
@@ -207,7 +211,8 @@ class CompleteOnboardingPipeline:
         )
         box.domain = self.domain
         box.language = self.language
-        box.use_local_llm = self.use_local_llm
+        box.artifacts.setdefault("use_local_llm", self.use_local_llm)
+        box.artifacts.setdefault("domain_hint", self.domain)
 
         if self.llm_model is not None:
             box.llm_model = self.llm_model
@@ -216,9 +221,11 @@ class CompleteOnboardingPipeline:
         if self.gemini_model:
             box.gemini_model = self.gemini_model
         if self.gemini_api_key_env:
-            box.gemini_api_key_env = self.gemini_api_key_env
+            box.artifacts.setdefault("gemini_api_key_env", self.gemini_api_key_env)
         if self.ufo_ontology_file:
             box.ufo_ontology_file = self.ufo_ontology_file
+        if self.prompt_cache is not None:
+            box.artifacts.setdefault("prompt_cache", self.prompt_cache)
 
         return box
 
@@ -237,19 +244,20 @@ class CompleteOnboardingPipeline:
         """Executa parcialmente até determinada etapa.
 
         Args:
-            until_step: Número da etapa (1-6)
+            until_step: Número da etapa (1-7)
                 1: Onboarding inicial
                 2: Bootstrap ontologia (pure Python)
                 3: Onboarding guiado
                 4: Ontology Grounding (se configurado)
                 5: Unpacking semântico
                 6: Ponte semântica
+                7: Query Engine
 
         Returns:
             Box com resultado parcial
         """
-        if not 1 <= until_step <= 6:
-            raise ValueError("until_step deve estar entre 1 e 6")
+        if not 1 <= until_step <= 7:
+            raise ValueError("until_step deve estar entre 1 e 7")
 
         partial_pipeline = Pipeline(jobs=self.pipeline.jobs[:until_step])
         return partial_pipeline.run(self._make_box())
