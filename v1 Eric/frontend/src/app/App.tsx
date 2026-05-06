@@ -6,30 +6,33 @@ import {
   createSession,
   fetchProviders,
   getBaseOntology,
-  getCompetencyQuestionsJob,
   getConfiguredApiTargets,
   getComparativeQuestionSet,
   getOnboardingContractDetail,
-  getOntologyBootstrapJob,
-  getSemanticBridgeJob,
-  getSemanticGroundJob,
-  getSemanticRequirementsJob,
-  runV2AnswerPipeline,
-  runV2FormalPipeline,
-  runV2GovernedOnboardingPipeline,
-  runV2OnboardingPipeline,
-  runV2SemanticPipeline,
   saveClarificationCommitment,
   listBaseOntologies,
   runComparativeQuestionSet,
   startAnswersGeneration,
   startClarificationCycle,
+  startCompetencyQuestionsGeneration,
+  startDataSourceAnalysis,
+  startDecisionConsistencyGeneration,
+  startDecisionExplanationsGeneration,
+  startDecisionListGeneration,
+  startDecisionLogicGeneration,
+  startKnowledgeBaseGeneration,
+  startOnboarding,
   startOntologyBootstrapGeneration,
+  startSemanticBridge,
   startSemanticGroundGeneration,
+  startSemanticRequirementsExtraction,
+  startUserIntentExtraction,
+  startUfoProjectionGeneration,
   uploadSourceFiles,
 } from "../lib/api";
 import type {
   AskAnswersResponse,
+  DataSourceRequirementArtifact,
   BaseOntologyDocument,
   ClarificationCycleJobResponse,
   ClauseArtifact,
@@ -37,9 +40,15 @@ import type {
   FormalOntologyListResponse,
   GenerateAnswersJobResponse,
   GenerateCompetencyQuestionsJobResponse,
+  GenerateDataSourceAnalysisJobResponse,
+  GenerateDecisionConsistencyJobResponse,
+  GenerateDecisionExplanationsJobResponse,
+  GenerateDecisionListJobResponse,
+  GenerateDecisionLogicJobResponse,
   GenerateKnowledgeBaseJobResponse,
   GenerateOntologyBootstrapJobResponse,
   GenerateSemanticGroundJobResponse,
+  GenerateUserIntentJobResponse,
   GenerateUfoProjectionJobResponse,
   OnboardingContractDetailResponse,
   OnboardingJobResponse,
@@ -54,6 +63,9 @@ import type {
 
 type StepId =
   | "configuration"
+  | "user-intent"
+  | "decision-logic"
+  | "data-sources"
   | "onboarding-structural"
   | "ontology-bootstrap"
   | "onboarding-governed"
@@ -64,6 +76,9 @@ type StepId =
   | "semantic-ground"
   | "competency-questions"
   | "answers"
+  | "decision-list"
+  | "decision-explanations"
+  | "decision-consistency"
   | "qna";
 
 type StepState = {
@@ -88,21 +103,30 @@ const PROVIDER_MODEL_OPTIONS: Record<"openai" | "gemini" | "anthropic", string[]
 
 const STEPS: StepDefinition[] = [
   { id: "configuration", number: "01", label: "Initial setup", role: "Primary", summary: "Session, files, API key, and the case base ontology.", automated: true },
-  { id: "onboarding-structural", number: "02", label: "Structural onboarding", role: "Primary", summary: "Document reading, clause extraction, and basic artifacts.", automated: true },
-  { id: "ontology-bootstrap", number: "03", label: "Ontology bootstrap", role: "Formal", summary: "Automatic gold-contract selection and case-specific TBox freezing.", automated: true },
-  { id: "onboarding-governed", number: "04", label: "Governed onboarding", role: "Formal", summary: "Bootstrap-guided rereading, alignment, and LLM disambiguation.", automated: true },
-  { id: "ufo-projection", number: "05", label: "UFO projection", role: "Formal", summary: "Explicit projection of the contracts onto the fixed UFO ontology in v1.", automated: true },
-  { id: "requirements", number: "06", label: "Requirements", role: "Primary", summary: "Concepts and question frames extracted from the need and the contracts.", automated: true },
-  { id: "semantic-bridge", number: "07", label: "Semantic bridge", role: "Primary", summary: "Reusable criteria, signatures, and semantic cues.", automated: true },
-  { id: "knowledge-base", number: "08", label: "Knowledge base", role: "Primary", summary: "Contracts, criteria, and evidence consolidated into one KB.", automated: true },
-  { id: "semantic-ground", number: "09", label: "Semantic ground", role: "Formal", summary: "Formal grounding connecting the bridge, KB, bootstrap, UFO, and evidence.", automated: true },
-  { id: "competency-questions", number: "10", label: "Competency questions", role: "Primary", summary: "Operational questions derived directly from the knowledge base.", automated: true },
-  { id: "answers", number: "11", label: "Answers", role: "Primary", summary: "Deterministic framework answers with formal and evidential support.", automated: true },
-  { id: "qna", number: "12", label: "Q&A", role: "Interactive", summary: "Free-form case questions using the deterministic base with the LLM as an enhancer.", automated: false },
+  { id: "user-intent", number: "02", label: "User intent", role: "Primary", summary: "Explicit unpacking of the user need into a decision-oriented intent artifact.", automated: true },
+  { id: "decision-logic", number: "03", label: "Decision logic", role: "Formal", summary: "Concepts, entities, constraints, criteria, and rules made explicit before ranking.", automated: true },
+  { id: "data-sources", number: "04", label: "Data source analysis", role: "Primary", summary: "Required, missing, and complementary sources identified before full grounding.", automated: true },
+  { id: "onboarding-structural", number: "05", label: "Structural onboarding", role: "Primary", summary: "Document reading, clause extraction, and basic artifacts.", automated: true },
+  { id: "ontology-bootstrap", number: "06", label: "Ontology bootstrap", role: "Formal", summary: "Automatic gold-contract selection and case-specific TBox freezing.", automated: true },
+  { id: "onboarding-governed", number: "07", label: "Governed onboarding", role: "Formal", summary: "Bootstrap-guided rereading, alignment, and LLM disambiguation.", automated: true },
+  { id: "ufo-projection", number: "08", label: "UFO projection", role: "Formal", summary: "Explicit projection of the contracts onto the fixed UFO ontology in v3.", automated: true },
+  { id: "requirements", number: "09", label: "Requirements", role: "Primary", summary: "Concepts and question frames extracted from the need and the contracts.", automated: true },
+  { id: "semantic-bridge", number: "10", label: "Semantic bridge", role: "Primary", summary: "Reusable criteria, signatures, and semantic cues.", automated: true },
+  { id: "knowledge-base", number: "11", label: "Knowledge base", role: "Primary", summary: "Contracts, criteria, and evidence consolidated into one KB.", automated: true },
+  { id: "semantic-ground", number: "12", label: "Semantic ground", role: "Formal", summary: "Formal grounding connecting the bridge, KB, bootstrap, UFO, and evidence.", automated: true },
+  { id: "competency-questions", number: "13", label: "Competency questions", role: "Primary", summary: "Operational questions derived directly from the knowledge base.", automated: true },
+  { id: "answers", number: "14", label: "Answers", role: "Primary", summary: "Deterministic framework answers with formal and evidential support.", automated: true },
+  { id: "decision-list", number: "15", label: "Decision list", role: "Formal", summary: "Explicit decision alternatives and ordered ranking derived from the grounded artifacts.", automated: true },
+  { id: "decision-explanations", number: "16", label: "Alternative explanations", role: "Formal", summary: "Per-item KOA explanations connecting evidence, criteria, grounding, and alternatives.", automated: true },
+  { id: "decision-consistency", number: "17", label: "Consistency", role: "Formal", summary: "Per-item consistency checks plus an overall KOA consistency status.", automated: true },
+  { id: "qna", number: "18", label: "Q&A", role: "Interactive", summary: "Free-form case questions using the deterministic base with the LLM as an enhancer.", automated: false },
 ];
 
 const INITIAL_STEP_STATE: Record<StepId, StepState> = {
   configuration: { status: "pending" },
+  "user-intent": { status: "pending" },
+  "decision-logic": { status: "pending" },
+  "data-sources": { status: "pending" },
   "onboarding-structural": { status: "pending" },
   "ontology-bootstrap": { status: "pending" },
   "onboarding-governed": { status: "pending" },
@@ -113,6 +137,9 @@ const INITIAL_STEP_STATE: Record<StepId, StepState> = {
   "semantic-ground": { status: "pending" },
   "competency-questions": { status: "pending" },
   answers: { status: "pending" },
+  "decision-list": { status: "pending" },
+  "decision-explanations": { status: "pending" },
+  "decision-consistency": { status: "pending" },
   qna: { status: "pending" },
 };
 
@@ -162,6 +189,52 @@ function formatResolutionCount(count: number): string {
   return count === 1 ? "1 resolution recorded" : `${count} resolutions recorded`;
 }
 
+function countOpenClarifications(job: ClarificationCycleJobResponse | null): number {
+  return job?.prompts.filter((prompt) => prompt.status === "open").length ?? 0;
+}
+
+function getPromptAnswerOptions(prompt: ClarificationCycleJobResponse["prompts"][number]): string[] {
+  const options = prompt.options.length ? prompt.options : prompt.recommended_option ? [prompt.recommended_option] : [];
+  return Array.from(new Set(options.filter((option) => option.trim().length > 0)));
+}
+
+function formatClarificationOption(option: string): string {
+  const labels: Record<string, string> = {
+    request_human_confirmation: "Pedir confirmação humana",
+    prefer_restrictive_evidence: "Preferir evidência restritiva",
+    prefer_supportive_evidence: "Preferir evidência favorável",
+    strict_only: "Usar apenas evidência explícita",
+    allow_contextual_support: "Permitir suporte contextual",
+    allow_contextual_inference: "Permitir inferência contextual",
+    equivalent: "Tratar como equivalente",
+    partially_equivalent: "Tratar como parcialmente equivalente",
+    not_equivalent: "Tratar como não equivalente",
+    one_major_factor: "Um fator principal basta",
+    two_major_factors: "Exigir dois fatores principais",
+    three_or_more_factors: "Exigir três ou mais fatores",
+    must_include_critical_process: "Deve incluir processo crítico",
+    treat_as_negative: "Tratar ausência como resposta negativa",
+    require_additional_sources: "Exigir novas fontes",
+    keep_insufficient: "Manter como insuficiente",
+    requires_sensitive_information_evidence: "Exigir evidência de informação sensível",
+    requires_privileged_access_evidence: "Exigir evidência de acesso privilegiado",
+    requires_critical_process_support: "Exigir evidência de processo crítico",
+    requires_audit_right: "Exigir evidência de auditoria/fiscalização",
+    requires_subcontracting_rule: "Exigir regra de subcontratação",
+    keep_formalization_open: "Manter formalização em aberto",
+  };
+  return labels[option] ?? option;
+}
+
+function formatClarificationStatus(status: ClarificationCycleJobResponse["prompts"][number]["status"]): string {
+  const labels: Record<ClarificationCycleJobResponse["prompts"][number]["status"], string> = {
+    open: "aberta",
+    resolved: "resolvida",
+    suppressed: "suprimida",
+  };
+  return labels[status];
+}
+
 export function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [providers, setProviders] = useState<ProviderOption[]>([]);
@@ -171,19 +244,24 @@ export function App() {
   const [provider, setProvider] = useState<"openai" | "gemini" | "anthropic">("openai");
   const [llmModel, setLlmModel] = useState("gpt-5.4");
   const [apiKey, setApiKey] = useState("");
+  const [allowUserClarifications, setAllowUserClarifications] = useState(true);
   const [caseName, setCaseName] = useState("BNDES end-to-end validation");
   const [userNeed, setUserNeed] = useState("");
+  const [decisionPolicies, setDecisionPolicies] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [dragActive, setDragActive] = useState(false);
   const [activeStep, setActiveStep] = useState<StepId>("configuration");
   const [stepStates, setStepStates] = useState<Record<StepId, StepState>>(INITIAL_STEP_STATE);
-  const [statusMessage, setStatusMessage] = useState("Fill in the initial setup and click Start to run the full pipeline.");
+  const [statusMessage, setStatusMessage] = useState("Preencha a configuração inicial e clique em Start para rodar o pipeline completo.");
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [isRunningPipeline, setIsRunningPipeline] = useState(false);
   const [isAskingQuestion, setIsAskingQuestion] = useState(false);
   const [session, setSession] = useState<SessionCreateResponse | null>(null);
   const [source, setSource] = useState<SourceRecord | null>(null);
+  const [userIntentJob, setUserIntentJob] = useState<GenerateUserIntentJobResponse | null>(null);
+  const [decisionLogicJob, setDecisionLogicJob] = useState<GenerateDecisionLogicJobResponse | null>(null);
+  const [dataSourceAnalysisJob, setDataSourceAnalysisJob] = useState<GenerateDataSourceAnalysisJobResponse | null>(null);
   const [onboardingStructural, setOnboardingStructural] = useState<OnboardingJobResponse | null>(null);
   const [ontologyBootstrap, setOntologyBootstrap] = useState<GenerateOntologyBootstrapJobResponse | null>(null);
   const [onboardingGoverned, setOnboardingGoverned] = useState<OnboardingJobResponse | null>(null);
@@ -195,6 +273,9 @@ export function App() {
   const [clarificationCycleJob, setClarificationCycleJob] = useState<ClarificationCycleJobResponse | null>(null);
   const [competencyQuestionsJob, setCompetencyQuestionsJob] = useState<GenerateCompetencyQuestionsJobResponse | null>(null);
   const [answersJob, setAnswersJob] = useState<GenerateAnswersJobResponse | null>(null);
+  const [decisionListJob, setDecisionListJob] = useState<GenerateDecisionListJobResponse | null>(null);
+  const [decisionExplanationsJob, setDecisionExplanationsJob] = useState<GenerateDecisionExplanationsJobResponse | null>(null);
+  const [decisionConsistencyJob, setDecisionConsistencyJob] = useState<GenerateDecisionConsistencyJobResponse | null>(null);
   const [structuralDetail, setStructuralDetail] = useState<OnboardingContractDetailResponse | null>(null);
   const [governedDetail, setGovernedDetail] = useState<OnboardingContractDetailResponse | null>(null);
   const [selectedStructuralContractId, setSelectedStructuralContractId] = useState<string | null>(null);
@@ -279,6 +360,117 @@ export function App() {
     setStepStates((current) => ({ ...current, [stepId]: { status, message } }));
   }
 
+  useEffect(() => {
+    const completedFromArtifacts: Partial<Record<StepId, string>> = {};
+    if (session && source) completedFromArtifacts.configuration = "Sessão, fontes e ontologia base configuradas.";
+    if (userIntentJob) completedFromArtifacts["user-intent"] = `${userIntentJob.question_count} pergunta(s) e ${userIntentJob.information_count} informação(ões) desempacotada(s).`;
+    if (decisionLogicJob) completedFromArtifacts["decision-logic"] = `${decisionLogicJob.criterion_count} critério(s) e ${decisionLogicJob.rule_count} regra(s) explícita(s).`;
+    if (dataSourceAnalysisJob) completedFromArtifacts["data-sources"] = `${dataSourceAnalysisJob.required_count} fonte(s) requerida(s), ${dataSourceAnalysisJob.missing_count} faltante(s).`;
+    if (onboardingStructural) completedFromArtifacts["onboarding-structural"] = `${onboardingStructural.contracts.reduce((total, contract) => total + contract.clause_count, 0)} cláusula(s) extraída(s).`;
+    if (ontologyBootstrap) completedFromArtifacts["ontology-bootstrap"] = `${ontologyBootstrap.selected_gold_contract_ids.length} contrato(s) gold selecionado(s).`;
+    if (onboardingGoverned) completedFromArtifacts["onboarding-governed"] = `${onboardingGoverned.alignment_issues.length} alinhamento(s) e ${onboardingGoverned.ambiguity_issues.length} ambiguidade(s).`;
+    if (ufoProjection) completedFromArtifacts["ufo-projection"] = `${ufoProjection.entity_count} entidade(s) formalizada(s).`;
+    if (requirementsJob) completedFromArtifacts.requirements = `${requirementsJob.question_count} frame(s) de pergunta gerado(s).`;
+    if (semanticBridgeJob) completedFromArtifacts["semantic-bridge"] = `${semanticBridgeJob.criterion_count} critério(s) persistido(s).`;
+    if (knowledgeBaseJob) completedFromArtifacts["knowledge-base"] = `${knowledgeBaseJob.evidence_count} evidência(s) consolidada(s) na KB.`;
+    if (semanticGroundJob) completedFromArtifacts["semantic-ground"] = `${semanticGroundJob.link_count} vínculo(s) formal(is) gerado(s).`;
+    if (competencyQuestionsJob) completedFromArtifacts["competency-questions"] = `${competencyQuestionsJob.question_count} pergunta(s) de competência gerada(s).`;
+    if (answersJob) completedFromArtifacts.answers = `${answersJob.answer_count} resposta(s) determinística(s) gerada(s).`;
+    if (decisionListJob) completedFromArtifacts["decision-list"] = `${decisionListJob.item_count} alternativa(s) decisória(s) ordenada(s).`;
+    if (decisionExplanationsJob) completedFromArtifacts["decision-explanations"] = `${decisionExplanationsJob.explanation_count} explicação(ões) por item gerada(s).`;
+    if (decisionConsistencyJob) completedFromArtifacts["decision-consistency"] = `Consistency status: ${decisionConsistencyJob.consistency_status}.`;
+
+    setStepStates((current) => {
+      let changed = false;
+      const next = { ...current };
+      (Object.entries(completedFromArtifacts) as [StepId, string][]).forEach(([stepId, message]) => {
+        const state = current[stepId];
+        if (state.status !== "completed" || state.message !== message) {
+          next[stepId] = { status: "completed", message };
+          changed = true;
+        }
+      });
+      return changed ? next : current;
+    });
+
+    if (isRunningPipeline || globalError) return;
+    const openClarifications = countOpenClarifications(clarificationCycleJob);
+    const totalClarifications = clarificationCycleJob?.prompt_count ?? 0;
+
+    if (totalClarifications > 0 && openClarifications > 0 && activeStep === "semantic-ground") {
+      setStatusMessage(`A LLM não conseguiu fechar ${openClarifications} pergunta(s) de clarificação. Responda abaixo para rerodar as camadas afetadas.`);
+      return;
+    }
+
+    if (totalClarifications > 0 && openClarifications === 0 && competencyQuestionsJob && answersJob) {
+      setStatusMessage("Todas as perguntas humanas foram respondidas. Competency questions e answers já foram geradas a partir do grounding clarificado.");
+      return;
+    }
+
+    if (activeStep === "user-intent" && userIntentJob) {
+      setStatusMessage(userIntentJob.user_intent.summary);
+      return;
+    }
+
+    if (activeStep === "decision-logic" && decisionLogicJob) {
+      setStatusMessage(decisionLogicJob.decision_logic_summary);
+      return;
+    }
+
+    if (activeStep === "data-sources" && dataSourceAnalysisJob) {
+      setStatusMessage(`${dataSourceAnalysisJob.required_count} fonte(s) requerida(s), ${dataSourceAnalysisJob.missing_count} faltante(s) e ${dataSourceAnalysisJob.complementary_count} complementar(es).`);
+      return;
+    }
+
+    if (activeStep === "competency-questions" && competencyQuestionsJob) {
+      setStatusMessage(`${competencyQuestionsJob.question_count} pergunta(s) de competência foram geradas a partir da knowledge base.`);
+      return;
+    }
+
+    if (activeStep === "answers" && answersJob) {
+      setStatusMessage(`${answersJob.answer_count} resposta(s) determinística(s) foram gerada(s) com suporte formal e evidencial.`);
+      return;
+    }
+
+    if (activeStep === "decision-list" && decisionListJob) {
+      setStatusMessage(`A decision list KOA foi ordenada com ${decisionListJob.item_count} alternativa(s).`);
+      return;
+    }
+
+    if (activeStep === "decision-explanations" && decisionExplanationsJob) {
+      setStatusMessage(`As explicações KOA por alternativa já estão disponíveis para inspeção.`);
+      return;
+    }
+
+    if (activeStep === "decision-consistency" && decisionConsistencyJob) {
+      setStatusMessage(decisionConsistencyJob.koa_result_summary);
+      return;
+    }
+  }, [
+    activeStep,
+    answersJob,
+    clarificationCycleJob,
+    competencyQuestionsJob,
+    dataSourceAnalysisJob,
+    decisionConsistencyJob,
+    decisionExplanationsJob,
+    decisionListJob,
+    decisionLogicJob,
+    globalError,
+    isRunningPipeline,
+    knowledgeBaseJob,
+    onboardingGoverned,
+    onboardingStructural,
+    ontologyBootstrap,
+    requirementsJob,
+    semanticBridgeJob,
+    semanticGroundJob,
+    session,
+    source,
+    userIntentJob,
+    ufoProjection,
+  ]);
+
   function handleFilesSelected(list: FileList | null) {
     if (!list) return;
     setFiles(Array.from(list).filter((file) => [".txt", ".pdf"].some((extension) => file.name.toLowerCase().endsWith(extension))));
@@ -290,6 +482,9 @@ export function App() {
     setDetailError(null);
     setSession(null);
     setSource(null);
+    setUserIntentJob(null);
+    setDecisionLogicJob(null);
+    setDataSourceAnalysisJob(null);
     setOnboardingStructural(null);
     setOntologyBootstrap(null);
     setOnboardingGoverned(null);
@@ -301,6 +496,9 @@ export function App() {
     setClarificationCycleJob(null);
     setCompetencyQuestionsJob(null);
     setAnswersJob(null);
+    setDecisionListJob(null);
+    setDecisionExplanationsJob(null);
+    setDecisionConsistencyJob(null);
     setStructuralDetail(null);
     setGovernedDetail(null);
     setSelectedStructuralContractId(null);
@@ -332,6 +530,8 @@ export function App() {
         llm_model: apiKey.trim() ? llmModel : undefined,
         case_name: caseName,
         user_information_needs: userNeed,
+        decision_policies: decisionPolicies.trim() || undefined,
+        allow_user_clarifications: allowUserClarifications,
       });
       const uploadedSource = await uploadSourceFiles(files, caseName || "Case uploaded manually");
       setSession(createdSession);
@@ -339,64 +539,104 @@ export function App() {
       updateStep(
         "configuration",
         "completed",
-        `Session, files, and base ontology are ready. Main pipeline: ${apiTargets.v2}.`,
+        `Session, files, base ontology, and optional decision policies are ready. API target: ${apiTargets.v2}.`,
       );
+
+      currentStep = "user-intent";
+      setActiveStep(currentStep);
+      setStatusMessage("Unpacking user intent.");
+      updateStep(currentStep, "running");
+      const userIntent = await startUserIntentExtraction({
+        session_id: createdSession.session_id,
+        source_id: uploadedSource.source.source_id,
+        base_ontology_id: baseOntologyId,
+      });
+      setUserIntentJob(userIntent);
+      updateStep("user-intent", "completed", `${userIntent.question_count} explicit question(s) preserved in the KOA intent artifact.`);
+
+      currentStep = "decision-logic";
+      setActiveStep(currentStep);
+      setStatusMessage("Making the decision logic explicit.");
+      updateStep(currentStep, "running");
+      const decisionLogic = await startDecisionLogicGeneration({
+        session_id: createdSession.session_id,
+        user_intent_job_id: userIntent.job_id,
+        base_ontology_id: baseOntologyId,
+      });
+      setDecisionLogicJob(decisionLogic);
+      updateStep("decision-logic", "completed", `${decisionLogic.criterion_count} decision criterion/criteria and ${decisionLogic.rule_count} explicit rule(s).`);
+
+      currentStep = "data-sources";
+      setActiveStep(currentStep);
+      setStatusMessage("Analyzing required, missing, and complementary data sources.");
+      updateStep(currentStep, "running");
+      const dataSources = await startDataSourceAnalysis({
+        session_id: createdSession.session_id,
+        source_id: uploadedSource.source.source_id,
+        user_intent_job_id: userIntent.job_id,
+        decision_logic_job_id: decisionLogic.job_id,
+        base_ontology_id: baseOntologyId,
+      });
+      setDataSourceAnalysisJob(dataSources);
+      updateStep("data-sources", "completed", `${dataSources.required_count} required source(s), ${dataSources.missing_count} missing source(s).`);
 
       currentStep = "onboarding-structural";
       setActiveStep(currentStep);
-      setStatusMessage("Running structural onboarding through the v2 pipeline API.");
+      setStatusMessage("Running structural onboarding.");
       updateStep(currentStep, "running");
-      const structural = await runV2OnboardingPipeline({
+      const structural = await startOnboarding({
         source_id: uploadedSource.source.source_id,
         file_paths: uploadedSource.source.selected_file_paths,
         session_id: createdSession.session_id,
         use_llm_disambiguation: Boolean(apiKey.trim()),
+        governed_mode: false,
         disambiguation_mode: "auto",
       });
       setOnboardingStructural(structural);
       updateStep(
         "onboarding-structural",
         "completed",
-        `${structural.contracts.reduce((total, item) => total + item.clause_count, 0)} clauses detected via v2.`,
+        `${structural.contracts.reduce((total, item) => total + item.clause_count, 0)} clauses detected in the v3 structural reading.`,
       );
 
-      currentStep = "onboarding-governed";
+      currentStep = "ontology-bootstrap";
       setActiveStep(currentStep);
-      setStatusMessage("Running governed onboarding through the v2 pipeline API.");
+      setStatusMessage("Generating the ontology bootstrap.");
       updateStep("ontology-bootstrap", "running");
-      updateStep(currentStep, "running");
-      const governed = await runV2GovernedOnboardingPipeline({
-        source_id: uploadedSource.source.source_id,
-        file_paths: uploadedSource.source.selected_file_paths,
-        session_id: createdSession.session_id,
+      const bootstrap = await startOntologyBootstrapGeneration({
+        onboarding_job_id: structural.job_id,
         base_ontology_id: baseOntologyId,
         selection_strategy: "coverage_and_diversity",
         max_gold_contracts: 3,
-        use_llm_disambiguation: Boolean(apiKey.trim()),
-        disambiguation_mode: "auto",
       });
-      const bootstrap = governed.ontology_bootstrap_job_id
-        ? await getOntologyBootstrapJob(governed.ontology_bootstrap_job_id)
-        : await startOntologyBootstrapGeneration({
-            onboarding_job_id: structural.job_id,
-            base_ontology_id: baseOntologyId,
-            selection_strategy: "coverage_and_diversity",
-            max_gold_contracts: 3,
-          });
       setOntologyBootstrap(bootstrap);
-      setOnboardingGoverned(governed);
       updateStep(
         "ontology-bootstrap",
         "completed",
         `${bootstrap.selected_gold_contract_ids.length} gold contract(s) selected.`,
       );
+
+      currentStep = "onboarding-governed";
+      setActiveStep(currentStep);
+      setStatusMessage("Running governed onboarding with the frozen bootstrap.");
+      updateStep("onboarding-governed", "running");
+      const governed = await startOnboarding({
+        source_id: uploadedSource.source.source_id,
+        file_paths: uploadedSource.source.selected_file_paths,
+        session_id: createdSession.session_id,
+        ontology_bootstrap_job_id: bootstrap.job_id,
+        governed_mode: true,
+        use_llm_disambiguation: Boolean(apiKey.trim()),
+        disambiguation_mode: "auto",
+      });
+      setOnboardingGoverned(governed);
       updateStep("onboarding-governed", "completed", `${governed.alignment_issues.length} alignment issue(s) and ${governed.ambiguity_issues.length} ambiguity(ies).`);
 
       currentStep = "ufo-projection";
       setActiveStep(currentStep);
-      setStatusMessage("Generating the UFO projection through the v2 pipeline API.");
+      setStatusMessage("Generating the UFO projection.");
       updateStep(currentStep, "running");
-      const ufo = await runV2FormalPipeline({
+      const ufo = await startUfoProjectionGeneration({
         onboarding_job_id: governed.job_id,
         ontology_bootstrap_job_id: bootstrap.job_id,
         base_ontology_id: baseOntologyId,
@@ -404,65 +644,159 @@ export function App() {
       setUfoProjection(ufo);
       updateStep("ufo-projection", "completed", `${ufo.entity_count} formalized entit${ufo.entity_count === 1 ? "y" : "ies"}.`);
 
-      currentStep = "knowledge-base";
+      currentStep = "requirements";
       setActiveStep(currentStep);
-      setStatusMessage("Generating the semantic chain through the v2 pipeline API.");
-      updateStep("requirements", "running");
-      updateStep("semantic-bridge", "running");
       updateStep(currentStep, "running");
-      const kb = await runV2SemanticPipeline({
+      setStatusMessage("Extracting semantic requirements.");
+      const requirements = await startSemanticRequirementsExtraction({
         session_id: createdSession.session_id,
         onboarding_job_id: governed.job_id,
-      });
-      const requirements = await getSemanticRequirementsJob(kb.semantic_requirements_job_id);
-      const bridge = await getSemanticBridgeJob(kb.semantic_bridge_job_id);
-      setRequirementsJob(requirements);
-      setSemanticBridgeJob(bridge);
-      setKnowledgeBaseJob(kb);
-      updateStep("requirements", "completed", `${requirements.question_count} question frame(s) generated.`);
-      updateStep("semantic-bridge", "completed", `${bridge.criterion_count} criterion/criteria persisted.`);
-      updateStep("knowledge-base", "completed", `${kb.evidence_count} evidence item(s) consolidated in the KB.`);
-
-      currentStep = "answers";
-      setActiveStep(currentStep);
-      setStatusMessage("Generating the answer chain through the v2 pipeline API.");
-      updateStep("semantic-ground", "running");
-      updateStep("competency-questions", "running");
-      updateStep(currentStep, "running");
-      const answers = await runV2AnswerPipeline({
-        knowledge_base_id: kb.knowledge_base_id,
-        session_id: createdSession.session_id,
+        base_ontology_id: baseOntologyId,
         ontology_bootstrap_job_id: bootstrap.job_id,
         ufo_projection_job_id: ufo.job_id,
+      });
+      setRequirementsJob(requirements);
+      updateStep("requirements", "completed", `${requirements.question_count} question frame(s) generated.`);
+
+      currentStep = "semantic-bridge";
+      setActiveStep(currentStep);
+      setStatusMessage("Generating the semantic bridge.");
+      updateStep(currentStep, "running");
+      const bridge = await startSemanticBridge({ semantic_requirements_job_id: requirements.job_id });
+      setSemanticBridgeJob(bridge);
+      updateStep("semantic-bridge", "completed", `${bridge.criterion_count} criterion/criteria persisted.`);
+
+      currentStep = "knowledge-base";
+      setActiveStep(currentStep);
+      setStatusMessage("Generating the knowledge base.");
+      updateStep(currentStep, "running");
+      const kb = await startKnowledgeBaseGeneration({
+        onboarding_job_id: governed.job_id,
+        semantic_bridge_job_id: bridge.job_id,
+      });
+      setKnowledgeBaseJob(kb);
+      updateStep("knowledge-base", "completed", `${kb.evidence_count} evidence item(s) consolidated in the KB.`);
+
+      currentStep = "semantic-ground";
+      setActiveStep(currentStep);
+      setStatusMessage("Generating semantic ground and checking whether the LLM can close formal gaps.");
+      updateStep(currentStep, "running");
+      let ground = await startSemanticGroundGeneration({
+        session_id: createdSession.session_id,
         semantic_requirements_job_id: requirements.job_id,
         semantic_bridge_job_id: bridge.job_id,
-        use_llm_enhancer: false,
-        enhancement_style: "detailed",
+        knowledge_base_id: kb.knowledge_base_id,
+        ontology_bootstrap_job_id: bootstrap.job_id,
+        ufo_projection_job_id: ufo.job_id,
       });
-      const competency = await getCompetencyQuestionsJob(answers.competency_questions_job_id);
-      const ground = answers.semantic_ground_job_id
-        ? await getSemanticGroundJob(answers.semantic_ground_job_id)
-        : await startSemanticGroundGeneration({
-            session_id: createdSession.session_id,
-            semantic_requirements_job_id: requirements.job_id,
-            semantic_bridge_job_id: bridge.job_id,
-            knowledge_base_id: kb.knowledge_base_id,
-            ontology_bootstrap_job_id: bootstrap.job_id,
-            ufo_projection_job_id: ufo.job_id,
-          });
-      setCompetencyQuestionsJob(competency);
       setSemanticGroundJob(ground);
-      setAnswersJob(answers);
       updateStep("semantic-ground", "completed", `${ground.link_count} formal link(s) generated.`);
-      updateStep("competency-questions", "completed", `${competency.question_count} competency question(s) generated.`);
-      updateStep("answers", "completed", `${answers.answer_count} base answer(s) computed.`);
-      const clarificationCycle = await startClarificationCycle({
+
+      let clarificationCycle = await startClarificationCycle({
         session_id: createdSession.session_id,
         semantic_requirements_job_id: requirements.job_id,
         semantic_ground_job_id: ground.job_id,
       });
       setClarificationCycleJob(clarificationCycle);
-      setStatusMessage("The automatic pipeline is complete. The Q&A step now uses the deterministic base and the LLM only as an enhancer.");
+
+      if (clarificationCycle.resolved_prompt_count > 0) {
+        setStatusMessage("The LLM resolved at least one formal gap. Rerunning semantic ground so the commitment is applied before answers.");
+        updateStep("semantic-ground", "running", "Applying LLM-resolved clarification commitment(s).");
+        ground = await startSemanticGroundGeneration({
+          session_id: createdSession.session_id,
+          semantic_requirements_job_id: requirements.job_id,
+          semantic_bridge_job_id: bridge.job_id,
+          knowledge_base_id: kb.knowledge_base_id,
+          ontology_bootstrap_job_id: bootstrap.job_id,
+          ufo_projection_job_id: ufo.job_id,
+        });
+        setSemanticGroundJob(ground);
+        updateStep("semantic-ground", "completed", `${ground.link_count} formal link(s) generated after clarification rerun.`);
+        clarificationCycle = await startClarificationCycle({
+          session_id: createdSession.session_id,
+          semantic_requirements_job_id: requirements.job_id,
+          semantic_ground_job_id: ground.job_id,
+        });
+        setClarificationCycleJob(clarificationCycle);
+      }
+
+      const openClarificationCount = countOpenClarifications(clarificationCycle);
+      if (openClarificationCount > 0) {
+        updateStep("competency-questions", "pending", `${openClarificationCount} clarification prompt(s) must be resolved before operational questions.`);
+        updateStep("answers", "pending", `${openClarificationCount} clarification prompt(s) must be resolved before trusted answers.`);
+        updateStep("decision-list", "pending", `${openClarificationCount} clarification prompt(s) must be resolved before KOA decision ranking.`);
+        updateStep("decision-explanations", "pending", `${openClarificationCount} clarification prompt(s) must be resolved before KOA item explanations.`);
+        updateStep("decision-consistency", "pending", `${openClarificationCount} clarification prompt(s) must be resolved before the final consistency status.`);
+        setStatusMessage(`The LLM could not safely close ${openClarificationCount} semantic gap(s). I paused at Semantic ground so you can answer them before final answers are produced.`);
+        setActiveStep("semantic-ground");
+        return;
+      }
+
+      currentStep = "competency-questions";
+      setActiveStep(currentStep);
+      setStatusMessage("Generating competency questions.");
+      updateStep(currentStep, "running");
+      const competency = await startCompetencyQuestionsGeneration({ knowledge_base_id: kb.knowledge_base_id });
+      setCompetencyQuestionsJob(competency);
+      updateStep("competency-questions", "completed", `${competency.question_count} competency question(s) generated.`);
+
+      currentStep = "answers";
+      setActiveStep(currentStep);
+      setStatusMessage("Generating deterministic answers.");
+      updateStep(currentStep, "running");
+      const answers = await startAnswersGeneration({
+        knowledge_base_id: kb.knowledge_base_id,
+        competency_questions_job_id: competency.job_id,
+        session_id: createdSession.session_id,
+        ontology_bootstrap_job_id: bootstrap.job_id,
+        ufo_projection_job_id: ufo.job_id,
+        semantic_ground_job_id: ground.job_id,
+        use_llm_enhancer: false,
+      });
+      setAnswersJob(answers);
+      updateStep("answers", "completed", `${answers.answer_count} base answer(s) computed.`);
+
+      currentStep = "decision-list";
+      setActiveStep(currentStep);
+      setStatusMessage("Generating the KOA decision list.");
+      updateStep(currentStep, "running");
+      const decisionList = await startDecisionListGeneration({
+        session_id: createdSession.session_id,
+        user_intent_job_id: userIntent.job_id,
+        decision_logic_job_id: decisionLogic.job_id,
+        data_source_analysis_job_id: dataSources.job_id,
+        semantic_ground_job_id: ground.job_id,
+        answers_job_id: answers.job_id,
+      });
+      setDecisionListJob(decisionList);
+      updateStep("decision-list", "completed", `${decisionList.item_count} decision alternative(s) ranked.`);
+
+      currentStep = "decision-explanations";
+      setActiveStep(currentStep);
+      setStatusMessage("Generating per-item KOA explanations.");
+      updateStep(currentStep, "running");
+      const decisionExplanations = await startDecisionExplanationsGeneration({
+        decision_list_job_id: decisionList.job_id,
+        answers_job_id: answers.job_id,
+        semantic_ground_job_id: ground.job_id,
+      });
+      setDecisionExplanationsJob(decisionExplanations);
+      updateStep("decision-explanations", "completed", `${decisionExplanations.explanation_count} KOA item explanation(s) generated.`);
+
+      currentStep = "decision-consistency";
+      setActiveStep(currentStep);
+      setStatusMessage("Calculating the KOA consistency status.");
+      updateStep(currentStep, "running");
+      const decisionConsistency = await startDecisionConsistencyGeneration({
+        user_intent_job_id: userIntent.job_id,
+        decision_list_job_id: decisionList.job_id,
+        decision_explanations_job_id: decisionExplanations.job_id,
+        semantic_ground_job_id: ground.job_id,
+      });
+      setDecisionConsistencyJob(decisionConsistency);
+      updateStep("decision-consistency", "completed", `Consistency status: ${decisionConsistency.consistency_status}.`);
+
+      setStatusMessage("The automatic pipeline is complete. Q&A now uses the deterministic base plus the KOA decision outputs as explainable context.");
       setActiveStep("qna");
     } catch (error) {
       const message = readError(error);
@@ -571,7 +905,7 @@ export function App() {
                 <div className="card-header">
                   <h3 className="card-title">Prepare the run</h3>
                   <p className="card-subtitle">
-                    Gather the context, documents, and LLM model before starting the analysis.
+                    Gather the context, documents, optional decision policies, and LLM model before starting the analysis.
                   </p>
                 </div>
                 <div className="page-grid hero-split">
@@ -597,6 +931,17 @@ export function App() {
                       <input className="input" type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Used in LLM-assisted onboarding and Q&A" />
                     </label>
                     <label className="field">
+                      <span className="field-label">Ask the user when needed</span>
+                      <div className="checkbox-row">
+                        <input
+                          type="checkbox"
+                          checked={allowUserClarifications}
+                          onChange={(event) => setAllowUserClarifications(event.target.checked)}
+                        />
+                        <span className="muted-copy">If enabled, the framework will ask you when the LLM and policy layer cannot safely close semantic gaps.</span>
+                      </div>
+                    </label>
+                    <label className="field">
                       <span className="field-label">Case name</span>
                       <input className="input" value={caseName} onChange={(event) => setCaseName(event.target.value)} />
                     </label>
@@ -612,6 +957,15 @@ export function App() {
                       <span className="field-label">User information needs</span>
                       <textarea className="textarea" value={userNeed} onChange={(event) => setUserNeed(event.target.value)} placeholder="Paste the full user need here." />
                     </label>
+                    <label className="field">
+                      <span className="field-label">Decision policies (optional)</span>
+                      <textarea
+                        className="textarea"
+                        value={decisionPolicies}
+                        onChange={(event) => setDecisionPolicies(event.target.value)}
+                        placeholder="Optional KOA input. Add decision policies, thresholds, or conflict-resolution preferences you want preserved explicitly."
+                      />
+                    </label>
                     <div
                       className={`dropzone ${dragActive ? "is-active" : ""}`}
                       onDragEnter={(event) => { event.preventDefault(); setDragActive(true); }}
@@ -623,7 +977,7 @@ export function App() {
                         <strong className="dropzone-title">Drop the documents here</strong>
                         <span className="dropzone-subtitle">TXT and PDF. You can also choose the files manually.</span>
                         <strong>Add the case documents</strong>
-                        <span>Uploaded files stay available inside v1 itself.</span>
+                        <span>Uploaded files stay available inside this v3 workspace.</span>
                       </div>
                       <div className="button-row">
                         <button type="button" className="button-ghost" onClick={() => fileInputRef.current?.click()}>Choose files</button>
@@ -657,6 +1011,9 @@ export function App() {
               </section>
             ) : null}
 
+            {activeStep === "user-intent" ? <UserIntentStepView job={userIntentJob} /> : null}
+            {activeStep === "decision-logic" ? <DecisionLogicStepView job={decisionLogicJob} /> : null}
+            {activeStep === "data-sources" ? <DataSourceAnalysisStepView job={dataSourceAnalysisJob} /> : null}
             {activeStep === "onboarding-structural" ? <ModernOnboardingStepView title="Structural onboarding" subtitle="First pass over the documents, with clause segmentation and an initial contract Prolog." job={onboardingStructural} detail={structuralDetail} selectedContractId={selectedStructuralContractId} onSelectContract={setSelectedStructuralContractId} expandedKeys={expandedKeys} onToggleExpanded={toggleExpanded} detailError={detailError} /> : null}
             {activeStep === "ontology-bootstrap" ? <OntologyBootstrapStepView job={ontologyBootstrap} /> : null}
             {activeStep === "onboarding-governed" ? <ModernOnboardingStepView title="Governed onboarding" subtitle="Rereading with ontology bootstrap, alignment, and LLM-assisted disambiguation." job={onboardingGoverned} detail={governedDetail} selectedContractId={selectedGovernedContractId} onSelectContract={setSelectedGovernedContractId} expandedKeys={expandedKeys} onToggleExpanded={toggleExpanded} detailError={detailError} highlightGoverned /> : null}
@@ -664,9 +1021,12 @@ export function App() {
             {activeStep === "requirements" ? <RequirementsStepView job={requirementsJob} /> : null}
             {activeStep === "semantic-bridge" ? <SemanticBridgeStepView job={semanticBridgeJob} /> : null}
             {activeStep === "knowledge-base" ? <KnowledgeBaseStepView job={knowledgeBaseJob} governedDetail={governedDetail} expandedKeys={expandedKeys} onToggleExpanded={toggleExpanded} /> : null}
-            {activeStep === "semantic-ground" ? <SemanticGroundStepView session={session} setSession={setSession} clarificationJob={clarificationCycleJob} setClarificationJob={setClarificationCycleJob} job={semanticGroundJob} setJob={setSemanticGroundJob} competencyQuestionsJob={competencyQuestionsJob} knowledgeBaseJob={knowledgeBaseJob} ontologyBootstrap={ontologyBootstrap} ufoProjection={ufoProjection} setAnswersJob={setAnswersJob} setQnaResponses={setQnaResponses} expandedKeys={expandedKeys} onToggleExpanded={toggleExpanded} /> : null}
+            {activeStep === "semantic-ground" ? <SemanticGroundStepView session={session} setSession={setSession} clarificationJob={clarificationCycleJob} setClarificationJob={setClarificationCycleJob} job={semanticGroundJob} setJob={setSemanticGroundJob} competencyQuestionsJob={competencyQuestionsJob} setCompetencyQuestionsJob={setCompetencyQuestionsJob} knowledgeBaseJob={knowledgeBaseJob} ontologyBootstrap={ontologyBootstrap} ufoProjection={ufoProjection} userIntentJob={userIntentJob} decisionLogicJob={decisionLogicJob} dataSourceAnalysisJob={dataSourceAnalysisJob} setAnswersJob={setAnswersJob} setDecisionListJob={setDecisionListJob} setDecisionExplanationsJob={setDecisionExplanationsJob} setDecisionConsistencyJob={setDecisionConsistencyJob} setQnaResponses={setQnaResponses} expandedKeys={expandedKeys} onToggleExpanded={toggleExpanded} updateStep={updateStep} setStatusMessage={setStatusMessage} setActiveStep={setActiveStep} /> : null}
             {activeStep === "competency-questions" ? <CompetencyQuestionsStepView job={competencyQuestionsJob} /> : null}
             {activeStep === "answers" ? <AnswersStepView job={answersJob} /> : null}
+            {activeStep === "decision-list" ? <DecisionListStepView job={decisionListJob} /> : null}
+            {activeStep === "decision-explanations" ? <DecisionExplanationsStepView job={decisionExplanationsJob} /> : null}
+            {activeStep === "decision-consistency" ? <DecisionConsistencyStepView job={decisionConsistencyJob} /> : null}
 
             {activeStep === "qna" ? (
               <section className="card">
@@ -801,6 +1161,196 @@ function EmptyStepCard(props: { title: string; description: string }) {
         <p>{props.description}</p>
       </div>
     </section>
+  );
+}
+
+function UserIntentStepView(props: { job: GenerateUserIntentJobResponse | null }) {
+  const { job } = props;
+  if (!job) return <EmptyStepCard title="User intent has not been generated yet" description="It appears right after the initial setup and materializes KOA Step 0." />;
+  return (
+    <div className="page-grid">
+      <section className="card">
+        <div className="card-header">
+          <h3 className="card-title">User intent</h3>
+          <p className="card-subtitle">KOA Step 0: explicit unpacking of the user need into intent, scope, dimensions, and outputs.</p>
+        </div>
+        <div className="stats-grid">
+          <div className="stat-card"><span className="summary-label">Informations</span><strong>{job.information_count}</strong></div>
+          <div className="stat-card"><span className="summary-label">Questions</span><strong>{job.question_count}</strong></div>
+          <div className="stat-card"><span className="summary-label">Dimensions</span><strong>{job.focus_count}</strong></div>
+        </div>
+        <div className="status-banner is-neutral">{job.user_intent.summary}</div>
+      </section>
+      <section className="card">
+        <div className="page-grid two-col">
+          <article className="artifact-block">
+            <div className="artifact-header"><h4>Decision scope</h4></div>
+            <p><strong>User need:</strong> {job.user_intent.user_need}</p>
+            <p><strong>Primary goal:</strong> {job.user_intent.primary_decision_goal}</p>
+            <p><strong>Subject:</strong> {job.user_intent.decision_subject}</p>
+            <p><strong>Outputs:</strong> {job.user_intent.requested_outputs.join(", ")}</p>
+          </article>
+          <article className="artifact-block">
+            <div className="artifact-header"><h4>Dimensions and assumptions</h4></div>
+            <div className="pill-row">
+              {job.user_intent.decision_dimensions.map((dimension) => <span key={dimension} className="pill pill-neutral">{dimension}</span>)}
+            </div>
+            <ul className="simple-list">
+              {job.user_intent.assumptions.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+          </article>
+        </div>
+      </section>
+      {job.user_intent.decision_policies.length ? (
+        <section className="card">
+          <div className="artifact-header"><h4>Explicit decision policies</h4></div>
+          <div className="page-grid">
+            {job.user_intent.decision_policies.map((policy) => (
+              <article key={policy} className="list-card compact"><p>{policy}</p></article>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      <section className="card">
+        <div className="page-grid two-col">
+          <article className="artifact-block">
+            <div className="artifact-header"><h4>User informations</h4></div>
+            <div className="page-grid">
+              {job.user_intent.user_informations.map((item) => (
+                <article key={item.item_id} className="list-card compact">
+                  <div className="list-card-header"><strong>{item.item_id}</strong><span>{item.kind}</span></div>
+                  <p>{item.content}</p>
+                </article>
+              ))}
+            </div>
+          </article>
+          <article className="artifact-block">
+            <div className="artifact-header"><h4>Explicit questions</h4></div>
+            <div className="page-grid">
+              {job.user_intent.explicit_questions.map((question) => (
+                <article key={question} className="list-card compact"><p>{question}</p></article>
+              ))}
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function DecisionLogicStepView(props: { job: GenerateDecisionLogicJobResponse | null }) {
+  const { job } = props;
+  if (!job) return <EmptyStepCard title="Decision logic has not been generated yet" description="It appears after user intent and materializes KOA Step 1." />;
+  return (
+    <div className="page-grid">
+      <section className="card">
+        <div className="card-header">
+          <h3 className="card-title">Decision logic</h3>
+          <p className="card-subtitle">KOA Step 1: concepts, entities, constraints, criteria, and decision rules are made explicit.</p>
+        </div>
+        <div className="stats-grid">
+          <div className="stat-card"><span className="summary-label">Concepts</span><strong>{job.concept_count}</strong></div>
+          <div className="stat-card"><span className="summary-label">Criteria</span><strong>{job.criterion_count}</strong></div>
+          <div className="stat-card"><span className="summary-label">Rules</span><strong>{job.rule_count}</strong></div>
+        </div>
+        <div className="status-banner is-neutral">{job.decision_logic_summary}</div>
+      </section>
+      <section className="card">
+        <div className="page-grid two-col">
+          <article className="artifact-block">
+            <div className="artifact-header"><h4>Criteria</h4></div>
+            <div className="page-grid">
+              {job.decision_criteria.map((criterion) => (
+                <article key={criterion.criterion_id} className="list-card compact">
+                  <div className="list-card-header"><strong>{criterion.label}</strong><span>{criterion.decision_role}</span></div>
+                  <p>{criterion.question}</p>
+                  <p className="muted-copy"><strong>Concepts:</strong> {criterion.linked_concept_ids.join(", ") || "None"}</p>
+                  <p className="muted-copy"><strong>Constraints:</strong> {criterion.linked_constraint_ids.join(", ") || "None"}</p>
+                </article>
+              ))}
+            </div>
+          </article>
+          <article className="artifact-block">
+            <div className="artifact-header"><h4>Rules</h4></div>
+            <div className="page-grid">
+              {job.decision_rules.map((rule) => (
+                <article key={rule.rule_id} className="list-card compact">
+                  <div className="list-card-header"><strong>{rule.label}</strong><span>{rule.rule_type}</span></div>
+                  <p><strong>Outcome:</strong> {rule.then_outcome}</p>
+                  <p>{rule.rationale}</p>
+                </article>
+              ))}
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function DataSourceRequirementCard(props: { requirement: DataSourceRequirementArtifact }) {
+  const { requirement } = props;
+  return (
+    <article className="list-card compact">
+      <div className="list-card-header"><strong>{requirement.label}</strong><span>{requirement.status}</span></div>
+      <p>{requirement.rationale}</p>
+      <p className="muted-copy"><strong>Coverage:</strong> {requirement.coverage_tags.join(", ") || "None"}</p>
+      <p className="muted-copy"><strong>Satisfied by:</strong> {requirement.satisfied_by_source_keys.join(", ") || "None yet"}</p>
+      {requirement.suggested_examples.length ? <p className="muted-copy"><strong>Examples:</strong> {requirement.suggested_examples.join(", ")}</p> : null}
+    </article>
+  );
+}
+
+function DataSourceAnalysisStepView(props: { job: GenerateDataSourceAnalysisJobResponse | null }) {
+  const { job } = props;
+  if (!job) return <EmptyStepCard title="Data source analysis has not been generated yet" description="It appears after decision logic and materializes KOA Step 2." />;
+  return (
+    <div className="page-grid">
+      <section className="card">
+        <div className="card-header">
+          <h3 className="card-title">Data source analysis</h3>
+          <p className="card-subtitle">KOA Step 2: required, missing, and complementary sources are identified before the deeper semantic grounding.</p>
+        </div>
+        <div className="stats-grid">
+          <div className="stat-card"><span className="summary-label">Available</span><strong>{job.available_count}</strong></div>
+          <div className="stat-card"><span className="summary-label">Required</span><strong>{job.required_count}</strong></div>
+          <div className="stat-card"><span className="summary-label">Missing</span><strong>{job.missing_count}</strong></div>
+          <div className="stat-card"><span className="summary-label">Complementary</span><strong>{job.complementary_count}</strong></div>
+        </div>
+      </section>
+      <section className="card">
+        <div className="page-grid two-col">
+          <article className="artifact-block">
+            <div className="artifact-header"><h4>Available sources</h4></div>
+            <div className="page-grid">
+              {job.available_data_sources.map((sourceItem) => (
+                <article key={sourceItem.source_key} className="list-card compact">
+                  <div className="list-card-header"><strong>{sourceItem.label}</strong><span>{sourceItem.source_type}</span></div>
+                  <p>{sourceItem.rationale}</p>
+                  <p className="muted-copy"><strong>Coverage:</strong> {sourceItem.coverage_tags.join(", ") || "None"}</p>
+                </article>
+              ))}
+            </div>
+          </article>
+          <article className="artifact-block">
+            <div className="artifact-header"><h4>Required and missing</h4></div>
+            <div className="page-grid">
+              {job.required_data_sources.map((requirement) => (
+                <DataSourceRequirementCard key={requirement.requirement_id} requirement={requirement} />
+              ))}
+            </div>
+          </article>
+        </div>
+      </section>
+      <section className="card">
+        <div className="artifact-header"><h4>Complementary sources</h4></div>
+        <div className="page-grid">
+          {job.complementary_data_sources.map((requirement) => (
+            <DataSourceRequirementCard key={requirement.requirement_id} requirement={requirement} />
+          ))}
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -1337,7 +1887,7 @@ function OntologyBootstrapStepView(props: {
       <section className="card">
         <div className="card-header">
           <h3 className="card-title">Ontology bootstrap</h3>
-          <p className="card-subtitle">In v0 this step lived in the ontology bootstrap notebook. Here it is an explicit framework stage using the fixed v1 ontology and automatically selected gold contracts.</p>
+          <p className="card-subtitle">In v0 this step lived in the ontology bootstrap notebook. Here it is an explicit framework stage using the fixed v3 ontology baseline and automatically selected gold contracts.</p>
         </div>
         <div className="stats-grid">
           <div className="stat-card"><span className="summary-label">Base ontology</span><strong>{job.base_ontology_name}</strong><p>{job.base_ontology_id}</p></div>
@@ -1407,32 +1957,9 @@ function UfoProjectionStepView(props: {
           <div className="stat-card"><span className="summary-label">Job</span><strong>{job.job_id}</strong><p>{formatDate(job.completed_at)}</p></div>
           <div className="stat-card"><span className="summary-label">Entities</span><strong>{job.entity_count}</strong><p>relators and legal moments</p></div>
           <div className="stat-card"><span className="summary-label">Relations</span><strong>{job.relations.length}</strong><p>role, duty, right and participation links</p></div>
-          <div className="stat-card"><span className="summary-label">Base ontology</span><strong>{job.base_ontology_id}</strong><p>local fixed ontology in v1</p></div>
+          <div className="stat-card"><span className="summary-label">Base ontology</span><strong>{job.base_ontology_id}</strong><p>local fixed ontology in v3</p></div>
         </div>
       </section>
-      {job.policy_snapshot ? (
-        <section className="card">
-          <div className="card-header">
-            <h3 className="card-title">Active domain policy</h3>
-            <p className="card-subtitle">This policy snapshot combines framework defaults with human semantic commitments already accepted in the current session.</p>
-          </div>
-          <div className="stats-grid">
-            <div className="stat-card"><span className="summary-label">Profile</span><strong>{job.policy_snapshot.profile_id}</strong></div>
-            <div className="stat-card"><span className="summary-label">Commitments applied</span><strong>{job.policy_snapshot.commitments_applied}</strong></div>
-            <div className="stat-card"><span className="summary-label">Policy items</span><strong>{job.policy_snapshot.items.length}</strong></div>
-          </div>
-          <div className="page-grid">
-            {job.policy_snapshot.items.map((item) => (
-              <article key={item.policy_key} className="list-card compact">
-                <div className="list-card-header"><strong>{item.label}</strong><span>{item.source}</span></div>
-                <p>{item.description}</p>
-                <p><strong>Selected option:</strong> {item.selected_option}</p>
-                <p className="muted-copy"><strong>Formal rule:</strong> {item.formal_rule}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-      ) : null}
       <section className="card">
         <div className="button-row">
           <button type="button" className="button-ghost" onClick={() => onToggleExpanded(entityKey)}>
@@ -1767,15 +2294,27 @@ function SemanticGroundStepView(props: {
   job: GenerateSemanticGroundJobResponse | null;
   setJob: (value: GenerateSemanticGroundJobResponse | ((current: GenerateSemanticGroundJobResponse | null) => GenerateSemanticGroundJobResponse | null)) => void;
   competencyQuestionsJob: GenerateCompetencyQuestionsJobResponse | null;
+  setCompetencyQuestionsJob: (value: GenerateCompetencyQuestionsJobResponse | ((current: GenerateCompetencyQuestionsJobResponse | null) => GenerateCompetencyQuestionsJobResponse | null)) => void;
   knowledgeBaseJob: GenerateKnowledgeBaseJobResponse | null;
   ontologyBootstrap: GenerateOntologyBootstrapJobResponse | null;
   ufoProjection: GenerateUfoProjectionJobResponse | null;
+  userIntentJob: GenerateUserIntentJobResponse | null;
+  decisionLogicJob: GenerateDecisionLogicJobResponse | null;
+  dataSourceAnalysisJob: GenerateDataSourceAnalysisJobResponse | null;
   setAnswersJob: (value: GenerateAnswersJobResponse | ((current: GenerateAnswersJobResponse | null) => GenerateAnswersJobResponse | null)) => void;
+  setDecisionListJob: (value: GenerateDecisionListJobResponse | ((current: GenerateDecisionListJobResponse | null) => GenerateDecisionListJobResponse | null)) => void;
+  setDecisionExplanationsJob: (value: GenerateDecisionExplanationsJobResponse | ((current: GenerateDecisionExplanationsJobResponse | null) => GenerateDecisionExplanationsJobResponse | null)) => void;
+  setDecisionConsistencyJob: (value: GenerateDecisionConsistencyJobResponse | ((current: GenerateDecisionConsistencyJobResponse | null) => GenerateDecisionConsistencyJobResponse | null)) => void;
   setQnaResponses: (value: AskAnswersResponse[] | ((current: AskAnswersResponse[]) => AskAnswersResponse[])) => void;
   expandedKeys: Record<string, boolean>;
   onToggleExpanded: (key: string) => void;
+  updateStep: (stepId: StepId, status: StepState["status"], message?: string) => void;
+  setStatusMessage: (value: string) => void;
+  setActiveStep: (value: StepId) => void;
 }) {
-  const { session, setSession, clarificationJob, setClarificationJob, job, setJob, competencyQuestionsJob, knowledgeBaseJob, ontologyBootstrap, ufoProjection, setAnswersJob, setQnaResponses, expandedKeys, onToggleExpanded } = props;
+  const { session, setSession, clarificationJob, setClarificationJob, job, setJob, competencyQuestionsJob, setCompetencyQuestionsJob, knowledgeBaseJob, ontologyBootstrap, ufoProjection, userIntentJob, decisionLogicJob, dataSourceAnalysisJob, setAnswersJob, setDecisionListJob, setDecisionExplanationsJob, setDecisionConsistencyJob, setQnaResponses, expandedKeys, onToggleExpanded, updateStep, setStatusMessage, setActiveStep } = props;
+  const [clarificationAction, setClarificationAction] = useState<{ promptId: string; selectedOption: string; phase: string } | null>(null);
+  const [clarificationActionError, setClarificationActionError] = useState<string | null>(null);
   if (!job) return <EmptyStepCard title="Semantic ground has not been generated yet" description="It appears after the consolidated knowledge base and closes the formal layer of the pipeline." />;
   const linksKey = `${job.job_id}:links`;
   const conditionsKey = `${job.job_id}:conditions`;
@@ -1783,49 +2322,148 @@ function SemanticGroundStepView(props: {
   const visibleLinks = expandedKeys[linksKey] ? job.links : job.links.slice(0, 14);
   const visibleConditions = expandedKeys[conditionsKey] ? job.condition_assessments : job.condition_assessments.slice(0, 18);
   const visibleGaps = expandedKeys[gapsKey] ? job.gaps : job.gaps.slice(0, 12);
+  const openClarificationCount = countOpenClarifications(clarificationJob);
+  const resolvedClarificationCount = clarificationJob?.resolved_prompt_count ?? 0;
+  const totalClarificationCount = clarificationJob?.prompt_count ?? 0;
+  const isApplyingClarification = clarificationAction !== null;
 
-  async function handleClarificationAccept(prompt: ClarificationCycleJobResponse["prompts"][number]) {
-    if (!session || !prompt.recommended_option) return;
-    const updatedSession = await saveClarificationCommitment({
-      session_id: session.session_id,
-      category: prompt.category,
-      question: prompt.question,
-      selected_option: prompt.recommended_option,
-      rationale: "Accepted from the clarification-cycle panel in the semantic-ground stage.",
-      source_stage: prompt.source_stage,
-      policy_key: prompt.policy_key,
-      formal_rule: prompt.formal_rule,
-      affected_stages: prompt.affected_stages,
-      expected_after_state: prompt.expected_after_state,
-    });
-    setSession((current) => (current ? { ...current, clarification_commitments: updatedSession.clarification_commitments } : current));
-    const rerunGround = await startSemanticGroundGeneration({
-      session_id: updatedSession.session_id,
-      semantic_requirements_job_id: job.semantic_requirements_job_id,
-      semantic_bridge_job_id: job.semantic_bridge_job_id,
-      knowledge_base_id: job.knowledge_base_id,
-      ontology_bootstrap_job_id: job.ontology_bootstrap_job_id,
-      ufo_projection_job_id: job.ufo_projection_job_id,
-    });
-    setJob(rerunGround);
-    const rerunClarification = await startClarificationCycle({
-      session_id: updatedSession.session_id,
-      semantic_requirements_job_id: job.semantic_requirements_job_id,
-      semantic_ground_job_id: rerunGround.job_id,
-    });
-    setClarificationJob(rerunClarification);
-    if (knowledgeBaseJob && competencyQuestionsJob && ontologyBootstrap && ufoProjection) {
-      const rerunAnswers = await startAnswersGeneration({
-        knowledge_base_id: knowledgeBaseJob.knowledge_base_id,
-        competency_questions_job_id: competencyQuestionsJob.job_id,
-        session_id: updatedSession.session_id,
-        ontology_bootstrap_job_id: ontologyBootstrap.job_id,
-        ufo_projection_job_id: ufoProjection.job_id,
-        semantic_ground_job_id: rerunGround.job_id,
-        use_llm_enhancer: false,
+  async function handleClarificationAccept(prompt: ClarificationCycleJobResponse["prompts"][number], selectedOption = prompt.recommended_option ?? undefined) {
+    if (!session || !selectedOption || isApplyingClarification) return;
+    setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Salvando sua decisão..." });
+    setClarificationActionError(null);
+    setAnswersJob(() => null);
+    setQnaResponses([]);
+    updateStep("semantic-ground", "running", "Aplicando uma decisão humana e rerodando o grounding formal.");
+    updateStep("competency-questions", "pending", "Aguardando o semantic ground atualizado.");
+    updateStep("answers", "pending", "Aguardando o semantic ground atualizado.");
+    updateStep("decision-list", "pending", "Aguardando o semantic ground e as answers atualizadas.");
+    updateStep("decision-explanations", "pending", "Aguardando a nova decision list.");
+    updateStep("decision-consistency", "pending", "Aguardando a nova decision list e suas explicações.");
+    setStatusMessage(`Decisão recebida: ${formatClarificationOption(selectedOption)}. Rerodando o semantic ground agora.`);
+    setClarificationJob((current) => current ? {
+      ...current,
+      prompts: current.prompts.map((item) => item.prompt_id === prompt.prompt_id ? {
+        ...item,
+        status: "resolved",
+        resolution_source: "human_commitment",
+        resolution_summary: `Selected in the UI: ${formatClarificationOption(selectedOption)}. Rerun in progress.`,
+      } : item),
+      resolved_prompt_count: Math.min(
+        current.prompt_count,
+        current.resolved_prompt_count + (prompt.status === "resolved" ? 0 : 1),
+      ),
+    } : current);
+    try {
+      const updatedSession = await saveClarificationCommitment({
+        session_id: session.session_id,
+        category: prompt.category,
+        question: prompt.question,
+        selected_option: selectedOption,
+        rationale: selectedOption === prompt.recommended_option
+          ? "Accepted the recommended option from the clarification-cycle panel in the semantic-ground stage."
+          : "Selected explicitly by the user from the clarification-cycle panel in the semantic-ground stage.",
+        source_stage: prompt.source_stage,
+        policy_key: prompt.policy_key,
+        formal_rule: prompt.formal_rule,
+        affected_stages: prompt.affected_stages,
+        expected_after_state: prompt.expected_after_state,
       });
-      setAnswersJob(rerunAnswers);
-      setQnaResponses([]);
+      setSession((current) => (current ? { ...current, clarification_commitments: updatedSession.clarification_commitments } : current));
+      setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Rerodando o semantic ground..." });
+      const rerunGround = await startSemanticGroundGeneration({
+        session_id: updatedSession.session_id,
+        semantic_requirements_job_id: job.semantic_requirements_job_id,
+        semantic_bridge_job_id: job.semantic_bridge_job_id,
+        knowledge_base_id: job.knowledge_base_id,
+        ontology_bootstrap_job_id: job.ontology_bootstrap_job_id,
+        ufo_projection_job_id: job.ufo_projection_job_id,
+      });
+      setJob(rerunGround);
+      updateStep("semantic-ground", "completed", `${rerunGround.link_count} vínculo(s) formal(is) regenerado(s) após a clarificação.`);
+      setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Checando se ainda há perguntas abertas..." });
+      const rerunClarification = await startClarificationCycle({
+        session_id: updatedSession.session_id,
+        semantic_requirements_job_id: job.semantic_requirements_job_id,
+        semantic_ground_job_id: rerunGround.job_id,
+      });
+      setClarificationJob(rerunClarification);
+      const remainingClarifications = countOpenClarifications(rerunClarification);
+      if (remainingClarifications > 0) {
+        updateStep("competency-questions", "pending", `${remainingClarifications} pergunta(s) de clarificação ainda precisam de resposta.`);
+        updateStep("answers", "pending", `${remainingClarifications} pergunta(s) de clarificação ainda precisam de resposta.`);
+        updateStep("decision-list", "pending", `${remainingClarifications} pergunta(s) de clarificação ainda precisam de resposta.`);
+        updateStep("decision-explanations", "pending", `${remainingClarifications} pergunta(s) de clarificação ainda precisam de resposta.`);
+        updateStep("decision-consistency", "pending", `${remainingClarifications} pergunta(s) de clarificação ainda precisam de resposta.`);
+        setStatusMessage(`Decisão aplicada. Ainda há ${remainingClarifications} pergunta(s) humana(s) antes das respostas finais.`);
+        return;
+      }
+      if (knowledgeBaseJob && ontologyBootstrap && ufoProjection && userIntentJob && decisionLogicJob && dataSourceAnalysisJob) {
+        setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Gerando competency questions..." });
+        updateStep("competency-questions", "running", "Gerando perguntas operacionais após o grounding clarificado.");
+        const activeCompetencyQuestionsJob = competencyQuestionsJob ?? await startCompetencyQuestionsGeneration({
+          knowledge_base_id: knowledgeBaseJob.knowledge_base_id,
+        });
+        if (!competencyQuestionsJob) {
+          setCompetencyQuestionsJob(activeCompetencyQuestionsJob);
+        }
+        updateStep("competency-questions", "completed", `${activeCompetencyQuestionsJob.question_count} pergunta(s) de competência gerada(s).`);
+        setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Gerando answers..." });
+        updateStep("answers", "running", "Gerando respostas determinísticas com o semantic ground clarificado.");
+        const rerunAnswers = await startAnswersGeneration({
+          knowledge_base_id: knowledgeBaseJob.knowledge_base_id,
+          competency_questions_job_id: activeCompetencyQuestionsJob.job_id,
+          session_id: updatedSession.session_id,
+          ontology_bootstrap_job_id: ontologyBootstrap.job_id,
+          ufo_projection_job_id: ufoProjection.job_id,
+          semantic_ground_job_id: rerunGround.job_id,
+          use_llm_enhancer: false,
+        });
+        setAnswersJob(rerunAnswers);
+        setQnaResponses([]);
+        updateStep("answers", "completed", `${rerunAnswers.answers.length} resposta(s) determinística(s) gerada(s) após a clarificação.`);
+        setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Gerando decision list..." });
+        updateStep("decision-list", "running", "Gerando ranking decisorio KOA apos a clarificacao.");
+        const rerunDecisionList = await startDecisionListGeneration({
+          session_id: updatedSession.session_id,
+          user_intent_job_id: userIntentJob.job_id,
+          decision_logic_job_id: decisionLogicJob.job_id,
+          data_source_analysis_job_id: dataSourceAnalysisJob.job_id,
+          semantic_ground_job_id: rerunGround.job_id,
+          answers_job_id: rerunAnswers.job_id,
+        });
+        setDecisionListJob(rerunDecisionList);
+        updateStep("decision-list", "completed", `${rerunDecisionList.item_count} alternativa(s) decisória(s) reranqueada(s) após a clarificação.`);
+        setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Gerando explanations..." });
+        updateStep("decision-explanations", "running", "Gerando explicacoes KOA apos o reranking.");
+        const rerunDecisionExplanations = await startDecisionExplanationsGeneration({
+          decision_list_job_id: rerunDecisionList.job_id,
+          answers_job_id: rerunAnswers.job_id,
+          semantic_ground_job_id: rerunGround.job_id,
+        });
+        setDecisionExplanationsJob(rerunDecisionExplanations);
+        updateStep("decision-explanations", "completed", `${rerunDecisionExplanations.explanation_count} explicação(ões) KOA regenerada(s).`);
+        setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Calculando consistency status..." });
+        updateStep("decision-consistency", "running", "Calculando o consistency status final apos a clarificacao.");
+        const rerunDecisionConsistency = await startDecisionConsistencyGeneration({
+          user_intent_job_id: userIntentJob.job_id,
+          decision_list_job_id: rerunDecisionList.job_id,
+          decision_explanations_job_id: rerunDecisionExplanations.job_id,
+          semantic_ground_job_id: rerunGround.job_id,
+        });
+        setDecisionConsistencyJob(rerunDecisionConsistency);
+        updateStep("decision-consistency", "completed", `Consistency status: ${rerunDecisionConsistency.consistency_status}.`);
+        updateStep("qna", "completed", "Q&A pronto para usar a base determinística com a LLM como enhancer.");
+        setStatusMessage("Todas as clarificações humanas foram aplicadas. Answers e saídas KOA foram regeneradas.");
+        setActiveStep("decision-consistency");
+      } else {
+        setStatusMessage("Clarificação aplicada e semantic ground rerodado, mas a etapa de respostas ainda aguarda artefatos anteriores.");
+      }
+    } catch (error) {
+      updateStep("semantic-ground", "error", readError(error));
+      setClarificationActionError(readError(error));
+      setStatusMessage("A clarificação não pôde ser aplicada. Veja o erro na etapa Semantic ground.");
+    } finally {
+      setClarificationAction(null);
     }
   }
 
@@ -1834,7 +2472,7 @@ function SemanticGroundStepView(props: {
       <section className="card">
         <div className="card-header">
           <h3 className="card-title">Semantic ground</h3>
-          <p className="card-subtitle">This stage closes the formal v1 pipeline: the bridge, KB, bootstrap, UFO, and evidence are connected inside an explicit artifact of their own.</p>
+          <p className="card-subtitle">This stage closes the formal v3 pipeline: the bridge, KB, bootstrap, UFO, and evidence are connected inside an explicit artifact of their own.</p>
         </div>
         <div className="stats-grid">
           <div className="stat-card"><span className="summary-label">Formal links</span><strong>{job.link_count}</strong></div>
@@ -1844,7 +2482,53 @@ function SemanticGroundStepView(props: {
           <div className="stat-card"><span className="summary-label">Bootstrap</span><strong>{job.ontology_bootstrap_job_id}</strong></div>
           <div className="stat-card"><span className="summary-label">UFO projection</span><strong>{job.ufo_projection_job_id}</strong></div>
         </div>
+        {totalClarificationCount > 0 && openClarificationCount > 0 ? (
+          <div className="status-banner is-warning">
+            A LLM não conseguiu fechar com segurança {openClarificationCount} pergunta(s) de clarificação. Escolha uma opção abaixo; as camadas formais afetadas e as respostas serão rerodadas após sua seleção.
+          </div>
+        ) : null}
+        {totalClarificationCount > 0 && openClarificationCount === 0 ? (
+          <div className="status-banner is-success">
+            Todas as perguntas humanas desta rodada foram respondidas ({resolvedClarificationCount}/{totalClarificationCount}). Se ainda existirem gaps formais, eles serão tratados como resultado semântico do caso, não como clique pendente seu.
+          </div>
+        ) : null}
+        {totalClarificationCount > 0 && openClarificationCount === 0 && job.closure_status === "open_gap" ? (
+          <div className="status-banner is-neutral">
+            O semantic ground ainda registra {job.gaps.length} gap(s) formal(is). Isso pode ser esperado quando a decisão humana manda manter algo como insuficiente, restritivo ou formalização em aberto; o pipeline pode seguir para respostas explicando essas limitações.
+          </div>
+        ) : null}
+        {clarificationAction ? (
+          <div className="status-banner is-neutral clarification-progress">
+            <strong>Aplicando decisão:</strong> {formatClarificationOption(clarificationAction.selectedOption)}
+            <br />
+            {clarificationAction.phase}
+          </div>
+        ) : null}
+        {clarificationActionError ? <div className="status-banner is-danger">{clarificationActionError}</div> : null}
       </section>
+      {job.policy_snapshot ? (
+        <section className="card">
+          <div className="card-header">
+            <h3 className="card-title">Active domain policy</h3>
+            <p className="card-subtitle">This policy snapshot combines framework defaults, optional decision policies preserved in the intent layer, and human commitments already accepted in the session.</p>
+          </div>
+          <div className="stats-grid">
+            <div className="stat-card"><span className="summary-label">Profile</span><strong>{job.policy_snapshot.profile_id}</strong></div>
+            <div className="stat-card"><span className="summary-label">Commitments applied</span><strong>{job.policy_snapshot.commitments_applied}</strong></div>
+            <div className="stat-card"><span className="summary-label">Policy items</span><strong>{job.policy_snapshot.items.length}</strong></div>
+          </div>
+          <div className="page-grid">
+            {job.policy_snapshot.items.map((item) => (
+              <article key={item.policy_key} className="list-card compact">
+                <div className="list-card-header"><strong>{item.label}</strong><span>{item.source}</span></div>
+                <p>{item.description}</p>
+                <p><strong>Selected option:</strong> {item.selected_option}</p>
+                <p className="muted-copy"><strong>Formal rule:</strong> {item.formal_rule}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
       <section className="card">
         <div className="button-row">
           <button type="button" className="button-ghost" onClick={() => onToggleExpanded(linksKey)}>
@@ -1899,24 +2583,45 @@ function SemanticGroundStepView(props: {
                   {gap.expected_after_state ? <p className="muted-copy"><strong>After resolution:</strong> {gap.expected_after_state}</p> : null}
                 </article>
               ))}
-              {clarificationJob?.prompts.length ? clarificationJob.prompts.map((prompt) => (
-                <article key={prompt.prompt_id} className="list-card compact">
-                  <div className="list-card-header"><strong>{prompt.question}</strong><span>{prompt.status}</span></div>
+              {clarificationJob?.prompts.length ? clarificationJob.prompts.map((prompt) => {
+                const isCurrentPromptApplying = clarificationAction?.promptId === prompt.prompt_id;
+                return (
+                <article key={prompt.prompt_id} className={`list-card compact ${isCurrentPromptApplying ? "is-processing" : ""}`}>
+                  <div className="list-card-header"><strong>{prompt.question}</strong><span>{isCurrentPromptApplying ? "aplicando" : formatClarificationStatus(prompt.status)}</span></div>
                   <p>{prompt.why_ambiguous}</p>
-                  <p><strong>Recommended:</strong> {prompt.recommended_option ?? "None"}</p>
-                  <p className="muted-copy"><strong>Options:</strong> {prompt.options.join(" | ") || "None"}</p>
-                  {prompt.formal_rule ? <p className="muted-copy"><strong>Formal rule:</strong> {prompt.formal_rule}</p> : null}
-                  {prompt.expected_after_state ? <p className="muted-copy"><strong>Expected effect:</strong> {prompt.expected_after_state}</p> : null}
-                  {prompt.affected_stages.length ? <p className="muted-copy"><strong>Rerun stages:</strong> {prompt.affected_stages.join(" -> ")}</p> : null}
-                  {prompt.status === "open" && prompt.recommended_option ? (
+                  <p><strong>Recomendação:</strong> {prompt.recommended_option ? formatClarificationOption(prompt.recommended_option) : "Nenhuma"}</p>
+                  <p className="muted-copy"><strong>Opções:</strong> {prompt.options.map(formatClarificationOption).join(" | ") || "Nenhuma"}</p>
+                  {prompt.formal_rule ? <p className="muted-copy"><strong>Regra formal:</strong> {prompt.formal_rule}</p> : null}
+                  {prompt.expected_after_state ? <p className="muted-copy"><strong>Efeito esperado:</strong> {prompt.expected_after_state}</p> : null}
+                  {prompt.affected_stages.length ? <p className="muted-copy"><strong>Etapas a rerodar:</strong> {prompt.affected_stages.join(" -> ")}</p> : null}
+                  {prompt.resolution_source ? <p className="muted-copy"><strong>Resolvido por:</strong> {prompt.resolution_source}</p> : null}
+                  {prompt.resolution_summary ? <p className="muted-copy"><strong>Resumo da resolução:</strong> {prompt.resolution_summary}</p> : null}
+                  {isCurrentPromptApplying ? (
+                    <div className="status-banner is-neutral compact-banner">
+                      Decisão recebida: {formatClarificationOption(clarificationAction.selectedOption)}. {clarificationAction.phase}
+                    </div>
+                  ) : null}
+                  {prompt.status === "resolved" && !isCurrentPromptApplying ? (
+                    <div className="status-banner is-success compact-banner">
+                      Decisão registrada. Este prompt não precisa de novo clique.
+                    </div>
+                  ) : null}
+                  {prompt.status === "open" && getPromptAnswerOptions(prompt).length ? (
                     <div className="button-row">
-                      <button type="button" className="button-secondary" onClick={() => void handleClarificationAccept(prompt)}>
-                        Accept and rerun affected layers
-                      </button>
+                      {getPromptAnswerOptions(prompt).map((option) => (
+                        <button key={option} type="button" className="button-secondary" onClick={() => void handleClarificationAccept(prompt, option)} disabled={isApplyingClarification}>
+                          {isCurrentPromptApplying && clarificationAction?.selectedOption === option ? "Aplicando..." : option === prompt.recommended_option ? `Aceitar recomendação: ${formatClarificationOption(option)}` : `Escolher: ${formatClarificationOption(option)}`}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {prompt.status === "suppressed" ? (
+                    <div className="status-banner is-warning">
+                      User questioning is disabled for this session, so this unresolved gap was not escalated to you.
                     </div>
                   ) : null}
                 </article>
-              )) : job.ambiguities.length === 0 ? (
+              );}) : job.ambiguities.length === 0 ? (
                 <article className="list-card compact"><p>No unresolved grounding ambiguities were carried into this stage.</p></article>
               ) : job.ambiguities.map((ambiguity) => (
                 <article key={ambiguity.ambiguity_id} className="list-card compact">
@@ -1934,6 +2639,148 @@ function SemanticGroundStepView(props: {
         <div className="page-grid two-col">
           <article className="artifact-block"><div className="artifact-header"><h4>Grounding report</h4></div><ArtifactDisclosure label="View grounding report" content={prettyJson(job.semantic_ground_report)} /></article>
           <article className="artifact-block"><div className="artifact-header"><h4>Semantic ground Prolog</h4></div><ArtifactDisclosure label="View grounding Prolog" content={job.semantic_ground_prolog_content} /></article>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function DecisionListStepView(props: { job: GenerateDecisionListJobResponse | null }) {
+  const { job } = props;
+  if (!job) return <EmptyStepCard title="Decision list has not been generated yet" description="It appears after deterministic answers and materializes KOA Step 7." />;
+  return (
+    <div className="page-grid">
+      <section className="card">
+        <div className="card-header">
+          <h3 className="card-title">Decision list</h3>
+          <p className="card-subtitle">KOA Step 7: explicit decision alternatives ranked from the grounded artifacts instead of collapsing immediately to one sentence.</p>
+        </div>
+        <div className="stats-grid">
+          <div className="stat-card"><span className="summary-label">Alternatives</span><strong>{job.item_count}</strong></div>
+          <div className="stat-card"><span className="summary-label">Recommended</span><strong>{job.recommended_decision_item_id ?? "None"}</strong></div>
+        </div>
+      </section>
+      <section className="card">
+        <div className="page-grid">
+          {job.decision_list.map((item) => (
+            <article key={item.decision_item_id} className="answer-card">
+              <div className="answer-card-header">
+                <h4>{item.rank}. {item.decision_label}</h4>
+                <div className="pill-row">
+                  <span className="pill pill-ok">{item.decision_status}</span>
+                  <span className="pill pill-neutral">{item.decision_level}</span>
+                  <span className="pill pill-neutral">score {item.support_score}</span>
+                </div>
+              </div>
+              <p>{item.summary}</p>
+              <p className="muted-copy"><strong>Supporting signals:</strong> {item.supporting_signals.join(", ") || "None"}</p>
+              <p className="muted-copy"><strong>Missing signals:</strong> {item.missing_signals.join(", ") || "None"}</p>
+              <p className="muted-copy"><strong>Contradictory signals:</strong> {item.contradictory_signals.join(", ") || "None"}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function DecisionExplanationsStepView(props: { job: GenerateDecisionExplanationsJobResponse | null }) {
+  const { job } = props;
+  if (!job) return <EmptyStepCard title="Decision explanations have not been generated yet" description="They appear after the decision list and materialize KOA Step 8." />;
+  return (
+    <div className="page-grid">
+      <section className="card">
+        <div className="card-header">
+          <h3 className="card-title">Alternative explanations</h3>
+          <p className="card-subtitle">KOA Step 8: each decision-list item gets its own explanation grounded in answers, criteria, and evidence.</p>
+        </div>
+        <div className="stats-grid">
+          <div className="stat-card"><span className="summary-label">Explanations</span><strong>{job.explanation_count}</strong></div>
+        </div>
+      </section>
+      <section className="card">
+        <div className="page-grid">
+          {job.explanations.map((item) => (
+            <article key={item.decision_item_id} className="answer-card">
+              <div className="answer-card-header">
+                <h4>{item.decision_label}</h4>
+              </div>
+              <p>{item.short_explanation}</p>
+              <p className="muted-copy">{item.technical_explanation}</p>
+              <p className="muted-copy"><strong>Why not higher:</strong> {item.why_not_higher.join(" | ") || "None"}</p>
+              <p className="muted-copy"><strong>Why not lower:</strong> {item.why_not_lower.join(" | ") || "None"}</p>
+              <div className="page-grid two-col">
+                <article className="artifact-block">
+                  <div className="artifact-header"><h4>Evidence</h4></div>
+                  <div className="page-grid">
+                    {item.supporting_evidences.map((evidence) => (
+                      <article key={evidence.evidence_id} className="list-card compact">
+                        <div className="list-card-header"><strong>{evidence.clause_title}</strong><span>{evidence.contract_id}</span></div>
+                        <p>{evidence.evidence_excerpt}</p>
+                      </article>
+                    ))}
+                  </div>
+                </article>
+                <article className="artifact-block">
+                  <div className="artifact-header"><h4>Cross-artifact trace</h4></div>
+                  <ul className="simple-list">
+                    {item.cross_artifact_trace.map((trace) => <li key={trace}>{trace}</li>)}
+                  </ul>
+                </article>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function DecisionConsistencyStepView(props: { job: GenerateDecisionConsistencyJobResponse | null }) {
+  const { job } = props;
+  if (!job) return <EmptyStepCard title="Decision consistency has not been generated yet" description="It appears after the per-item explanations and materializes KOA Steps 9 and 10." />;
+  return (
+    <div className="page-grid">
+      <section className="card">
+        <div className="card-header">
+          <h3 className="card-title">Consistency</h3>
+          <p className="card-subtitle">KOA Steps 9 and 10: per-item consistency plus the overall consistency status returned with the final decision outputs.</p>
+        </div>
+        <div className="stats-grid">
+          <div className="stat-card"><span className="summary-label">Overall status</span><strong>{job.consistency_status}</strong></div>
+          <div className="stat-card"><span className="summary-label">Recommended item</span><strong>{job.recommended_decision_item_id ?? "None"}</strong></div>
+        </div>
+        <div className="status-banner is-neutral">{job.koa_result_summary}</div>
+      </section>
+      <section className="card">
+        <div className="page-grid two-col">
+          <article className="artifact-block">
+            <div className="artifact-header"><h4>KOA return package</h4></div>
+            <p><strong>Intent summary:</strong> {job.user_intent.summary}</p>
+            <p><strong>Requested outputs:</strong> {job.user_intent.requested_outputs.join(", ") || "None"}</p>
+            <p><strong>Decision policies:</strong> {job.user_intent.decision_policies.join(" | ") || "None"}</p>
+            <p><strong>Result path:</strong> {job.koa_result_path}</p>
+          </article>
+          <article className="artifact-block">
+            <div className="artifact-header"><h4>Returned artifacts</h4></div>
+            <p><strong>Decision list items:</strong> {job.decision_list.length}</p>
+            <p><strong>Item explanations:</strong> {job.item_explanations.length}</p>
+            <p><strong>Consistency checks:</strong> {job.item_consistency.length}</p>
+            <p><strong>Recommended decision:</strong> {job.recommended_decision_item_id ?? "None"}</p>
+          </article>
+        </div>
+      </section>
+      <section className="card">
+        <div className="page-grid">
+          {job.item_consistency.map((item) => (
+            <article key={item.decision_item_id} className="list-card">
+              <div className="list-card-header"><strong>{item.decision_label}</strong><span>{item.consistency_verdict}</span></div>
+              <p><strong>Score:</strong> {item.consistency_score}</p>
+              <p><strong>Checks passed:</strong> {item.checks_passed.join(", ") || "None"}</p>
+              <p><strong>Checks failed:</strong> {item.checks_failed.join(", ") || "None"}</p>
+              <p><strong>Open gaps:</strong> {item.unresolved_gap_ids.join(", ") || "None"}</p>
+            </article>
+          ))}
         </div>
       </section>
     </div>

@@ -15,7 +15,9 @@ class SessionCreateRequest(BaseModel):
     api_key: str = Field(default="", description="Plain API key captured in the Phase 1 UI.")
     llm_model: str | None = None
     user_information_needs: str = Field(min_length=1)
+    decision_policies: str | None = None
     case_name: str | None = None
+    allow_user_clarifications: bool = True
 
 
 class ClarificationCommitment(BaseModel):
@@ -37,8 +39,10 @@ class SessionReadResponse(BaseModel):
     provider: ProviderName
     llm_model: str | None = None
     user_information_needs: str
+    decision_policies: str | None = None
     case_name: str | None = None
     has_api_key: bool
+    allow_user_clarifications: bool = True
     created_at: datetime
     clarification_commitments: list[ClarificationCommitment] = Field(default_factory=list)
 
@@ -48,8 +52,10 @@ class SessionRecord(BaseModel):
     provider: ProviderName
     llm_model: str | None = None
     user_information_needs: str
+    decision_policies: str | None = None
     case_name: str | None = None
     api_key: str = ""
+    allow_user_clarifications: bool = True
     created_at: datetime
     clarification_commitments: list[ClarificationCommitment] = Field(default_factory=list)
 
@@ -64,7 +70,9 @@ class SessionCreateResponse(BaseModel):
     llm_model: str | None = None
     case_name: str | None = None
     user_information_needs_preview: str
+    decision_policies: str | None = None
     has_api_key: bool
+    allow_user_clarifications: bool = True
     created_at: datetime
     clarification_commitments: list[ClarificationCommitment] = Field(default_factory=list)
 

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -64,6 +65,7 @@ class SemanticRequirementQuestion(BaseModel):
     question: str
     intent: str
     source: str
+    target_concepts: list[str] = Field(default_factory=list)
     target_entity_ids: list[str] = Field(default_factory=list)
     target_relation_ids: list[str] = Field(default_factory=list)
     target_condition_ids: list[str] = Field(default_factory=list)
@@ -72,6 +74,9 @@ class SemanticRequirementQuestion(BaseModel):
 class SemanticRequirementsRequest(BaseModel):
     session_id: str
     onboarding_job_id: str
+    base_ontology_id: str | None = None
+    ontology_bootstrap_job_id: str | None = None
+    ufo_projection_job_id: str | None = None
 
 
 class SemanticRequirementsJobResponse(BaseModel):
@@ -79,6 +84,9 @@ class SemanticRequirementsJobResponse(BaseModel):
     status: JobStatus
     session_id: str
     onboarding_job_id: str
+    base_ontology_id: str | None = None
+    ontology_bootstrap_job_id: str | None = None
+    ufo_projection_job_id: str | None = None
     created_at: datetime
     completed_at: datetime | None = None
     artifact_directory: str
@@ -94,3 +102,4 @@ class SemanticRequirementsJobResponse(BaseModel):
     generic_notes: list[str] = Field(default_factory=list)
     bndes_specific_notes: list[str] = Field(default_factory=list)
     heuristic_notes: list[str] = Field(default_factory=list)
+    formal_context_summary: dict[str, Any] = Field(default_factory=dict)

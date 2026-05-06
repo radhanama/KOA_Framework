@@ -47,6 +47,17 @@ class DomainPolicyService:
             source="default",
         ),
         DomainPolicyItem(
+            policy_key="indirect_evidence_inference",
+            label="Indirect evidence inference",
+            description="Whether contextual or indirect evidence can count when the contract does not state a criterion explicitly.",
+            resolution_kind="scope_rule",
+            selected_option="strict_only",
+            allowed_options=["strict_only", "allow_contextual_support", "allow_contextual_inference"],
+            formal_rule="indirect or contextual evidence counts only when explicitly allowed by the analyst for this case",
+            source="default",
+            rationale="Conservative default to avoid over-inferring cybersecurity conclusions from generic contractual language.",
+        ),
+        DomainPolicyItem(
             policy_key="conflict_resolution_priority",
             label="Conflict resolution priority",
             description="How the framework should behave when supportive and restrictive evidence coexist.",

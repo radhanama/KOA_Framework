@@ -53,6 +53,8 @@ class KnowledgeBaseEvidence(BaseModel):
     source_name: str
     evidence_excerpt: str
     matched_terms: list[str] = Field(default_factory=list)
+    matched_score: float = 0.0
+    match_profile: str = "heuristic"
 
 
 class KnowledgeBaseDocument(BaseModel):

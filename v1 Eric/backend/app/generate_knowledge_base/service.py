@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from pathlib import Path
+import unicodedata
 from uuid import uuid4
 
 from app.core.io_utils import ensure_directory, read_json, write_json
@@ -24,6 +25,81 @@ from app.knowledge_base.schemas import (
 
 
 class GenerateKnowledgeBaseService:
+    GENERIC_TERMS = {
+        "criterion",
+        "information",
+        "security",
+        "contract",
+        "contracts",
+        "service",
+        "services",
+        "support",
+        "data",
+        "access",
+        "critical",
+        "process",
+        "allow",
+        "grant",
+        "provide",
+        "system",
+        "resources",
+        "question",
+        "assessment",
+        "case",
+        "framework",
+        "bndes",
+        "needs",
+        "user",
+        "semantic",
+        "contrato",
+        "contratos",
+        "contratada",
+        "contratado",
+        "contratante",
+        "servico",
+        "servicos",
+        "prestador",
+        "fornecedor",
+        "banco",
+        "obrigacoes",
+        "obrigacao",
+        "disposicoes",
+        "finais",
+        "penalidades",
+        "gestao",
+        "execucao",
+        "fornecimento",
+        "manter",
+        "tratar",
+        "verificar",
+        "acesso",
+        "dados",
+        "algum",
+        "alguma",
+        "para",
+        "como",
+        "havera",
+        "tera",
+        "previsao",
+        "contratual",
+        "prestado",
+        "pretende",
+        "envolva",
+    }
+    GENERIC_CLAUSE_TITLE_MARKERS = (
+        "vigencia",
+        "pagamento",
+        "equilibrio",
+        "economico",
+        "financeiro",
+        "preco",
+        "preÃ§os",
+        "reajuste",
+        "obrigacoes",
+        "disposicoes finais",
+        "penalidades",
+    )
+
     def __init__(
         self,
         execute_onboarding_service: ExecuteOnboardingService,
@@ -70,8 +146,8 @@ class GenerateKnowledgeBaseService:
         knowledge_base_path = knowledge_base_dir / "knowledge_base.json"
 
         notes = [
-            "Phase 4 knowledge base keeps contracts, criteria and evidence links in a simple persisted JSON document.",
-            "Evidence matching is heuristic and based on semantic bridge tags, aliases and target concepts.",
+            "A base de conhecimento consolida contratos, criterios e evidencias em um documento JSON persistido.",
+            "O matching de evidencias agora usa os termos do bridge, aliases, conceitos alvo e condicoes formais extraidas do user need e dos artefatos formais.",
         ]
         manifest = KnowledgeBaseManifest(
             knowledge_base_id=knowledge_base_id,
@@ -141,16 +217,20 @@ class GenerateKnowledgeBaseService:
             link_by_clause_id = {link.clause_id: link for link in source_links.links}
 
             for criterion in criteria:
-                matched_count = 0
-                terms = self._extract_terms(criterion)
-                if not terms:
+                term_profile = self._build_term_profile(criterion)
+                if not any(term_profile.values()):
                     continue
+                candidate_evidences: list[KnowledgeBaseEvidence] = []
                 for clause in contract_model.clauses:
-                    matched_terms = self._find_matched_terms(clause.text, terms)
-                    if not matched_terms:
+                    matched_terms, matched_score, match_profile = self._score_clause_match(
+                        clause_title=clause.title,
+                        clause_text=clause.text,
+                        term_profile=term_profile,
+                    )
+                    if not matched_terms or matched_score < 2.4:
                         continue
                     link = link_by_clause_id.get(clause.clause_id)
-                    evidences.append(
+                    candidate_evidences.append(
                         KnowledgeBaseEvidence(
                             evidence_id=f"{criterion.criterion_id}:{contract_model.contract_id}:{clause.clause_id}",
                             criterion_id=criterion.criterion_id,
@@ -163,34 +243,107 @@ class GenerateKnowledgeBaseService:
                                 link.evidence_excerpt if link else clause.evidence_excerpt
                             ),
                             matched_terms=matched_terms,
+                            matched_score=round(matched_score, 2),
+                            match_profile=match_profile,
                         )
                     )
-                    matched_count += 1
-                    if matched_count >= 3:
-                        break
+                candidate_evidences.sort(
+                    key=lambda item: (item.matched_score, len(item.matched_terms)),
+                    reverse=True,
+                )
+                evidences.extend(candidate_evidences[:3])
         return evidences
 
-    def _extract_terms(self, criterion) -> list[str]:
-        candidates = (
-            criterion.target_concepts
-            + criterion.topic_tags
-            + criterion.action_tags
-            + criterion.aliases
-            + [criterion.label, criterion.intent]
-        )
-        terms: list[str] = []
-        for candidate in candidates:
-            for raw_term in candidate.replace("/", " ").replace("-", " ").split():
-                normalized = self._normalize(raw_term)
-                if len(normalized) < 4:
-                    continue
-                if normalized not in terms:
-                    terms.append(normalized)
-        return terms
+    def _build_term_profile(self, criterion) -> dict[str, list[str]]:
+        return {
+            "concept_terms": self._normalize_terms(criterion.target_concepts),
+            "topic_terms": self._normalize_terms(criterion.topic_tags),
+            "action_terms": self._normalize_terms(criterion.action_tags),
+            "alias_phrases": self._normalize_phrases(criterion.aliases),
+        }
 
-    def _find_matched_terms(self, text: str, terms: list[str]) -> list[str]:
-        normalized_text = self._normalize(text)
-        return [term for term in terms if term in normalized_text][:5]
+    def _score_clause_match(
+        self,
+        *,
+        clause_title: str,
+        clause_text: str,
+        term_profile: dict[str, list[str]],
+    ) -> tuple[list[str], float, str]:
+        normalized_title = self._normalize(clause_title)
+        normalized_text = self._normalize(f"{clause_title} {clause_text}")
+        matched_terms: list[str] = []
+        score = 0.0
+        strong_hit = False
+
+        for phrase in term_profile["alias_phrases"]:
+            if phrase and phrase in normalized_text:
+                matched_terms.append(phrase)
+                score += 3.0
+                strong_hit = True
+                if phrase in normalized_title:
+                    score += 0.8
+
+        for term in term_profile["concept_terms"]:
+            if term and term in normalized_text:
+                matched_terms.append(term)
+                score += 1.4
+                if term in normalized_title:
+                    score += 0.5
+
+        for term in term_profile["topic_terms"]:
+            if term and term in normalized_text:
+                matched_terms.append(term)
+                score += 1.1
+                if term in normalized_title:
+                    score += 0.4
+
+        for term in term_profile["action_terms"]:
+            if term and term in normalized_text:
+                matched_terms.append(term)
+                score += 0.9
+                if term in normalized_title:
+                    score += 0.3
+
+        generic_title = any(marker in normalized_title for marker in self.GENERIC_CLAUSE_TITLE_MARKERS)
+        if generic_title and not strong_hit and score < 3.0:
+            score -= 1.2
+
+        deduped_terms = []
+        for term in matched_terms:
+            if term not in deduped_terms:
+                deduped_terms.append(term)
+
+        if score >= 4.0:
+            match_profile = "strong_semantic_match"
+        elif score >= 2.4:
+            match_profile = "moderate_semantic_match"
+        else:
+            match_profile = "weak_semantic_match"
+
+        return deduped_terms[:8], score, match_profile
+
+    def _normalize_terms(self, values: list[str]) -> list[str]:
+        normalized_terms: list[str] = []
+        for value in values:
+            for token in value.replace("/", " ").replace("-", " ").split():
+                normalized = self._normalize(token).strip()
+                if len(normalized) < 4 or normalized in self.GENERIC_TERMS:
+                    continue
+                if normalized not in normalized_terms:
+                    normalized_terms.append(normalized)
+        return normalized_terms
+
+    def _normalize_phrases(self, values: list[str]) -> list[str]:
+        normalized_phrases: list[str] = []
+        for value in values:
+            normalized = " ".join(self._normalize(value).split()).strip()
+            if len(normalized) < 6:
+                continue
+            if normalized not in normalized_phrases:
+                normalized_phrases.append(normalized)
+        return normalized_phrases
 
     def _normalize(self, value: str) -> str:
-        return "".join(character.lower() if character.isalnum() else " " for character in value)
+        normalized_value = unicodedata.normalize("NFKD", value)
+        ascii_like = "".join(character for character in normalized_value if not unicodedata.combining(character))
+        return "".join(character.lower() if character.isalnum() else " " for character in ascii_like)

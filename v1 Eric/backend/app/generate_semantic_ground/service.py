@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from pathlib import Path
+import unicodedata
 from uuid import uuid4
 
 from app.core.io_utils import ensure_directory, read_json, write_json
@@ -123,7 +124,7 @@ class GenerateSemanticGroundService:
             satisfied = [item.condition_id for item in assessments_for_criterion if item.status == "satisfied"]
             missing = [item.condition_id for item in assessments_for_criterion if item.status == "missing"]
             contradictory = [
-                item.condition_id for item in assessments_for_criterion if item.status == "contradicted"
+                item.condition_id for item in assessments_for_criterion if item.status == "conflicted"
             ]
             grounding_verdict = self._resolve_grounding_verdict(
                 assessments_for_criterion,
@@ -164,7 +165,7 @@ class GenerateSemanticGroundService:
         semantic_ground_prolog_path = job_dir / "semantic_ground.pl"
         semantic_ground_report_path = job_dir / "semantic_ground_report.json"
         notes = [
-            "Semantic ground now evaluates explicit semantic conditions and records which conditions were satisfied, missing, or contradictory.",
+            "O semantic ground agora avalia condições semânticas explícitas e registra quais condições foram satisfeitas, faltantes ou conflitantes.",
             "Ambiguities from semantic unpacking are propagated here so the user can see which grounding gaps still need clarification.",
         ]
         semantic_ground_payload = {
@@ -246,44 +247,95 @@ class GenerateSemanticGroundService:
     ) -> SemanticGroundConditionAssessment:
         matched_evidence_ids: list[str] = []
         matched_terms: list[str] = []
-        lower_terms = [term.lower() for term in bridge_condition.evidence_terms]
-        negative_markers = ("not", "without", "except", "forbidden", "prohibited", "vedada", "vedado")
-        remote_markers = ("remote", "vpn", "administrator", "admin", "administrative")
+        lower_terms = [self._normalize_text(term) for term in bridge_condition.evidence_terms]
+        negative_markers = (
+            "not authorized",
+            "without access",
+            "except",
+            "forbidden",
+            "prohibited",
+            "vedada",
+            "vedado",
+            "nao autorizado",
+            "nao permite",
+            "sem acesso",
+            "exceto",
+            "proibido",
+            "proibida",
+        )
+        remote_markers = ("remote", "vpn", "administrator", "admin", "administrative", "remoto", "administrador", "administrativo")
 
         contradiction_found = False
         equivalence_used = False
+        strongest_score = 0.0
         for evidence in evidences:
-            haystack = f"{evidence.clause_title} {evidence.evidence_excerpt} {' '.join(evidence.matched_terms)}".lower()
+            haystack = self._normalize_text(
+                f"{evidence.clause_title} {evidence.evidence_excerpt} {' '.join(evidence.matched_terms)}"
+            )
             local_matches = [term for term in lower_terms if term and term in haystack]
+            evidence_score = float(getattr(evidence, "matched_score", 0.0) or 0.0)
+            evidence_profile = str(getattr(evidence, "match_profile", "heuristic"))
             if (
                 not local_matches
-                and bridge_condition.predicate == "privileged_access"
+                and "privileged_access" in bridge_condition.predicate
                 and self._policy_option(policy_snapshot, "remote_admin_equivalence") != "not_equivalent"
                 and any(marker in haystack for marker in remote_markers)
             ):
                 local_matches = ["remote_admin_equivalence"]
                 equivalence_used = True
+                evidence_score = max(evidence_score, 2.8)
             if not local_matches:
                 continue
             matched_evidence_ids.append(evidence.evidence_id)
             matched_terms.extend(local_matches)
-            if any(marker in haystack for marker in negative_markers) and bridge_condition.expected_value == "present":
+            strongest_score = max(strongest_score, evidence_score)
+            if (
+                evidence_score >= 2.8
+                and any(marker in haystack for marker in negative_markers)
+                and bridge_condition.expected_value == "present"
+                and evidence_profile != "weak_semantic_match"
+            ):
                 contradiction_found = True
 
-        if contradiction_found:
-            status = "contradicted"
-            explanation = (
-                "The condition matched lexical evidence, but the surrounding evidence also contained negative or restrictive markers."
-            )
-        elif matched_evidence_ids:
+        conflict_policy = self._policy_option(policy_snapshot, "conflict_resolution_priority")
+        indirect_policy = self._policy_option(policy_snapshot, "indirect_evidence_inference")
+
+        if contradiction_found and strongest_score >= 2.8:
+            if conflict_policy == "prefer_supportive_evidence":
+                status = "satisfied"
+                explanation = (
+                    "The condition found conflicting signals, but the current domain policy prefers supportive evidence when conflict remains unresolved."
+                )
+            elif conflict_policy == "prefer_restrictive_evidence":
+                status = "missing"
+                explanation = (
+                    "The condition found conflicting signals, and the current domain policy prefers restrictive evidence until stronger support appears."
+                )
+            else:
+                status = "conflicted"
+                explanation = (
+                    "The condition found strong supporting evidence, but the same evidence context also contained restrictive markers, so the issue remains semantically conflicted."
+                )
+        elif matched_evidence_ids and strongest_score >= 2.4:
             status = "satisfied"
             explanation = (
-                "The condition found supporting evidence in the knowledge base and can be grounded."
+                "The condition found sufficiently specific supporting evidence in the knowledge base and can be grounded."
             )
             if equivalence_used:
                 explanation = (
                     f"{explanation} A domain-policy equivalence was used via "
                     f"'{self._policy_option(policy_snapshot, 'remote_admin_equivalence')}'."
+                )
+        elif matched_evidence_ids:
+            if indirect_policy == "allow_contextual_inference":
+                status = "satisfied"
+                explanation = (
+                    "The condition found indirect but contextually relevant evidence, and the current domain policy allows contextual inference for this case."
+                )
+            else:
+                status = "weak_match"
+                explanation = (
+                    "The knowledge base found only weak or generic evidence for this condition, so the framework cannot safely ground it yet."
                 )
         else:
             status = "missing"
@@ -295,7 +347,19 @@ class GenerateSemanticGroundService:
             predicate=bridge_condition.predicate,
             expected_value=bridge_condition.expected_value,
             status=status,
-            assessment_basis="policy_equivalence" if equivalence_used else "heuristic_match",
+            assessment_basis=(
+                "policy_equivalence"
+                if equivalence_used
+                else "policy_conflict_resolution"
+                if contradiction_found and status == "satisfied" and conflict_policy == "prefer_supportive_evidence"
+                else "semantic_match"
+                if status == "satisfied"
+                else "weak_semantic_match"
+                if status == "weak_match"
+                else "conflict_detection"
+                if status == "conflicted"
+                else "heuristic_match"
+            ),
             matched_evidence_ids=matched_evidence_ids[:5],
             matched_terms=sorted(set(matched_terms))[:10],
             explanation=explanation,
@@ -308,12 +372,14 @@ class GenerateSemanticGroundService:
         *,
         evidence_count: int,
     ) -> str:
-        if any(item.status == "contradicted" for item in assessments):
+        if any(item.status == "conflicted" for item in assessments):
             return "contradictory"
         if assessments and all(item.status == "satisfied" for item in assessments):
             return "grounded"
         if any(item.status == "satisfied" for item in assessments):
             return "partially_grounded"
+        if any(item.status == "weak_match" for item in assessments):
+            return "underspecified"
         if evidence_count > 0:
             return "underspecified"
         return "ungrounded"
@@ -368,18 +434,18 @@ class GenerateSemanticGroundService:
                         criterion_id=criterion.criterion_id,
                         gap_type="threshold_gap",
                         severity="high",
-                        description="The final classification depends on how the framework defines high cybersecurity criticality.",
-                        why_it_blocks_closure="Without an explicit threshold policy, the framework cannot close the final classification with full semantic confidence.",
+                        description="A classificação final depende de como o framework define alta criticidade cibernética.",
+                        why_it_blocks_closure="Sem uma política explícita de threshold, o framework não consegue fechar a classificação final com confiança semântica plena.",
                         policy_key=threshold_item.policy_key,
-                        suggested_question="For this case, what should count as high cybersecurity criticality?",
+                        suggested_question="Neste caso, o que deve contar como alta criticidade cibernética?",
                         suggested_options=threshold_item.allowed_options,
                         recommended_option=threshold_item.selected_option,
-                        expected_after_state="The grounding layer can classify contracts under an explicit high-criticality threshold.",
+                        expected_after_state="A camada de grounding poderá classificar contratos usando um threshold explícito de alta criticidade.",
                         affected_stages=["semantic_ground", "epistemic_clarification_cycle", "answers", "qna"],
                     )
                 )
 
-        if any(item.status == "contradicted" for item in assessments):
+        if any(item.status == "conflicted" for item in assessments):
             conflict_item = self.domain_policy_service.get_item(policy_snapshot, "conflict_resolution_priority")
             if conflict_item is not None:
                 gaps.append(
@@ -388,18 +454,18 @@ class GenerateSemanticGroundService:
                         criterion_id=criterion.criterion_id,
                         gap_type="conflict_gap",
                         severity="high",
-                        description="Supportive and restrictive evidence coexist for the same semantic condition.",
-                        why_it_blocks_closure="The framework needs an explicit conflict-resolution rule before treating the verdict as semantically closed.",
+                        description="Evidências favoráveis e restritivas coexistem para a mesma condição semântica.",
+                        why_it_blocks_closure="O framework precisa de uma regra explícita de resolução de conflito antes de tratar o veredito como semanticamente fechado.",
                         policy_key=conflict_item.policy_key,
-                        suggested_question="When supportive and restrictive evidence coexist, how should the framework resolve the conflict?",
+                        suggested_question="Quando evidências favoráveis e restritivas coexistem, como o framework deve resolver o conflito?",
                         suggested_options=conflict_item.allowed_options,
                         recommended_option=conflict_item.selected_option,
-                        expected_after_state="The grounding layer can resolve contradictory signals using an explicit policy rule.",
+                        expected_after_state="A camada de grounding poderá resolver sinais contraditórios usando uma regra de política explícita.",
                         affected_stages=["semantic_ground", "epistemic_clarification_cycle", "answers", "qna"],
                     )
                 )
 
-        if evidences and any(item.status == "missing" and item.predicate == "privileged_access" for item in assessments):
+        if evidences and any(item.status in {"missing", "weak_match"} and item.predicate == "privileged_access" for item in assessments):
             equivalence_item = self.domain_policy_service.get_item(policy_snapshot, "remote_admin_equivalence")
             if equivalence_item is not None:
                 gaps.append(
@@ -408,13 +474,34 @@ class GenerateSemanticGroundService:
                         criterion_id=criterion.criterion_id,
                         gap_type="equivalence_gap",
                         severity="medium",
-                        description="The evidence may describe remote or operational access without stating privileged access explicitly.",
-                        why_it_blocks_closure="The framework needs to know whether remote administrative activity should count as privileged access in this case.",
+                        description="A evidência pode descrever acesso remoto ou operacional sem declarar acesso privilegiado explicitamente.",
+                        why_it_blocks_closure="O framework precisa saber se atividade administrativa remota deve contar como acesso privilegiado neste caso.",
                         policy_key=equivalence_item.policy_key,
-                        suggested_question="Should remote administrative access count as privileged access for cybersecurity criticality in this case?",
+                        suggested_question="Neste caso, acesso administrativo remoto deve contar como acesso privilegiado para criticidade cibernética?",
                         suggested_options=equivalence_item.allowed_options,
                         recommended_option=equivalence_item.selected_option,
-                        expected_after_state="The grounding layer can treat remote administrative activity as equivalent, partial, or non-equivalent to privileged access.",
+                        expected_after_state="A camada de grounding poderá tratar atividade administrativa remota como equivalente, parcialmente equivalente ou não equivalente a acesso privilegiado.",
+                        affected_stages=["semantic_ground", "epistemic_clarification_cycle", "answers", "qna"],
+                    )
+                )
+
+        if evidences and any(item.status == "weak_match" for item in assessments):
+            indirect_item = self.domain_policy_service.get_item(policy_snapshot, "indirect_evidence_inference")
+            if indirect_item is not None:
+                gaps.append(
+                    SemanticGroundGap(
+                        gap_id=f"gap:{criterion.criterion_id}:indirect_evidence_inference",
+                        criterion_id=criterion.criterion_id,
+                        gap_type="evidence_gap",
+                        severity="medium",
+                        description="O framework encontrou apenas evidência fraca ou contextual para este critério.",
+                        why_it_blocks_closure="A evidência atual é genérica demais para fechar o critério com segurança, salvo se o analista permitir inferência contextual explicitamente.",
+                        policy_key=indirect_item.policy_key,
+                        suggested_question="Neste caso, evidência fraca mas contextualmente alinhada deve contar para este critério?",
+                        suggested_options=indirect_item.allowed_options,
+                        recommended_option=indirect_item.selected_option,
+                        needs_user_input=True,
+                        expected_after_state="A camada de grounding poderá manter o critério aberto ou aceitar evidência contextual sob decisão explícita do analista.",
                         affected_stages=["semantic_ground", "epistemic_clarification_cycle", "answers", "qna"],
                     )
                 )
@@ -426,10 +513,13 @@ class GenerateSemanticGroundService:
                     criterion_id=criterion.criterion_id,
                     gap_type="evidence_gap",
                     severity="medium",
-                    description="The current contract evidence is insufficient to satisfy the required semantic conditions.",
-                    why_it_blocks_closure="The framework cannot prove the criterion because the relevant contract passages have not been found or do not exist in the current source set.",
-                    needs_user_input=False,
-                    expected_after_state="Additional evidence or additional source types would be needed to close this criterion formally.",
+                    description="A evidência contratual atual é insuficiente para satisfazer as condições semânticas requeridas.",
+                    why_it_blocks_closure="O framework não consegue provar o critério porque as passagens contratuais relevantes não foram encontradas ou não existem no conjunto de fontes atual.",
+                    needs_user_input=True,
+                    suggested_question=f"Para o critério {criterion.criterion_id}, a ausência de evidência contratual deve ser tratada como resposta negativa ou como lacuna que exige novas fontes?",
+                    suggested_options=["treat_as_negative", "require_additional_sources", "keep_insufficient"],
+                    recommended_option="keep_insufficient",
+                    expected_after_state="A camada de grounding poderá diferenciar ausência de evidência, resposta negativa e necessidade de novas fontes.",
                     affected_stages=["semantic_ground", "knowledge_base"],
                 )
             )
@@ -441,10 +531,13 @@ class GenerateSemanticGroundService:
                     criterion_id=criterion.criterion_id,
                     gap_type="formalization_gap",
                     severity="medium",
-                    description="The criterion does not yet have a fully evaluable formal condition set.",
-                    why_it_blocks_closure="Without explicit conditions, the framework cannot prove satisfaction or failure in a theory-driven way.",
-                    needs_user_input=False,
-                    expected_after_state="The semantic bridge should emit explicit conditions for this criterion before grounding is rerun.",
+                    description="O critério ainda não possui um conjunto de condições formais plenamente avaliável.",
+                    why_it_blocks_closure="Sem condições explícitas, o framework não consegue provar satisfação ou falha de modo orientado por teoria.",
+                    needs_user_input=True,
+                    suggested_question=f"Para o critério {criterion.criterion_id}, qual condição formal deve ser exigida antes de rerodar o grounding?",
+                    suggested_options=["requires_sensitive_information_evidence", "requires_privileged_access_evidence", "requires_critical_process_support", "requires_audit_right", "requires_subcontracting_rule", "keep_formalization_open"],
+                    recommended_option="keep_formalization_open",
+                    expected_after_state="A semantic bridge deverá emitir ou preservar uma condição formal explícita antes de rerodar o grounding.",
                     affected_stages=["semantic_bridge", "semantic_ground"],
                 )
             )
@@ -495,6 +588,11 @@ class GenerateSemanticGroundService:
             )
             for item in policy_snapshot.items
         ]
-        return "% Semantic ground generated by the v1 framework\n" + "\n".join(
+        return "% Semantic ground generated by the v3 framework\n" + "\n".join(
             policy_lines + link_lines + assessment_lines + gap_lines
         ) + "\n"
+
+    def _normalize_text(self, value: str) -> str:
+        normalized_value = unicodedata.normalize("NFKD", value)
+        ascii_like = "".join(character for character in normalized_value if not unicodedata.combining(character))
+        return "".join(character.lower() if character.isalnum() else " " for character in ascii_like)

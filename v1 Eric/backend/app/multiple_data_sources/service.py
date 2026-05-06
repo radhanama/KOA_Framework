@@ -23,6 +23,9 @@ class MultipleDataSourcesService:
     def list_sources(self) -> list[SourceRecord]:
         return self.registry.list_sources()
 
+    def get_source(self, source_id: str) -> SourceRecord | None:
+        return self.registry.get(source_id)
+
     def register_source(self, payload: RegisterSourceRequest) -> SourceRecord:
         return self.registry.upsert(name=payload.name.strip(), path=payload.path.strip())
 

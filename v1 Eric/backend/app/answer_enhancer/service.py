@@ -198,7 +198,9 @@ class AnswerEnhancerService:
         catalog = self.list_models(provider)
         if preferred_model and preferred_model.strip():
             selected = preferred_model.strip()
-            return [selected, *[item for item in catalog if item != selected]]
+            # Respect the user's explicit selection. Do not silently upgrade or downgrade
+            # to a different model when a preferred model was chosen in the UI.
+            return [selected]
         return catalog
 
     def _call_provider(

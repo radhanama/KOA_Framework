@@ -57,13 +57,13 @@ class GenerateSemanticBridgeService:
         semantic_bridge_path = job_dir / "semantic_bridge.json"
 
         generic_notes = [
-            "The bridge is generated from semantic requirements, not yet from a full knowledge base.",
+            "O bridge e gerado a partir dos requisitos semanticos enriquecidos por user need, ontologia, bootstrap e projecao UFO.",
         ]
         bndes_specific_notes = [
-            "Topic tags and aliases were initialized with BNDES contract risk heuristics derived from v0.",
+            "Hotspots BNDES entram como vocabulario de dominio e fallback, nao como prova conclusiva.",
         ]
         heuristic_notes = [
-            "Criteria and signatures are heuristic in this phase and will be refined later.",
+            "As assinaturas ainda usam aliases e termos auxiliares, mas cada criterio preserva seus conceitos e condicoes alvo explicitamente.",
         ]
 
         payload_dict = {

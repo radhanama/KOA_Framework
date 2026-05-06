@@ -1,5 +1,6 @@
 import json
 from datetime import datetime, timezone
+import unicodedata
 from uuid import uuid4
 
 from app.answer_enhancer.service import AnswerEnhancerService
@@ -81,6 +82,7 @@ class GenerateAnswersService:
         knowledge_base = self.knowledge_base_service.get_knowledge_base(payload.knowledge_base_id)
         if knowledge_base is None:
             raise ValueError(f"Knowledge base '{payload.knowledge_base_id}' was not found.")
+        manifest = knowledge_base.manifest
 
         competency_job = self.competency_questions_service.get_job(payload.competency_questions_job_id)
         if competency_job is None:
@@ -110,6 +112,7 @@ class GenerateAnswersService:
         answers = self._build_answers(
             questions=competency_job.questions,
             knowledge_base=knowledge_base,
+            onboarding_job_id=manifest.onboarding_job_id,
             session_text=session.user_information_needs,
             semantic_ground_job=semantic_ground_job,
             formal_artifacts=[
@@ -123,7 +126,6 @@ class GenerateAnswersService:
             ],
         )
 
-        manifest = knowledge_base.manifest
         job_id = str(uuid4())
         job_dir = ensure_directory(self.jobs_dir / job_id)
         answers_path = job_dir / "answers.json"
@@ -200,16 +202,16 @@ class GenerateAnswersService:
                 ]
 
         generic_notes = [
-            "Answers are generated from persisted competency questions, knowledge base evidence and the current user information needs session.",
-            "The flow is framework-generic because it only depends on upstream artifacts, not on the BNDES case structure itself.",
+            "As respostas são geradas a partir das perguntas de competência persistidas, das evidências da base de conhecimento e da sessão atual de necessidades informacionais.",
+            "O fluxo é genérico como framework porque depende dos artefatos upstream, não de uma estrutura fixa exclusiva do caso BNDES.",
         ]
         bndes_specific_notes = [
-            "Answer summaries emphasize BNDES contract concerns recurring in the migrated v0 material, such as audit, LGPD, penalties and critical services.",
+            "Os resumos enfatizam preocupações contratuais recorrentes do BNDES, como auditoria, LGPD, penalidades e serviços críticos.",
         ]
         heuristic_notes = [
-            "Answer status and user-need alignment are computed heuristically from evidence counts and token overlap.",
-            "No contradiction resolution or final legal interpretation is performed in this phase.",
-            "When enabled, the LLM enhancer rewrites the deterministic answer in more natural language but does not replace the evidence-backed result.",
+            "O status da resposta e o alinhamento com a necessidade do usuário são calculados heuristicamente a partir da contagem de evidências e da sobreposição de termos.",
+            "Nenhuma interpretação jurídica final é realizada nesta fase.",
+            "Quando habilitada, a LLM reescreve a resposta determinística em linguagem mais natural, mas não substitui o resultado apoiado em evidência.",
         ]
 
         artifact_payload = {
@@ -484,6 +486,7 @@ class GenerateAnswersService:
         self,
         questions,
         knowledge_base,
+        onboarding_job_id: str,
         session_text: str,
         semantic_ground_job,
         formal_artifacts: list[str],
@@ -497,39 +500,62 @@ class GenerateAnswersService:
                 links_by_criterion.setdefault(link.criterion_id, []).append(link)
 
         answers: list[GeneratedAnswerArtifact] = []
+        all_contract_ids = [contract.contract_id for contract in knowledge_base.contracts]
         for question in questions:
             evidences = evidences_by_criterion.get(question.criterion_id, [])[:3]
             ground_links = links_by_criterion.get(question.criterion_id, [])
+            fallback_hits = []
+            if not evidences:
+                fallback_hits = self._retrieve_contract_clause_hits(
+                    onboarding_job_id=onboarding_job_id,
+                    contract_ids=question.contracts_covered or all_contract_ids,
+                    question=question.question,
+                )[:3]
             answer_status = self._resolve_answer_status(
-                evidence_count=len(evidences),
+                evidence_count=len(evidences) or len(fallback_hits),
                 grounding_verdict=ground_links[0].grounding_verdict if ground_links else None,
             )
             user_need_alignment = self._resolve_alignment(
                 session_text=session_text,
                 question_text=question.question,
             )
-            contracts = list(dict.fromkeys([evidence.contract_id for evidence in evidences]))
+            contracts = list(dict.fromkeys([evidence.contract_id for evidence in evidences])) or list(
+                dict.fromkeys([evidence["contract_id"] for evidence in fallback_hits])
+            )
 
             if evidences:
                 answer_summary = (
-                    f"{len(evidences)} evidence item(s) were found across {len(contracts)} contract(s) "
-                    f"to answer the question about {question.intent.lower()}."
+                    f"{len(evidences)} evidência(s) foram encontradas em {len(contracts)} contrato(s) "
+                    f"para responder à pergunta sobre {question.intent.lower()}."
                 )
                 rationale = (
-                    f"The answer uses the knowledge base generated earlier and reuses clauses already linked "
-                    f"to criterion {question.criterion_id}."
+                    f"A resposta usa a base de conhecimento gerada anteriormente e reutiliza cláusulas já vinculadas "
+                    f"ao critério {question.criterion_id}."
                 )
                 if ground_links:
                     rationale = (
-                        f"{rationale} The semantic ground classified this criterion as "
+                        f"{rationale} O semantic ground classificou este critério como "
+                        f"{ground_links[0].grounding_verdict.replace('_', ' ')}."
+                    )
+            elif fallback_hits:
+                answer_summary = (
+                    f"{len(fallback_hits)} trecho(s) de cláusula foram recuperados diretamente dos artefatos de onboarding em "
+                    f"{len(contracts)} contrato(s), embora a KB ainda não tenha fundamentado este critério."
+                )
+                rationale = (
+                    "A KB semântica não reteve evidência suficiente para este critério; por isso, a resposta usou como fallback as cláusulas contratuais mais fortes recuperadas diretamente do onboarding."
+                )
+                if ground_links:
+                    rationale = (
+                        f"{rationale} O veredito atual do semantic grounding é "
                         f"{ground_links[0].grounding_verdict.replace('_', ' ')}."
                     )
             else:
                 answer_summary = (
-                    "The current knowledge base does not contain enough evidence to answer safely."
+                    "A base de conhecimento atual não contém evidência suficiente para responder com segurança."
                 )
                 rationale = (
-                    "The question was preserved, but the KB has not yet gathered evidence linked to this criterion."
+                    "A pergunta foi preservada, mas a KB ainda não reuniu evidências vinculadas a este critério."
                 )
 
             answers.append(
@@ -569,6 +595,17 @@ class GenerateAnswersService:
                             evidence_excerpt=evidence.evidence_excerpt,
                         )
                         for evidence in evidences
+                    ] + [
+                        AnswerEvidenceArtifact(
+                            evidence_id=evidence["evidence_id"],
+                            contract_id=evidence["contract_id"],
+                            clause_id=evidence["clause_id"],
+                            clause_title=evidence["clause_title"],
+                            source_path=evidence.get("source_path", ""),
+                            source_name=evidence.get("source_name", ""),
+                            evidence_excerpt=evidence["evidence_excerpt"],
+                        )
+                        for evidence in fallback_hits
                     ],
                 )
             )
@@ -604,7 +641,11 @@ class GenerateAnswersService:
             return "supported"
         if grounding_verdict == "partially_grounded":
             return "partial"
-        if grounding_verdict in {"contradictory", "underspecified", "ungrounded"}:
+        if grounding_verdict == "contradictory":
+            return "insufficient"
+        if grounding_verdict in {"underspecified", "ungrounded"} and evidence_count >= 1:
+            return "partial"
+        if grounding_verdict in {"underspecified", "ungrounded"}:
             return "insufficient"
         if evidence_count >= 2:
             return "supported"
@@ -623,7 +664,9 @@ class GenerateAnswersService:
         return "background"
 
     def _tokenize(self, value: str) -> list[str]:
-        normalized = "".join(character.lower() if character.isalnum() else " " for character in value)
+        normalized_value = unicodedata.normalize("NFKD", value)
+        ascii_like = "".join(character for character in normalized_value if not unicodedata.combining(character))
+        normalized = "".join(character.lower() if character.isalnum() else " " for character in ascii_like)
         return [token for token in normalized.split() if len(token) >= 4]
 
     def _rank_answers(
@@ -684,13 +727,13 @@ class GenerateAnswersService:
 
     def _build_formal_rationale(self, ground_links) -> str:
         if not ground_links:
-            return "The answer uses the explicit formal trail generated in Phase 8."
+            return "A resposta usa a trilha formal explícita gerada na fase de semantic ground."
         link = ground_links[0]
         return (
-            "The answer also uses the explicit formal trail generated in Phase 8. "
-            f"The main grounding verdict was {link.grounding_verdict.replace('_', ' ')} with "
-            f"{len(link.satisfied_condition_ids)} satisfied condition(s) and "
-            f"{len(link.missing_condition_ids)} missing condition(s)."
+            "A resposta também usa a trilha formal explícita gerada na fase de semantic ground. "
+            f"O principal veredito de grounding foi {link.grounding_verdict.replace('_', ' ')} com "
+            f"{len(link.satisfied_condition_ids)} condição(ões) satisfeita(s) e "
+            f"{len(link.missing_condition_ids)} condição(ões) faltante(s)."
         )
 
     def _retrieve_contract_clause_hits(
@@ -719,6 +762,8 @@ class GenerateAnswersService:
                             "contract_id": contract.contract_id,
                             "clause_id": clause.clause_id,
                             "clause_title": clause.title,
+                            "source_path": contract.source_path,
+                            "source_name": contract.source_name,
                             "evidence_excerpt": clause.evidence_excerpt or clause.text[:320],
                         },
                     )

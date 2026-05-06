@@ -1,0 +1,36 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.api.dependencies import get_generate_decision_logic_service
+from app.generate_decision_logic.schemas import (
+    GenerateDecisionLogicJobResponse,
+    GenerateDecisionLogicRequest,
+)
+from app.generate_decision_logic.service import GenerateDecisionLogicService
+
+
+router = APIRouter(prefix="/api/generate_decision_logic", tags=["generate_decision_logic"])
+
+
+@router.post("/jobs", response_model=GenerateDecisionLogicJobResponse, status_code=status.HTTP_201_CREATED)
+def start_generate_decision_logic(
+    payload: GenerateDecisionLogicRequest,
+    service: GenerateDecisionLogicService = Depends(get_generate_decision_logic_service),
+) -> GenerateDecisionLogicJobResponse:
+    try:
+        return service.start_job(payload)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+
+
+@router.get("/jobs/{job_id}", response_model=GenerateDecisionLogicJobResponse)
+def get_generate_decision_logic_job(
+    job_id: str,
+    service: GenerateDecisionLogicService = Depends(get_generate_decision_logic_service),
+) -> GenerateDecisionLogicJobResponse:
+    job = service.get_job(job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Decision logic job '{job_id}' was not found.",
+        )
+    return job

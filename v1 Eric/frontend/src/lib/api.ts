@@ -8,10 +8,20 @@ import {
   CompareAnswersRequest,
   ContractModelArtifact,
   FormalOntologyListResponse,
+  GenerateDataSourceAnalysisJobResponse,
+  GenerateDataSourceAnalysisRequest,
   GenerateAnswersJobResponse,
   GenerateAnswersRequest,
   GenerateCompetencyQuestionsJobResponse,
   GenerateCompetencyQuestionsRequest,
+  GenerateDecisionConsistencyJobResponse,
+  GenerateDecisionConsistencyRequest,
+  GenerateDecisionExplanationsJobResponse,
+  GenerateDecisionExplanationsRequest,
+  GenerateDecisionListJobResponse,
+  GenerateDecisionListRequest,
+  GenerateDecisionLogicJobResponse,
+  GenerateDecisionLogicRequest,
   GenerateKnowledgeBaseJobResponse,
   GenerateKnowledgeBaseRequest,
   GenerateOntologyBootstrapJobResponse,
@@ -39,6 +49,8 @@ import {
   SessionReadResponse,
   SourceFileItem,
   SourceRecord,
+  GenerateUserIntentJobResponse,
+  GenerateUserIntentRequest,
 } from "./schemas";
 
 const V2_API_BASE_URL =
@@ -346,6 +358,36 @@ export async function startSemanticRequirementsExtraction(
   );
 }
 
+export async function startUserIntentExtraction(
+  payload: GenerateUserIntentRequest,
+): Promise<GenerateUserIntentJobResponse> {
+  return postJson<GenerateUserIntentJobResponse>(
+    V2_API_BASE_URL,
+    "/api/extract_user_intent/jobs",
+    payload,
+  );
+}
+
+export async function startDecisionLogicGeneration(
+  payload: GenerateDecisionLogicRequest,
+): Promise<GenerateDecisionLogicJobResponse> {
+  return postJson<GenerateDecisionLogicJobResponse>(
+    V2_API_BASE_URL,
+    "/api/generate_decision_logic/jobs",
+    payload,
+  );
+}
+
+export async function startDataSourceAnalysis(
+  payload: GenerateDataSourceAnalysisRequest,
+): Promise<GenerateDataSourceAnalysisJobResponse> {
+  return postJson<GenerateDataSourceAnalysisJobResponse>(
+    V2_API_BASE_URL,
+    "/api/analyze_data_sources/jobs",
+    payload,
+  );
+}
+
 export async function getSemanticRequirementsJob(
   jobId: string,
 ): Promise<SemanticRequirementsJobResponse> {
@@ -438,6 +480,36 @@ export async function startAnswersGeneration(
   return postJson<GenerateAnswersJobResponse>(
     V2_API_BASE_URL,
     "/api/generate_answers/jobs",
+    payload,
+  );
+}
+
+export async function startDecisionListGeneration(
+  payload: GenerateDecisionListRequest,
+): Promise<GenerateDecisionListJobResponse> {
+  return postJson<GenerateDecisionListJobResponse>(
+    V2_API_BASE_URL,
+    "/api/generate_decision_list/jobs",
+    payload,
+  );
+}
+
+export async function startDecisionExplanationsGeneration(
+  payload: GenerateDecisionExplanationsRequest,
+): Promise<GenerateDecisionExplanationsJobResponse> {
+  return postJson<GenerateDecisionExplanationsJobResponse>(
+    V2_API_BASE_URL,
+    "/api/generate_decision_explanations/jobs",
+    payload,
+  );
+}
+
+export async function startDecisionConsistencyGeneration(
+  payload: GenerateDecisionConsistencyRequest,
+): Promise<GenerateDecisionConsistencyJobResponse> {
+  return postJson<GenerateDecisionConsistencyJobResponse>(
+    V2_API_BASE_URL,
+    "/api/generate_decision_consistency/jobs",
     payload,
   );
 }

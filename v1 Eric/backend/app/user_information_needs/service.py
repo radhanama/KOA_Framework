@@ -23,8 +23,10 @@ class UserInformationNeedsService:
             provider=payload.provider,
             llm_model=payload.llm_model.strip() if payload.llm_model else None,
             user_information_needs=payload.user_information_needs.strip(),
+            decision_policies=payload.decision_policies.strip() if payload.decision_policies else None,
             case_name=payload.case_name.strip() if payload.case_name else None,
             api_key=payload.api_key.strip(),
+            allow_user_clarifications=payload.allow_user_clarifications,
             created_at=created_at,
         )
         self.storage.save(session)
@@ -34,7 +36,9 @@ class UserInformationNeedsService:
             llm_model=session.llm_model,
             case_name=session.case_name,
             user_information_needs_preview=session.user_information_needs[:120],
+            decision_policies=session.decision_policies,
             has_api_key=session.has_api_key,
+            allow_user_clarifications=session.allow_user_clarifications,
             created_at=session.created_at,
             clarification_commitments=session.clarification_commitments,
         )
@@ -87,8 +91,10 @@ class UserInformationNeedsService:
             provider=session.provider,
             llm_model=session.llm_model,
             user_information_needs=session.user_information_needs,
+            decision_policies=session.decision_policies,
             case_name=session.case_name,
             has_api_key=session.has_api_key,
+            allow_user_clarifications=session.allow_user_clarifications,
             created_at=session.created_at,
             clarification_commitments=session.clarification_commitments,
         )

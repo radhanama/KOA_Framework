@@ -10,7 +10,9 @@ export interface SessionCreateRequest {
   api_key: string;
   llm_model?: string;
   user_information_needs: string;
+  decision_policies?: string | null;
   case_name?: string;
+  allow_user_clarifications?: boolean;
 }
 
 export interface SessionCreateResponse {
@@ -19,7 +21,9 @@ export interface SessionCreateResponse {
   llm_model?: string | null;
   case_name?: string | null;
   user_information_needs_preview: string;
+  decision_policies?: string | null;
   has_api_key: boolean;
+  allow_user_clarifications: boolean;
   created_at: string;
   clarification_commitments: ClarificationCommitment[];
 }
@@ -29,8 +33,10 @@ export interface SessionReadResponse {
   provider: ProviderId;
   llm_model?: string | null;
   user_information_needs: string;
+  decision_policies?: string | null;
   case_name?: string | null;
   has_api_key: boolean;
+  allow_user_clarifications: boolean;
   created_at: string;
   clarification_commitments: ClarificationCommitment[];
 }
@@ -60,6 +66,191 @@ export interface ClarificationCommitmentCreateRequest {
   formal_rule?: string | null;
   affected_stages?: string[];
   expected_after_state?: string | null;
+}
+
+export interface UserInformationItemArtifact {
+  item_id: string;
+  content: string;
+  kind: "goal" | "context" | "constraint" | "question_context" | "policy_hint";
+  source: string;
+}
+
+export interface UserIntentArtifact {
+  intent_id: string;
+  session_id: string;
+  case_name?: string | null;
+  user_need: string;
+  user_informations: UserInformationItemArtifact[];
+  decision_policies: string[];
+  explicit_questions: string[];
+  focus_concept_ids: string[];
+  decision_dimensions: string[];
+  primary_decision_goal: string;
+  decision_scope: string;
+  decision_subject: string;
+  requested_outputs: string[];
+  assumptions: string[];
+  success_criteria: string[];
+  summary: string;
+}
+
+export interface GenerateUserIntentRequest {
+  session_id: string;
+  source_id?: string | null;
+  base_ontology_id?: string | null;
+}
+
+export interface GenerateUserIntentJobResponse {
+  job_id: string;
+  status: "pending" | "completed" | "failed";
+  session_id: string;
+  source_id?: string | null;
+  base_ontology_id?: string | null;
+  created_at: string;
+  completed_at?: string | null;
+  artifact_directory: string;
+  user_intent_path: string;
+  information_count: number;
+  question_count: number;
+  focus_count: number;
+  user_intent: UserIntentArtifact;
+  notes: string[];
+}
+
+export interface DecisionLogicConceptArtifact {
+  concept_id: string;
+  label: string;
+  description: string;
+  source: string;
+  confidence: number;
+}
+
+export interface DecisionLogicEntityArtifact {
+  entity_id: string;
+  label: string;
+  entity_type: string;
+  source: string;
+  mentions: string[];
+  linked_concept_ids: string[];
+}
+
+export interface DecisionLogicRelationArtifact {
+  relation_id: string;
+  relation_type: string;
+  source_entity_id: string;
+  target_entity_id: string;
+  rationale: string;
+}
+
+export interface DecisionLogicConstraintArtifact {
+  constraint_id: string;
+  label: string;
+  predicate: string;
+  expected_value: string;
+  truth_requirement: string;
+  evidence_requirement: string;
+  linked_concept_ids: string[];
+}
+
+export interface DecisionCriterionArtifact {
+  criterion_id: string;
+  label: string;
+  question: string;
+  linked_concept_ids: string[];
+  linked_constraint_ids: string[];
+  decision_role: string;
+}
+
+export interface DecisionRuleArtifact {
+  rule_id: string;
+  label: string;
+  rule_type: string;
+  if_all_of: string[];
+  if_any_of: string[];
+  then_outcome: string;
+  rationale: string;
+}
+
+export interface GenerateDecisionLogicRequest {
+  session_id: string;
+  user_intent_job_id: string;
+  base_ontology_id?: string | null;
+}
+
+export interface GenerateDecisionLogicJobResponse {
+  job_id: string;
+  status: "pending" | "completed" | "failed";
+  session_id: string;
+  user_intent_job_id: string;
+  base_ontology_id?: string | null;
+  created_at: string;
+  completed_at?: string | null;
+  artifact_directory: string;
+  decision_logic_path: string;
+  concept_count: number;
+  criterion_count: number;
+  rule_count: number;
+  decision_logic_summary: string;
+  concepts: DecisionLogicConceptArtifact[];
+  entities: DecisionLogicEntityArtifact[];
+  relations: DecisionLogicRelationArtifact[];
+  constraints: DecisionLogicConstraintArtifact[];
+  decision_criteria: DecisionCriterionArtifact[];
+  decision_rules: DecisionRuleArtifact[];
+  notes: string[];
+}
+
+export interface AvailableDataSourceArtifact {
+  source_key: string;
+  label: string;
+  source_type: string;
+  availability_status: "available" | "partial";
+  path?: string | null;
+  file_paths: string[];
+  coverage_tags: string[];
+  rationale: string;
+}
+
+export interface DataSourceRequirementArtifact {
+  requirement_id: string;
+  label: string;
+  category: "required" | "missing" | "complementary";
+  status: "available" | "missing" | "recommended";
+  coverage_tags: string[];
+  satisfied_by_source_keys: string[];
+  rationale: string;
+  suggested_examples: string[];
+}
+
+export interface GenerateDataSourceAnalysisRequest {
+  session_id: string;
+  source_id: string;
+  user_intent_job_id: string;
+  decision_logic_job_id: string;
+  base_ontology_id?: string | null;
+}
+
+export interface GenerateDataSourceAnalysisJobResponse {
+  job_id: string;
+  status: "pending" | "completed" | "failed";
+  session_id: string;
+  source_id: string;
+  user_intent_job_id: string;
+  decision_logic_job_id: string;
+  base_ontology_id?: string | null;
+  created_at: string;
+  completed_at?: string | null;
+  artifact_directory: string;
+  data_source_analysis_path: string;
+  available_count: number;
+  required_count: number;
+  missing_count: number;
+  complementary_count: number;
+  available_data_sources: AvailableDataSourceArtifact[];
+  required_data_sources: DataSourceRequirementArtifact[];
+  missing_data_sources: DataSourceRequirementArtifact[];
+  complementary_data_sources: DataSourceRequirementArtifact[];
+  notes: string[];
 }
 
 export type EnhancementStyle = "short" | "detailed" | "executive" | "technical";
@@ -276,8 +467,10 @@ export interface ClarificationPrompt {
   formal_rule?: string | null;
   affected_stages: string[];
   expected_after_state?: string | null;
-  status: "open" | "resolved";
+  status: "open" | "resolved" | "suppressed";
   resolved_by_commitment_id?: string | null;
+  resolution_source?: string | null;
+  resolution_summary?: string | null;
 }
 
 export interface ClarificationCycleJobResponse {
@@ -540,6 +733,7 @@ export interface SemanticRequirementQuestion {
   question: string;
   intent: string;
   source: string;
+  target_concepts: string[];
   target_entity_ids: string[];
   target_relation_ids: string[];
   target_condition_ids: string[];
@@ -548,6 +742,9 @@ export interface SemanticRequirementQuestion {
 export interface SemanticRequirementsRequest {
   session_id: string;
   onboarding_job_id: string;
+  base_ontology_id?: string | null;
+  ontology_bootstrap_job_id?: string | null;
+  ufo_projection_job_id?: string | null;
 }
 
 export interface SemanticRequirementsJobResponse {
@@ -555,6 +752,9 @@ export interface SemanticRequirementsJobResponse {
   status: "pending" | "completed" | "failed";
   session_id: string;
   onboarding_job_id: string;
+  base_ontology_id?: string | null;
+  ontology_bootstrap_job_id?: string | null;
+  ufo_projection_job_id?: string | null;
   created_at: string;
   completed_at?: string | null;
   artifact_directory: string;
@@ -570,6 +770,7 @@ export interface SemanticRequirementsJobResponse {
   generic_notes: string[];
   bndes_specific_notes: string[];
   heuristic_notes: string[];
+  formal_context_summary: Record<string, unknown>;
 }
 
 export interface SemanticBridgeCriterion {
@@ -834,6 +1035,135 @@ export interface GenerateAnswersJobResponse {
   bndes_specific_notes: string[];
   heuristic_notes: string[];
   llm_notes: string[];
+}
+
+export interface DecisionAlternativeArtifact {
+  decision_item_id: string;
+  decision_label: string;
+  decision_level: "critical" | "high" | "medium" | "low" | "insufficient";
+  rank: number;
+  support_score: number;
+  decision_status: "recommended" | "alternative" | "rejected" | "insufficient";
+  summary: string;
+  supporting_answer_ids: string[];
+  supporting_criterion_ids: string[];
+  supporting_link_ids: string[];
+  supporting_signals: string[];
+  missing_signals: string[];
+  contradictory_signals: string[];
+  open_gap_ids: string[];
+}
+
+export interface GenerateDecisionListRequest {
+  session_id: string;
+  user_intent_job_id: string;
+  decision_logic_job_id: string;
+  data_source_analysis_job_id: string;
+  semantic_ground_job_id: string;
+  answers_job_id: string;
+}
+
+export interface GenerateDecisionListJobResponse {
+  job_id: string;
+  status: "pending" | "completed" | "failed";
+  session_id: string;
+  user_intent_job_id: string;
+  decision_logic_job_id: string;
+  data_source_analysis_job_id: string;
+  semantic_ground_job_id: string;
+  answers_job_id: string;
+  created_at: string;
+  completed_at?: string | null;
+  artifact_directory: string;
+  decision_list_path: string;
+  ordered_decision_list_path: string;
+  item_count: number;
+  recommended_decision_item_id?: string | null;
+  decision_list: DecisionAlternativeArtifact[];
+  ordered_decision_item_ids: string[];
+  notes: string[];
+}
+
+export interface DecisionExplanationEvidenceArtifact {
+  evidence_id: string;
+  contract_id: string;
+  clause_title: string;
+  evidence_excerpt: string;
+}
+
+export interface DecisionItemExplanationArtifact {
+  decision_item_id: string;
+  decision_label: string;
+  short_explanation: string;
+  technical_explanation: string;
+  supporting_answer_ids: string[];
+  supporting_criterion_ids: string[];
+  supporting_evidences: DecisionExplanationEvidenceArtifact[];
+  why_not_higher: string[];
+  why_not_lower: string[];
+  cross_artifact_trace: string[];
+}
+
+export interface GenerateDecisionExplanationsRequest {
+  decision_list_job_id: string;
+  answers_job_id: string;
+  semantic_ground_job_id: string;
+}
+
+export interface GenerateDecisionExplanationsJobResponse {
+  job_id: string;
+  status: "pending" | "completed" | "failed";
+  decision_list_job_id: string;
+  answers_job_id: string;
+  semantic_ground_job_id: string;
+  created_at: string;
+  completed_at?: string | null;
+  artifact_directory: string;
+  decision_explanations_path: string;
+  explanation_count: number;
+  explanations: DecisionItemExplanationArtifact[];
+  notes: string[];
+}
+
+export interface DecisionItemConsistencyArtifact {
+  decision_item_id: string;
+  decision_label: string;
+  consistency_score: number;
+  consistency_verdict: "consistent" | "partially_consistent" | "open_with_gaps" | "inconsistent";
+  checks_passed: string[];
+  checks_failed: string[];
+  unresolved_gap_ids: string[];
+  contradictory_criterion_ids: string[];
+  explanation_present: boolean;
+}
+
+export interface GenerateDecisionConsistencyRequest {
+  user_intent_job_id: string;
+  decision_list_job_id: string;
+  decision_explanations_job_id: string;
+  semantic_ground_job_id: string;
+}
+
+export interface GenerateDecisionConsistencyJobResponse {
+  job_id: string;
+  status: "pending" | "completed" | "failed";
+  user_intent_job_id: string;
+  decision_list_job_id: string;
+  decision_explanations_job_id: string;
+  semantic_ground_job_id: string;
+  created_at: string;
+  completed_at?: string | null;
+  artifact_directory: string;
+  decision_consistency_path: string;
+  koa_result_path: string;
+  consistency_status: "consistent" | "partially_consistent" | "open_with_gaps" | "inconsistent";
+  recommended_decision_item_id?: string | null;
+  user_intent: UserIntentArtifact;
+  decision_list: DecisionAlternativeArtifact[];
+  item_explanations: DecisionItemExplanationArtifact[];
+  item_consistency: DecisionItemConsistencyArtifact[];
+  koa_result_summary: string;
+  notes: string[];
 }
 
 export interface AskAnswersRequest {

@@ -2,9 +2,9 @@ services:
   backend:
     build:
       context: ./backend
-    container_name: eric-leao-v2-backend
+    container_name: eric-leao-v3-bndes-backend
     environment:
-      APP_NAME: Eric Leao v2 Backend
+      APP_NAME: Eric Leao v3 BNDES Backend
       APP_VERSION: 0.1.0
       CORS_ORIGINS: http://localhost:5174,http://frontend:5174
     ports:
@@ -13,7 +13,7 @@ services:
   frontend:
     build:
       context: ./frontend
-    container_name: eric-leao-v2-frontend
+    container_name: eric-leao-v3-bndes-frontend
     environment:
       VITE_V2_API_BASE_URL: http://localhost:8001
     ports:

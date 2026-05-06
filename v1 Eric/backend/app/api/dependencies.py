@@ -4,15 +4,21 @@ from functools import lru_cache
 
 from fastapi import HTTPException, status
 
+from app.analyze_data_sources.service import AnalyzeDataSourcesService
 from app.answer_enhancer.service import AnswerEnhancerService
 from app.api.adapters import ServiceAdapterRegistry, configure_adapter_registry, get_adapter_registry
 from app.domain_policy.service import DomainPolicyService
 from app.epistemic_clarification_cycle.service import EpistemicClarificationCycleService
 from app.execute_onboarding.service import ExecuteOnboardingService
+from app.extract_user_intent.service import ExtractUserIntentService
 from app.extract_semantic_requirements.service import ExtractSemanticRequirementsService
 from app.formal_ontology.service import FormalOntologyService
 from app.generate_answers.service import GenerateAnswersService
 from app.generate_competency_questions.service import GenerateCompetencyQuestionsService
+from app.generate_decision_consistency.service import GenerateDecisionConsistencyService
+from app.generate_decision_explanations.service import GenerateDecisionExplanationsService
+from app.generate_decision_list.service import GenerateDecisionListService
+from app.generate_decision_logic.service import GenerateDecisionLogicService
 from app.generate_knowledge_base.service import GenerateKnowledgeBaseService
 from app.generate_ontology_bootstrap.service import GenerateOntologyBootstrapService
 from app.generate_semantic_bridge.service import GenerateSemanticBridgeService
@@ -78,6 +84,35 @@ def get_extract_semantic_requirements_service() -> ExtractSemanticRequirementsSe
     return ExtractSemanticRequirementsService(
         user_information_needs_service=get_user_information_needs_service(),
         execute_onboarding_service=get_execute_onboarding_service(),
+        formal_ontology_service=get_formal_ontology_service(),
+        generate_ontology_bootstrap_service=get_generate_ontology_bootstrap_service(),
+        generate_ufo_projection_service=get_generate_ufo_projection_service(),
+    )
+
+
+def get_extract_user_intent_service() -> ExtractUserIntentService:
+    return ExtractUserIntentService(
+        user_information_needs_service=get_user_information_needs_service(),
+    )
+
+
+def get_generate_decision_logic_service() -> GenerateDecisionLogicService:
+    return GenerateDecisionLogicService(
+        user_information_needs_service=get_user_information_needs_service(),
+        extract_user_intent_service=get_extract_user_intent_service(),
+        formal_ontology_service=get_formal_ontology_service(),
+        domain_policy_service=get_domain_policy_service(),
+    )
+
+
+def get_analyze_data_sources_service() -> AnalyzeDataSourcesService:
+    return AnalyzeDataSourcesService(
+        user_information_needs_service=get_user_information_needs_service(),
+        multiple_data_sources_service=get_multiple_data_sources_service(),
+        extract_user_intent_service=get_extract_user_intent_service(),
+        generate_decision_logic_service=get_generate_decision_logic_service(),
+        formal_ontology_service=get_formal_ontology_service(),
+        domain_policy_service=get_domain_policy_service(),
     )
 
 
@@ -145,12 +180,41 @@ def get_generate_answers_service() -> GenerateAnswersService:
     )
 
 
+def get_generate_decision_list_service() -> GenerateDecisionListService:
+    return GenerateDecisionListService(
+        user_information_needs_service=get_user_information_needs_service(),
+        generate_answers_service=get_generate_answers_service(),
+        generate_semantic_ground_service=get_generate_semantic_ground_service(),
+        generate_decision_logic_service=get_generate_decision_logic_service(),
+        analyze_data_sources_service=get_analyze_data_sources_service(),
+        domain_policy_service=get_domain_policy_service(),
+    )
+
+
+def get_generate_decision_explanations_service() -> GenerateDecisionExplanationsService:
+    return GenerateDecisionExplanationsService(
+        generate_decision_list_service=get_generate_decision_list_service(),
+        generate_answers_service=get_generate_answers_service(),
+        generate_semantic_ground_service=get_generate_semantic_ground_service(),
+    )
+
+
+def get_generate_decision_consistency_service() -> GenerateDecisionConsistencyService:
+    return GenerateDecisionConsistencyService(
+        extract_user_intent_service=get_extract_user_intent_service(),
+        generate_decision_list_service=get_generate_decision_list_service(),
+        generate_decision_explanations_service=get_generate_decision_explanations_service(),
+        generate_semantic_ground_service=get_generate_semantic_ground_service(),
+    )
+
+
 def get_epistemic_clarification_cycle_service() -> EpistemicClarificationCycleService:
     return EpistemicClarificationCycleService(
         user_information_needs_service=get_user_information_needs_service(),
         extract_semantic_requirements_service=get_extract_semantic_requirements_service(),
         generate_semantic_ground_service=get_generate_semantic_ground_service(),
         domain_policy_service=get_domain_policy_service(),
+        answer_enhancer_service=get_answer_enhancer_service(),
     )
 
 

@@ -97,9 +97,18 @@ class EricLeaoPipelineFactory:
     def create_semantic_box(
         session_id: str,
         onboarding_job_id: str,
+        *,
+        ontology_bootstrap_job_id: str | None = None,
+        ufo_projection_job_id: str | None = None,
+        base_ontology_id: str = "ufo_service_contract_v2",
     ) -> PipelineBox:
         box = PipelineBox(session_id=session_id)
         box.set_ref("onboarding_job_id", onboarding_job_id)
+        box.bootstrap_options.base_ontology_id = base_ontology_id
+        if ontology_bootstrap_job_id:
+            box.set_ref("ontology_bootstrap_job_id", ontology_bootstrap_job_id)
+        if ufo_projection_job_id:
+            box.set_ref("ufo_projection_job_id", ufo_projection_job_id)
         return box
 
     @staticmethod

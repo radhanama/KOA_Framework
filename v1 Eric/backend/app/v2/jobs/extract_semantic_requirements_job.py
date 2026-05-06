@@ -22,6 +22,13 @@ class ExtractSemanticRequirementsJob(PipelineJob):
         payload = SemanticRequirementsRequest(
             session_id=box.session_id or "",
             onboarding_job_id=str(box.get_ref("onboarding_job_id", "")),
+            base_ontology_id=box.bootstrap_options.base_ontology_id,
+            ontology_bootstrap_job_id=str(box.get_ref("ontology_bootstrap_job_id"))
+            if box.get_ref("ontology_bootstrap_job_id")
+            else None,
+            ufo_projection_job_id=str(box.get_ref("ufo_projection_job_id"))
+            if box.get_ref("ufo_projection_job_id")
+            else None,
         )
         response = self.service.start_job(payload)
 

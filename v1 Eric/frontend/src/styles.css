@@ -383,6 +383,27 @@ button:disabled {
   font-size: 0.88rem;
 }
 
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 15px;
+  border: 1px solid rgba(29, 70, 79, 0.12);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.checkbox-row input[type="checkbox"] {
+  margin-top: 3px;
+  inline-size: 18px;
+  block-size: 18px;
+  accent-color: #1f7c67;
+}
+
+.checkbox-row span {
+  line-height: 1.45;
+}
+
 .input,
 .textarea,
 .select {
@@ -449,6 +470,13 @@ button:disabled {
   transform: translateY(-2px);
 }
 
+.button-primary:disabled,
+.button-secondary:disabled,
+.button-ghost:disabled {
+  box-shadow: none;
+  transform: none;
+}
+
 .status-banner {
   padding: 15px 16px;
   border-radius: 18px;
@@ -479,6 +507,11 @@ button:disabled {
   background: rgba(248, 223, 221, 0.95);
   color: var(--danger);
   border-color: rgba(151, 65, 60, 0.12);
+}
+
+.clarification-progress,
+.compact-banner {
+  margin-top: 8px;
 }
 
 .stat-grid,
@@ -1245,6 +1278,13 @@ button:disabled {
 .answer-card {
   display: grid;
   gap: 10px;
+}
+
+.list-card.is-processing {
+  border-color: rgba(31, 98, 86, 0.34);
+  background:
+    linear-gradient(135deg, rgba(223, 240, 230, 0.94), rgba(255, 251, 245, 0.88));
+  box-shadow: 0 14px 26px rgba(31, 98, 86, 0.1);
 }
 
 .summary-card strong,

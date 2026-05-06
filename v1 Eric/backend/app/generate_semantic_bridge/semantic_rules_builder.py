@@ -8,6 +8,153 @@ from app.generate_semantic_bridge.schemas import (
 
 
 class SemanticRulesBuilder:
+    GENERIC_EVIDENCE_TERMS = {
+        "present",
+        "criterion",
+        "framework",
+        "contract",
+        "contracts",
+        "service",
+        "services",
+        "information",
+        "security",
+        "bndes",
+        "case",
+        "assessment",
+        "question",
+        "does",
+        "which",
+        "what",
+        "should",
+        "allow",
+        "grant",
+        "provide",
+        "support",
+        "access",
+        "data",
+        "system",
+        "resources",
+        "contractual",
+        "contract",
+        "contracts",
+        "servico",
+        "servicos",
+        "contrato",
+        "contratos",
+        "contratacao",
+        "prestador",
+        "banco",
+        "bndes",
+        "havera",
+        "envolve",
+        "parte",
+        "partes",
+        "direito",
+        "recursos",
+        "contratada",
+        "contratado",
+        "contratante",
+        "obrigacoes",
+        "obrigacao",
+        "disposicoes",
+        "finais",
+        "manter",
+        "tratar",
+        "algum",
+        "alguma",
+        "para",
+        "com",
+        "sem",
+        "por",
+        "que",
+        "como",
+        "sera",
+        "serao",
+        "pode",
+        "podem",
+        "ter",
+        "tera",
+        "previsao",
+        "contratual",
+        "execucao",
+        "prestado",
+        "pretende",
+        "envolva",
+        "evidencia",
+        "evidencias",
+        "evidence",
+        "deve",
+        "devem",
+        "indicar",
+        "confirmar",
+        "artefato",
+        "artefatos",
+        "fundamentado",
+        "fundamentados",
+    }
+    CONDITION_TERM_MAP = {
+        "requires_sensitive_information_evidence": [
+            "confidentiality",
+            "confidential",
+            "personal data",
+            "sensitive data",
+            "lgpd",
+            "sigilo",
+            "confidencialidade",
+            "dados pessoais",
+            "dados sensiveis",
+            "informacao sigilosa",
+            "informacoes sigilosas",
+        ],
+        "requires_privileged_access_evidence": [
+            "administrator",
+            "administrative access",
+            "privileged access",
+            "vpn",
+            "remote access",
+            "credential",
+            "acesso administrativo",
+            "acesso privilegiado",
+            "credencial",
+            "perfil administrador",
+            "acesso remoto",
+        ],
+        "requires_audit_right": [
+            "audit",
+            "inspection",
+            "verification",
+            "oversight",
+            "fiscalizacao",
+            "auditoria",
+            "inspecao",
+            "verificacao",
+            "direito de auditoria",
+        ],
+        "requires_subcontracting_rule": [
+            "subcontracting",
+            "subcontractor",
+            "assignment",
+            "cession",
+            "cessao",
+            "subcontratacao",
+            "subcontratar",
+            "subcontratado",
+            "transferencia",
+        ],
+        "requires_critical_process_support": [
+            "critical service",
+            "core system",
+            "production environment",
+            "continuity",
+            "mission critical",
+            "processo critico",
+            "servico critico",
+            "sistema principal",
+            "ambiente de producao",
+            "continuidade",
+        ],
+    }
+
     def build(
         self,
         criteria: list[SemanticBridgeCriterion],
@@ -32,11 +179,24 @@ class SemanticRulesBuilder:
             action_tags: list[str] = []
             aliases: list[str] = []
             normalized_concepts = sorted(set(criterion.target_concepts))
+            question = question_frames_by_id.get(criterion.question_id, {})
+            question_terms = self._extract_question_terms(question.get("question", ""))
+            has_formal_target = bool(
+                criterion.target_concepts
+                or criterion.required_condition_ids
+                or [
+                    entity_id
+                    for entity_id in criterion.target_entity_ids
+                    if entity_id.startswith("entity_") and entity_id not in {"entity_bndes", "entity_contract_corpus", "entity_provider"}
+                ]
+            )
             for heuristic in BNDES_BRIDGE_HEURISTICS:
-                if heuristic.concept_id in concept_ids or heuristic.concept_id in criterion.target_concepts:
+                if heuristic.concept_id in criterion.target_concepts:
                     topic_tags.extend(heuristic.topic_tags)
                     action_tags.extend(heuristic.action_tags)
                     aliases.extend(heuristic.aliases)
+            if has_formal_target:
+                topic_tags.extend(question_terms)
 
             signatures.append(
                 SemanticBridgeSignature(
@@ -48,7 +208,6 @@ class SemanticRulesBuilder:
                 )
             )
 
-            question = question_frames_by_id.get(criterion.question_id, {})
             target_labels = [
                 entities_by_id.get(entity_id, {}).get("label", entity_id)
                 for entity_id in criterion.target_entity_ids
@@ -59,9 +218,11 @@ class SemanticRulesBuilder:
             ]
             gap_notes = []
             if not criterion.required_condition_ids:
-                gap_notes.append("No explicit truth-condition requirement was attached to this criterion.")
+                gap_notes.append("Nenhuma condicao formal explicita foi anexada a este criterio.")
+            if not criterion.target_concepts:
+                gap_notes.append("Nenhum conceito alvo formal foi anexado a este criterio.")
             if not criterion.target_entity_ids:
-                gap_notes.append("The criterion has no explicit target entity mapping yet.")
+                gap_notes.append("O criterio ainda nao tem mapeamento explicito para entidade alvo.")
             mappings.append(
                 SemanticBridgeMapping(
                     mapping_id=f"mapping_{criterion.criterion_id}",
@@ -88,6 +249,10 @@ class SemanticRulesBuilder:
                         *topic_tags,
                         *action_tags,
                         *aliases,
+                        *question_terms,
+                        *self._extract_question_terms(condition.get("truth_requirement", "")),
+                        *self._extract_question_terms(condition.get("evidence_requirement", "")),
+                        *self.CONDITION_TERM_MAP.get(condition.get("predicate", ""), []),
                         *[
                             term
                             for term in (
@@ -110,8 +275,30 @@ class SemanticRulesBuilder:
                             "truth_requirement",
                             "Match the required semantic condition against grounded evidence.",
                         ),
-                        evidence_terms=[term for term in evidence_terms if len(term) >= 3][:20],
+                        evidence_terms=[
+                            term
+                            for term in evidence_terms
+                            if len(term) >= 4 and term.lower() not in self.GENERIC_EVIDENCE_TERMS
+                        ][:20],
                     )
                 )
 
         return signatures, mappings, bridge_conditions
+
+    def _extract_question_terms(self, question_text: str) -> list[str]:
+        normalized = (
+            question_text.replace("/", " ")
+            .replace("-", " ")
+            .replace("?", " ")
+            .replace("(", " ")
+            .replace(")", " ")
+            .lower()
+        )
+        terms: list[str] = []
+        for token in normalized.split():
+            token = token.strip()
+            if len(token) < 4 or token in self.GENERIC_EVIDENCE_TERMS:
+                continue
+            if token not in terms:
+                terms.append(token)
+        return terms[:12]

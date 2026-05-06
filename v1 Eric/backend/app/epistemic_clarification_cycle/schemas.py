@@ -19,8 +19,10 @@ class ClarificationPrompt(BaseModel):
     formal_rule: str | None = None
     affected_stages: list[str] = Field(default_factory=list)
     expected_after_state: str | None = None
-    status: Literal["open", "resolved"] = "open"
+    status: Literal["open", "resolved", "suppressed"] = "open"
     resolved_by_commitment_id: str | None = None
+    resolution_source: str | None = None
+    resolution_summary: str | None = None
 
 
 class ClarificationCycleRequest(BaseModel):
