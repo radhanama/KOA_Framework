@@ -11,12 +11,12 @@ from app.api.dependencies import (
     get_v2_onboarding_pipeline_service,
     get_v2_semantic_pipeline_service,
 )
-from app.generate_answers.schemas import GenerateAnswersJobResponse
-from app.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
-from app.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
-from app.generate_ufo_projection.schemas import GenerateUfoProjectionJobResponse
-from app.execute_onboarding.schemas import OnboardingJobResponse
-from app.v2.orchestration import (
+from app.features.generate_answers.schemas import GenerateAnswersJobResponse
+from app.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
+from app.features.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
+from app.features.generate_ufo_projection.schemas import GenerateUfoProjectionJobResponse
+from app.features.execute_onboarding.schemas import OnboardingJobResponse
+from app.workflows.orchestration import (
     V2AnswerPipelineService,
     V2FormalPipelineService,
     V2GovernedOnboardingPipelineService,
@@ -24,7 +24,7 @@ from app.v2.orchestration import (
     V2OnboardingPipelineService,
     V2SemanticPipelineService,
 )
-from app.v2.orchestration.pipeline_factory import EricLeaoPipelineFactory
+from app.workflows.orchestration.pipeline_factory import EricLeaoPipelineFactory
 
 
 router = APIRouter(prefix="/api/v2/pipelines", tags=["v2-pipelines"])

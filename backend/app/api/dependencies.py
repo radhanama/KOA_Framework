@@ -4,32 +4,32 @@ from functools import lru_cache
 
 from fastapi import HTTPException, status
 
-from app.analyze_data_sources.service import AnalyzeDataSourcesService
-from app.answer_enhancer.service import AnswerEnhancerService
+from app.features.analyze_data_sources.service import AnalyzeDataSourcesService
+from app.features.answer_enhancer.service import AnswerEnhancerService
 from app.api.adapters import ServiceAdapterRegistry, configure_adapter_registry, get_adapter_registry
-from app.domain_policy.service import DomainPolicyService
-from app.epistemic_clarification_cycle.service import EpistemicClarificationCycleService
-from app.execute_onboarding.service import ExecuteOnboardingService
-from app.extract_user_intent.service import ExtractUserIntentService
-from app.extract_semantic_requirements.service import ExtractSemanticRequirementsService
-from app.formal_ontology.service import FormalOntologyService
-from app.generate_answers.service import GenerateAnswersService
-from app.generate_competency_questions.service import GenerateCompetencyQuestionsService
-from app.generate_decision_consistency.service import GenerateDecisionConsistencyService
-from app.generate_decision_explanations.service import GenerateDecisionExplanationsService
-from app.generate_decision_list.service import GenerateDecisionListService
-from app.generate_decision_logic.service import GenerateDecisionLogicService
-from app.generate_knowledge_base.service import GenerateKnowledgeBaseService
-from app.generate_ontology_bootstrap.service import GenerateOntologyBootstrapService
-from app.generate_semantic_bridge.service import GenerateSemanticBridgeService
-from app.generate_semantic_ground.service import GenerateSemanticGroundService
-from app.generate_ufo_projection.service import GenerateUfoProjectionService
-from app.knowledge_base.service import KnowledgeBaseService
-from app.multiple_data_sources.service import MultipleDataSourcesService
-from app.multiple_data_sources.source_registry import SourceRegistry
-from app.user_information_needs.service import UserInformationNeedsService
-from app.user_information_needs.storage import InMemoryUserInformationNeedsStorage
-from app.v2.orchestration import (
+from app.features.domain_policy.service import DomainPolicyService
+from app.features.epistemic_clarification_cycle.service import EpistemicClarificationCycleService
+from app.features.execute_onboarding.service import ExecuteOnboardingService
+from app.features.extract_user_intent.service import ExtractUserIntentService
+from app.features.extract_semantic_requirements.service import ExtractSemanticRequirementsService
+from app.features.formal_ontology.service import FormalOntologyService
+from app.features.generate_answers.service import GenerateAnswersService
+from app.features.generate_competency_questions.service import GenerateCompetencyQuestionsService
+from app.features.generate_decision_consistency.service import GenerateDecisionConsistencyService
+from app.features.generate_decision_explanations.service import GenerateDecisionExplanationsService
+from app.features.generate_decision_list.service import GenerateDecisionListService
+from app.features.generate_decision_logic.service import GenerateDecisionLogicService
+from app.features.generate_knowledge_base.service import GenerateKnowledgeBaseService
+from app.features.generate_ontology_bootstrap.service import GenerateOntologyBootstrapService
+from app.features.generate_semantic_bridge.service import GenerateSemanticBridgeService
+from app.features.generate_semantic_ground.service import GenerateSemanticGroundService
+from app.features.generate_ufo_projection.service import GenerateUfoProjectionService
+from app.features.knowledge_base.service import KnowledgeBaseService
+from app.features.multiple_data_sources.service import MultipleDataSourcesService
+from app.features.multiple_data_sources.source_registry import SourceRegistry
+from app.features.user_information_needs.service import UserInformationNeedsService
+from app.features.user_information_needs.storage import InMemoryUserInformationNeedsStorage
+from app.workflows.orchestration import (
     V2AnswerPipelineService,
     V2FormalPipelineService,
     V2GovernedOnboardingPipelineService,

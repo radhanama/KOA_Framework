@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_generate_knowledge_base_service
-from app.generate_knowledge_base.schemas import (
+from app.features.generate_knowledge_base.schemas import (
     GenerateKnowledgeBaseJobResponse,
     GenerateKnowledgeBaseRequest,
 )
-from app.generate_knowledge_base.service import GenerateKnowledgeBaseService
+from app.features.generate_knowledge_base.service import GenerateKnowledgeBaseService
 
 
 router = APIRouter(prefix="/api/generate_knowledge_base", tags=["generate_knowledge_base"])

@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_epistemic_clarification_cycle_service
-from app.epistemic_clarification_cycle.schemas import (
+from app.features.epistemic_clarification_cycle.schemas import (
     ClarificationCycleJobResponse,
     ClarificationCycleRequest,
 )
-from app.epistemic_clarification_cycle.service import EpistemicClarificationCycleService
+from app.features.epistemic_clarification_cycle.service import EpistemicClarificationCycleService
 
 
 router = APIRouter(prefix="/api/epistemic_clarification_cycle", tags=["epistemic_clarification_cycle"])

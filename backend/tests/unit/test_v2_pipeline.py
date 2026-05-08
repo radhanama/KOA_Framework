@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
-from app.execute_onboarding.schemas import OnboardedContractArtifact, OnboardingJobResponse
-from app.extract_semantic_requirements.schemas import (
+from app.features.execute_onboarding.schemas import OnboardedContractArtifact, OnboardingJobResponse
+from app.features.extract_semantic_requirements.schemas import (
     SemanticNeedAmbiguity,
     SemanticNeedCondition,
     SemanticNeedEntity,
@@ -10,45 +10,45 @@ from app.extract_semantic_requirements.schemas import (
     SemanticRequirementQuestion,
     SemanticRequirementsJobResponse,
 )
-from app.generate_answers.schemas import (
+from app.features.generate_answers.schemas import (
     AnswerEvidenceArtifact,
     GenerateAnswersJobResponse,
     GeneratedAnswerArtifact,
 )
-from app.generate_competency_questions.schemas import (
+from app.features.generate_competency_questions.schemas import (
     CompetencyQuestionArtifact,
     GenerateCompetencyQuestionsJobResponse,
 )
-from app.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
-from app.generate_ontology_bootstrap.schemas import (
+from app.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
+from app.features.generate_ontology_bootstrap.schemas import (
     GenerateOntologyBootstrapJobResponse,
     GoldContractCandidate,
     OntologyBootstrapSummary,
 )
-from app.generate_semantic_ground.schemas import (
+from app.features.generate_semantic_ground.schemas import (
     GenerateSemanticGroundJobResponse,
     SemanticGroundConditionAssessment,
     SemanticGroundLink,
 )
-from app.generate_ufo_projection.schemas import (
+from app.features.generate_ufo_projection.schemas import (
     GenerateUfoProjectionJobResponse,
     UfoProjectionEntity,
     UfoProjectionRelation,
 )
-from app.generate_semantic_bridge.schemas import (
+from app.features.generate_semantic_bridge.schemas import (
     SemanticBridgeCondition,
     SemanticBridgeCriterion,
     SemanticBridgeJobResponse,
     SemanticBridgeMapping,
     SemanticBridgeSignature,
 )
-from app.knowledge_base.schemas import (
+from app.features.knowledge_base.schemas import (
     KnowledgeBaseContract,
     KnowledgeBaseCriterion,
     KnowledgeBaseEvidence,
     KnowledgeBaseManifest,
 )
-from app.v2.jobs import (
+from app.workflows.jobs import (
     ExecuteOnboardingJob,
     ExtractSemanticRequirementsJob,
     GenerateAnswersJob,
@@ -59,8 +59,8 @@ from app.v2.jobs import (
     GenerateSemanticBridgeJob,
     GenerateUfoProjectionJob,
 )
-from app.v2.orchestration import EricLeaoPipelineFactory
-from app.v2.pipeline import PipelineBox, PipelineJob
+from app.workflows.orchestration import EricLeaoPipelineFactory
+from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
 class AppendArtifactJob(PipelineJob):

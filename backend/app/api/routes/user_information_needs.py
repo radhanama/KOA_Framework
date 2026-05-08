@@ -1,14 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_user_information_needs_service
-from app.user_information_needs.schemas import (
+from app.features.user_information_needs.schemas import (
     ClarificationCommitmentCreateRequest,
     ProviderOption,
     SessionCreateRequest,
     SessionCreateResponse,
     SessionReadResponse,
 )
-from app.user_information_needs.service import UserInformationNeedsService
+from app.features.user_information_needs.service import UserInformationNeedsService
 
 
 router = APIRouter(prefix="/api/user_information_needs", tags=["user_information_needs"])

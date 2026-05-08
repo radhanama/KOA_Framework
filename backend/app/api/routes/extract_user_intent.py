@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_extract_user_intent_service
-from app.extract_user_intent.schemas import (
+from app.features.extract_user_intent.schemas import (
     GenerateUserIntentJobResponse,
     GenerateUserIntentRequest,
 )
-from app.extract_user_intent.service import ExtractUserIntentService
+from app.features.extract_user_intent.service import ExtractUserIntentService
 
 
 router = APIRouter(prefix="/api/extract_user_intent", tags=["extract_user_intent"])

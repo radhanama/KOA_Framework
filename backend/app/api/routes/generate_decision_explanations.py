@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_generate_decision_explanations_service
-from app.generate_decision_explanations.schemas import (
+from app.features.generate_decision_explanations.schemas import (
     GenerateDecisionExplanationsJobResponse,
     GenerateDecisionExplanationsRequest,
 )
-from app.generate_decision_explanations.service import GenerateDecisionExplanationsService
+from app.features.generate_decision_explanations.service import GenerateDecisionExplanationsService
 
 
 router = APIRouter(

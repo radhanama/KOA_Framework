@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_generate_semantic_ground_service
-from app.generate_semantic_ground.schemas import (
+from app.features.generate_semantic_ground.schemas import (
     GenerateSemanticGroundJobResponse,
     GenerateSemanticGroundRequest,
 )
-from app.generate_semantic_ground.service import GenerateSemanticGroundService
+from app.features.generate_semantic_ground.service import GenerateSemanticGroundService
 
 
 router = APIRouter(prefix="/api/generate_semantic_ground", tags=["generate_semantic_ground"])

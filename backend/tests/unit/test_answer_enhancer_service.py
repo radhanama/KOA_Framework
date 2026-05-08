@@ -1,4 +1,4 @@
-from app.answer_enhancer.service import AnswerEnhancerService
+from app.features.answer_enhancer.service import AnswerEnhancerService
 
 
 def test_preferred_model_is_respected_without_silent_fallback() -> None:

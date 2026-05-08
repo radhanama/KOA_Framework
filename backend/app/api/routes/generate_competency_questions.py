@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_generate_competency_questions_service
-from app.generate_competency_questions.schemas import (
+from app.features.generate_competency_questions.schemas import (
     GenerateCompetencyQuestionsJobResponse,
     GenerateCompetencyQuestionsRequest,
 )
-from app.generate_competency_questions.service import GenerateCompetencyQuestionsService
+from app.features.generate_competency_questions.service import GenerateCompetencyQuestionsService
 
 
 router = APIRouter(

@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_generate_decision_consistency_service
-from app.generate_decision_consistency.schemas import (
+from app.features.generate_decision_consistency.schemas import (
     GenerateDecisionConsistencyJobResponse,
     GenerateDecisionConsistencyRequest,
 )
-from app.generate_decision_consistency.service import GenerateDecisionConsistencyService
+from app.features.generate_decision_consistency.service import GenerateDecisionConsistencyService
 
 
 router = APIRouter(

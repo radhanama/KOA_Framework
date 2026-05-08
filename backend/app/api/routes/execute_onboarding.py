@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_execute_onboarding_service
-from app.execute_onboarding.schemas import (
+from app.features.execute_onboarding.schemas import (
     OnboardingContractDetailResponse,
     OnboardingJobResponse,
     OnboardingRequest,
 )
-from app.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.execute_onboarding.service import ExecuteOnboardingService
+from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
+from app.features.execute_onboarding.service import ExecuteOnboardingService
 
 
 router = APIRouter(prefix="/api/execute_onboarding", tags=["execute_onboarding"])

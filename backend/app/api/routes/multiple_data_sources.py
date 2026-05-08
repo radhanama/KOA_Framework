@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
 from app.api.dependencies import get_multiple_data_sources_service
-from app.multiple_data_sources.schemas import (
+from app.features.multiple_data_sources.schemas import (
     RegisterSourceRequest,
     RegisterSourceResponse,
     SelectSourceRequest,
@@ -9,7 +9,7 @@ from app.multiple_data_sources.schemas import (
     SourceFileItem,
     SourceRecord,
 )
-from app.multiple_data_sources.service import MultipleDataSourcesService
+from app.features.multiple_data_sources.service import MultipleDataSourcesService
 
 
 router = APIRouter(prefix="/api/multiple_data_sources", tags=["multiple_data_sources"])

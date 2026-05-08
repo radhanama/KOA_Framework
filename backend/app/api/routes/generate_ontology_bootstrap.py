@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_generate_ontology_bootstrap_service
-from app.generate_ontology_bootstrap.schemas import (
+from app.features.generate_ontology_bootstrap.schemas import (
     GenerateOntologyBootstrapJobResponse,
     GenerateOntologyBootstrapRequest,
 )
-from app.generate_ontology_bootstrap.service import GenerateOntologyBootstrapService
+from app.features.generate_ontology_bootstrap.service import GenerateOntologyBootstrapService
 
 
 router = APIRouter(prefix="/api/generate_ontology_bootstrap", tags=["generate_ontology_bootstrap"])

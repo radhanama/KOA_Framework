@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_generate_answers_service
-from app.generate_answers.schemas import (
+from app.features.generate_answers.schemas import (
     AskAnswersRequest,
     AskAnswersResponse,
     ComparativeAnswerResponse,
@@ -11,7 +11,7 @@ from app.generate_answers.schemas import (
     PresetQuestionSetArtifact,
     RunComparativeQuestionSetResponse,
 )
-from app.generate_answers.service import GenerateAnswersService
+from app.features.generate_answers.service import GenerateAnswersService
 
 
 router = APIRouter(prefix="/api/generate_answers", tags=["generate_answers"])

@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_generate_ufo_projection_service
-from app.generate_ufo_projection.schemas import (
+from app.features.generate_ufo_projection.schemas import (
     GenerateUfoProjectionJobResponse,
     GenerateUfoProjectionRequest,
 )
-from app.generate_ufo_projection.service import GenerateUfoProjectionService
+from app.features.generate_ufo_projection.service import GenerateUfoProjectionService
 
 
 router = APIRouter(prefix="/api/generate_ufo_projection", tags=["generate_ufo_projection"])

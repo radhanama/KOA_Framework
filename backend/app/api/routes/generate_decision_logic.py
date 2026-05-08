@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import get_generate_decision_logic_service
-from app.generate_decision_logic.schemas import (
+from app.features.generate_decision_logic.schemas import (
     GenerateDecisionLogicJobResponse,
     GenerateDecisionLogicRequest,
 )
-from app.generate_decision_logic.service import GenerateDecisionLogicService
+from app.features.generate_decision_logic.service import GenerateDecisionLogicService
 
 
 router = APIRouter(prefix="/api/generate_decision_logic", tags=["generate_decision_logic"])

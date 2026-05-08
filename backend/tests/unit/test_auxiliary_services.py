@@ -1,12 +1,12 @@
-from app.multiple_data_sources.schemas import RegisterSourceRequest
-from app.multiple_data_sources.source_registry import SourceRegistry
-from app.multiple_data_sources.service import MultipleDataSourcesService
-from app.user_information_needs.schemas import (
+from app.features.multiple_data_sources.schemas import RegisterSourceRequest
+from app.features.multiple_data_sources.source_registry import SourceRegistry
+from app.features.multiple_data_sources.service import MultipleDataSourcesService
+from app.features.user_information_needs.schemas import (
     ClarificationCommitmentCreateRequest,
     SessionCreateRequest,
 )
-from app.user_information_needs.service import UserInformationNeedsService
-from app.user_information_needs.storage import InMemoryUserInformationNeedsStorage
+from app.features.user_information_needs.service import UserInformationNeedsService
+from app.features.user_information_needs.storage import InMemoryUserInformationNeedsStorage
 
 
 def test_user_information_needs_service_creates_and_reads_session() -> None:

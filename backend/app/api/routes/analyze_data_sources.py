@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.analyze_data_sources.schemas import (
+from app.features.analyze_data_sources.schemas import (
     GenerateDataSourceAnalysisJobResponse,
     GenerateDataSourceAnalysisRequest,
 )
-from app.analyze_data_sources.service import AnalyzeDataSourcesService
+from app.features.analyze_data_sources.service import AnalyzeDataSourcesService
 from app.api.dependencies import get_analyze_data_sources_service
 
 
