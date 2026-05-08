@@ -14,22 +14,16 @@ Esta pasta abriga a arquitetura da `v2 Eric Leao`, separada fisicamente da `v1`.
 ```text
 backend/
 |-- app/
-|   |-- core/          # utilitarios e paths locais da v2
-|   |-- api/           # API nativa da v2
-|   |-- v2/
-|   |   |-- pipeline/  # Box, Job, Pipeline, Runner
-|   |   |-- jobs/      # jobs concretos
-|   |   `-- orchestration/
-|   |-- execute_onboarding/
-|   |-- generate_ontology_bootstrap/
-|   |-- generate_ufo_projection/
-|   |-- extract_semantic_requirements/
-|   |-- generate_semantic_bridge/
-|   |-- generate_knowledge_base/
-|   |-- generate_semantic_ground/
-|   |-- generate_competency_questions/
-|   `-- generate_answers/
+|   |-- core/                 # utilitarios e paths locais da v2
+|   |-- features/             # modulos de negocio
+|   |-- providers/            # integracoes (LLMs etc.)
+|   |-- workflows/            # pipeline, jobs e orquestracao
+|   `-- shared/               # casos e artefatos reutilizaveis
 `-- tests/
+
+project/
+|-- api/                      # API nativa da v2
+`-- frontend/                 # UI
 ```
 
 ## Estado atual

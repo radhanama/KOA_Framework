@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
-from app.api.dependencies import get_multiple_data_sources_service
+from project.api.dependencies import get_multiple_data_sources_service
 from app.features.multiple_data_sources.schemas import (
     RegisterSourceRequest,
     RegisterSourceResponse,

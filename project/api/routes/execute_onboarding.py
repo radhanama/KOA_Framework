@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import get_execute_onboarding_service
+from project.api.dependencies import get_execute_onboarding_service
 from app.features.execute_onboarding.schemas import (
     OnboardingContractDetailResponse,
     OnboardingJobResponse,

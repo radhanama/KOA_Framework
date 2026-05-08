@@ -1,7 +1,8 @@
 services:
   backend:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: eric-leao-v3-bndes-backend
     environment:
       APP_NAME: Eric Leao v3 BNDES Backend
@@ -12,7 +13,7 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      context: ./project/frontend
     container_name: eric-leao-v3-bndes-frontend
     environment:
       VITE_V2_API_BASE_URL: http://localhost:8001

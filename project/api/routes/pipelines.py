@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from app.api.dependencies import (
+from project.api.dependencies import (
     get_v2_answer_pipeline_service,
     get_v2_formal_pipeline_service,
     get_v2_governed_onboarding_pipeline_service,

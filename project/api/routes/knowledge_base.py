@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import get_knowledge_base_service
+from project.api.dependencies import get_knowledge_base_service
 from app.features.knowledge_base.schemas import KnowledgeBaseDocument
 from app.features.knowledge_base.service import KnowledgeBaseService
 

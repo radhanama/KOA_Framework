@@ -5,7 +5,7 @@ from app.features.analyze_data_sources.schemas import (
     GenerateDataSourceAnalysisRequest,
 )
 from app.features.analyze_data_sources.service import AnalyzeDataSourcesService
-from app.api.dependencies import get_analyze_data_sources_service
+from project.api.dependencies import get_analyze_data_sources_service
 
 
 router = APIRouter(prefix="/api/analyze_data_sources", tags=["analyze_data_sources"])

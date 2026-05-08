@@ -1,4 +1,4 @@
-from app.api.adapters import configure_adapter_registry, get_adapter_registry
+from project.api.adapters import configure_adapter_registry, get_adapter_registry
 from app.core.config import get_settings
 
 

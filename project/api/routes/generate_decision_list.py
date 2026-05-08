@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import get_generate_decision_list_service
+from project.api.dependencies import get_generate_decision_list_service
 from app.features.generate_decision_list.schemas import (
     GenerateDecisionListJobResponse,
     GenerateDecisionListRequest,

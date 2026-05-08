@@ -6,7 +6,7 @@ from fastapi import HTTPException, status
 
 from app.features.analyze_data_sources.service import AnalyzeDataSourcesService
 from app.features.answer_enhancer.service import AnswerEnhancerService
-from app.api.adapters import ServiceAdapterRegistry, configure_adapter_registry, get_adapter_registry
+from project.api.adapters import ServiceAdapterRegistry, configure_adapter_registry, get_adapter_registry
 from app.features.domain_policy.service import DomainPolicyService
 from app.features.epistemic_clarification_cycle.service import EpistemicClarificationCycleService
 from app.features.execute_onboarding.service import ExecuteOnboardingService

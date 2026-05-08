@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import get_user_information_needs_service
+from project.api.dependencies import get_user_information_needs_service
 from app.features.user_information_needs.schemas import (
     ClarificationCommitmentCreateRequest,
     ProviderOption,

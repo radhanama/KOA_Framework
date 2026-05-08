@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import get_epistemic_clarification_cycle_service
+from project.api.dependencies import get_epistemic_clarification_cycle_service
 from app.features.epistemic_clarification_cycle.schemas import (
     ClarificationCycleJobResponse,
     ClarificationCycleRequest,

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import get_generate_ontology_bootstrap_service
+from project.api.dependencies import get_generate_ontology_bootstrap_service
 from app.features.generate_ontology_bootstrap.schemas import (
     GenerateOntologyBootstrapJobResponse,
     GenerateOntologyBootstrapRequest,

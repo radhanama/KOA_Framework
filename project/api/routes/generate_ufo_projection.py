@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import get_generate_ufo_projection_service
+from project.api.dependencies import get_generate_ufo_projection_service
 from app.features.generate_ufo_projection.schemas import (
     GenerateUfoProjectionJobResponse,
     GenerateUfoProjectionRequest,

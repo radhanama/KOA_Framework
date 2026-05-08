@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import get_extract_semantic_requirements_service
+from project.api.dependencies import get_extract_semantic_requirements_service
 from app.features.extract_semantic_requirements.schemas import (
     SemanticRequirementsJobResponse,
     SemanticRequirementsRequest,

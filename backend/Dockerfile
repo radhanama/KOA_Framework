@@ -2,10 +2,13 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-COPY pyproject.toml .
-COPY app ./app
-COPY scripts ./scripts
-COPY vendor ./vendor
+COPY backend/pyproject.toml ./pyproject.toml
+COPY backend/app ./app
+COPY backend/scripts ./scripts
+COPY backend/vendor ./vendor
+COPY project ./project
+
+ENV PYTHONPATH=/app:/app/project
 
 RUN pip install --no-cache-dir \
     fastapi>=0.115 \
