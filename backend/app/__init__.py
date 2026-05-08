@@ -1,1 +1,1 @@
-"""Backend package for Eric Leao v2."""
+"""Framework package for Eric Leao v2."""

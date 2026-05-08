@@ -1,0 +1,16 @@
+[
+  {
+    "source_id": "contracts_c_tmp_contracts",
+    "name": "Contracts",
+    "path": "C:/tmp/contracts",
+    "source_kind": "directory",
+    "supported_extensions": [
+      "txt",
+      "pdf"
+    ],
+    "is_selected": false,
+    "selected_file_paths": [],
+    "exists": false,
+    "created_at": "2026-05-08T19:55:36.287354Z"
+  }
+]

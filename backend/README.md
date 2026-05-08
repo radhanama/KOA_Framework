@@ -1,11 +1,11 @@
-# Eric Leao v2 Backend
+# Eric Leao v2 Framework
 
 Esta pasta abriga a arquitetura da `v2 Eric Leao`, separada fisicamente da `v1`.
 
 ## Objetivo desta base
 
 - manter a `v1` intocada
-- executar o backend no estilo `Pipeline + Job + Box`
+- executar o framework no estilo `Pipeline + Job + Box`
 - usar a `v2` como runtime unico para API, pipelines, artefatos e frontend
 - evitar proxy, subprocesso ou runtime vendorizado da `v1`
 
