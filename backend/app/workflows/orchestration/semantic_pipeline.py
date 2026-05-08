@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from app.features.extract_semantic_requirements.service import ExtractSemanticRequirementsService
+from app.features.formal_ontology.service import FormalOntologyService
 from app.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
-from app.features.generate_knowledge_base.service import GenerateKnowledgeBaseService
-from app.features.generate_semantic_bridge.service import GenerateSemanticBridgeService
+from app.features.user_information_needs.service import UserInformationNeedsService
 from app.workflows.jobs import (
     ExtractSemanticRequirementsJob,
     GenerateKnowledgeBaseJob,
@@ -18,21 +17,22 @@ class V2SemanticPipelineService:
 
     def __init__(
         self,
-        extract_semantic_requirements_service: ExtractSemanticRequirementsService,
-        generate_semantic_bridge_service: GenerateSemanticBridgeService,
-        generate_knowledge_base_service: GenerateKnowledgeBaseService,
+        user_information_needs_service: UserInformationNeedsService,
+        formal_ontology_service: FormalOntologyService | None = None,
     ) -> None:
-        self.extract_semantic_requirements_service = extract_semantic_requirements_service
-        self.generate_semantic_bridge_service = generate_semantic_bridge_service
-        self.generate_knowledge_base_service = generate_knowledge_base_service
+        self.user_information_needs_service = user_information_needs_service
+        self.formal_ontology_service = formal_ontology_service
 
     def run(self, box: PipelineBox) -> tuple[PipelineBox, PipelineRunResult]:
         runner = EricLeaoPipelineFactory.create_runner(
             name="semantic_pipeline",
             jobs=[
-                ExtractSemanticRequirementsJob(service=self.extract_semantic_requirements_service),
-                GenerateSemanticBridgeJob(service=self.generate_semantic_bridge_service),
-                GenerateKnowledgeBaseJob(service=self.generate_knowledge_base_service),
+                ExtractSemanticRequirementsJob(
+                    user_information_needs_service=self.user_information_needs_service,
+                    formal_ontology_service=self.formal_ontology_service,
+                ),
+                GenerateSemanticBridgeJob(),
+                GenerateKnowledgeBaseJob(),
             ],
         )
         return runner.run(box)

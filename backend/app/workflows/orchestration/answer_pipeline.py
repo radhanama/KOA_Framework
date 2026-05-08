@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from app.features.domain_policy.service import DomainPolicyService
 from app.features.generate_answers.schemas import GenerateAnswersJobResponse
 from app.features.generate_answers.service import GenerateAnswersService
 from app.features.generate_competency_questions.service import GenerateCompetencyQuestionsService
-from app.features.generate_semantic_ground.service import GenerateSemanticGroundService
+from app.features.user_information_needs.service import UserInformationNeedsService
 from app.workflows.jobs import (
     GenerateAnswersJob,
     GenerateCompetencyQuestionsJob,
@@ -19,19 +20,24 @@ class V2AnswerPipelineService:
     def __init__(
         self,
         generate_competency_questions_service: GenerateCompetencyQuestionsService,
-        generate_semantic_ground_service: GenerateSemanticGroundService,
         generate_answers_service: GenerateAnswersService,
+        user_information_needs_service: UserInformationNeedsService,
+        domain_policy_service: DomainPolicyService,
     ) -> None:
         self.generate_competency_questions_service = generate_competency_questions_service
-        self.generate_semantic_ground_service = generate_semantic_ground_service
         self.generate_answers_service = generate_answers_service
+        self.user_information_needs_service = user_information_needs_service
+        self.domain_policy_service = domain_policy_service
 
     def run(self, box: PipelineBox) -> tuple[PipelineBox, PipelineRunResult]:
         runner = EricLeaoPipelineFactory.create_runner(
             name="answer_pipeline",
             jobs=[
                 GenerateCompetencyQuestionsJob(service=self.generate_competency_questions_service),
-                GenerateSemanticGroundJob(service=self.generate_semantic_ground_service),
+                GenerateSemanticGroundJob(
+                    user_information_needs_service=self.user_information_needs_service,
+                    domain_policy_service=self.domain_policy_service,
+                ),
                 GenerateAnswersJob(service=self.generate_answers_service),
             ],
         )
