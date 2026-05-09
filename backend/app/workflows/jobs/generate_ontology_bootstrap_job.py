@@ -375,3 +375,36 @@ class GenerateOntologyBootstrapJob(PipelineJob):
     def _normalize_phrase(self, value: str) -> str:
         cleaned = str(value).strip().lower().replace("__", "_")
         return cleaned.strip("_")
+
+    # ── HTTP-compatible helpers ──────────────────────────────────────────────
+
+    def start_job(self, request: "GenerateOntologyBootstrapRequest") -> "GenerateOntologyBootstrapJobResponse":
+        from app.core.io_utils import read_json
+        from app.features.execute_onboarding.schemas import OnboardingJobResponse
+
+        onboarding_path = (
+            ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
+        )
+        if not onboarding_path.exists():
+            raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
+        onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path))
+
+        box = PipelineBox()
+        box.set_artifact("execute_onboarding.response", onboarding_resp)
+        box.set_ref("structural_onboarding_job_id", request.onboarding_job_id)
+        box.set_ref("onboarding_job_id", request.onboarding_job_id)
+        box.bootstrap_options.base_ontology_id = request.base_ontology_id
+        box.bootstrap_options.selection_strategy = request.selection_strategy  # type: ignore[assignment]
+        box.bootstrap_options.max_gold_contracts = request.max_gold_contracts
+        self.execute(box)
+        response = box.get_artifact("generate_ontology_bootstrap.response")
+        if not isinstance(response, GenerateOntologyBootstrapJobResponse):
+            raise ValueError("Job did not produce a GenerateOntologyBootstrapJobResponse.")
+        return response
+
+    def get_job(self, job_id: str) -> "GenerateOntologyBootstrapJobResponse | None":
+        from app.core.io_utils import read_json
+        path = self.jobs_dir / job_id / "job.json"
+        if not path.exists():
+            return None
+        return GenerateOntologyBootstrapJobResponse.model_validate(read_json(path))

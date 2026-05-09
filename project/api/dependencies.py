@@ -105,6 +105,59 @@ def get_v2_semantic_pipeline_service() -> V2SemanticPipelineService:
     )
 
 
+# ---------------------------------------------------------------------------
+# Job singletons — direct execution, no service layer
+# ---------------------------------------------------------------------------
+
+def get_execute_onboarding_job():
+    from app.workflows.jobs.execute_onboarding_job import ExecuteOnboardingJob
+    return ExecuteOnboardingJob(
+        source_service=get_multiple_data_sources_service(),
+        user_information_needs_service=get_user_information_needs_service(),
+        answer_enhancer_service=get_answer_enhancer_service(),
+    )
+
+
+def get_generate_ontology_bootstrap_job():
+    from app.workflows.jobs.generate_ontology_bootstrap_job import GenerateOntologyBootstrapJob
+    return GenerateOntologyBootstrapJob(
+        formal_ontology_service=get_formal_ontology_service(),
+    )
+
+
+def get_generate_ufo_projection_job():
+    from app.workflows.jobs.generate_ufo_projection_job import GenerateUfoProjectionJob
+    return GenerateUfoProjectionJob(
+        formal_ontology_service=get_formal_ontology_service(),
+    )
+
+
+def get_extract_semantic_requirements_job():
+    from app.workflows.jobs.extract_semantic_requirements_job import ExtractSemanticRequirementsJob
+    return ExtractSemanticRequirementsJob(
+        user_information_needs_service=get_user_information_needs_service(),
+        formal_ontology_service=get_formal_ontology_service(),
+    )
+
+
+def get_generate_semantic_bridge_job():
+    from app.workflows.jobs.generate_semantic_bridge_job import GenerateSemanticBridgeJob
+    return GenerateSemanticBridgeJob()
+
+
+def get_generate_knowledge_base_job():
+    from app.workflows.jobs.generate_knowledge_base_job import GenerateKnowledgeBaseJob
+    return GenerateKnowledgeBaseJob()
+
+
+def get_generate_semantic_ground_job():
+    from app.workflows.jobs.generate_semantic_ground_job import GenerateSemanticGroundJob
+    return GenerateSemanticGroundJob(
+        user_information_needs_service=get_user_information_needs_service(),
+        domain_policy_service=get_domain_policy_service(),
+    )
+
+
 def get_v2_answer_pipeline_service() -> V2AnswerPipelineService:
     from app.features.generate_answers.service import GenerateAnswersService
     from app.features.generate_competency_questions.service import GenerateCompetencyQuestionsService

@@ -883,3 +883,84 @@ class ExecuteOnboardingJob(PipelineJob):
             if matches and label not in hints:
                 hints.append(label)
         return hints[:4]
+
+    # ── HTTP-compatible helpers ──────────────────────────────────────────────
+
+    def start_job(self, request: "OnboardingRequest") -> "OnboardingJobResponse":
+        from app.features.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
+        from app.core.io_utils import read_json
+
+        box = PipelineBox()
+        box.source_id = request.source_id
+        box.file_paths = list(request.file_paths or [])
+        if request.session_id:
+            box.session_id = request.session_id
+        box.onboarding_options.use_llm_disambiguation = request.use_llm_disambiguation
+        box.onboarding_options.disambiguation_mode = request.disambiguation_mode
+        box.onboarding_options.governed_mode = request.governed_mode
+        if request.ontology_bootstrap_job_id:
+            bootstrap_path = (
+                ARTIFACTS_DIR / "generate_ontology_bootstrap"
+                / request.ontology_bootstrap_job_id / "job.json"
+            )
+            if bootstrap_path.exists():
+                bootstrap_resp = GenerateOntologyBootstrapJobResponse.model_validate(
+                    read_json(bootstrap_path)
+                )
+                box.set_artifact("generate_ontology_bootstrap.response", bootstrap_resp)
+                box.set_ref("ontology_bootstrap_job_id", request.ontology_bootstrap_job_id)
+        self.execute(box)
+        response = box.get_artifact(f"{self.artifact_prefix}.response")
+        if not isinstance(response, OnboardingJobResponse):
+            raise ValueError("Job did not produce an OnboardingJobResponse.")
+        return response
+
+    def get_job(self, job_id: str) -> "OnboardingJobResponse | None":
+        from app.core.io_utils import read_json
+        path = self.jobs_dir / job_id / "job.json"
+        if not path.exists():
+            return None
+        return OnboardingJobResponse.model_validate(read_json(path))
+
+    def get_contract(self, job_id: str, contract_id: str) -> "ContractModelArtifact | None":
+        from app.core.io_utils import read_json
+        path = self.jobs_dir / job_id / "contracts" / f"{contract_id}.json"
+        if not path.exists():
+            return None
+        return ContractModelArtifact.model_validate(read_json(path))
+
+    def get_contract_detail(self, job_id: str, contract_id: str) -> "OnboardingContractDetailResponse | None":
+        from app.core.io_utils import read_json
+        from app.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
+        from app.features.execute_onboarding.trust_support.schemas import TrustSupportArtifact
+
+        job = self.get_job(job_id)
+        if job is None:
+            return None
+        artifact = next((c for c in job.contracts if c.contract_id == contract_id), None)
+        if artifact is None:
+            return None
+        contract = self.get_contract(job_id, contract_id)
+        if contract is None:
+            return None
+        links_path = Path(artifact.source_links_path)
+        trust_path = Path(artifact.trust_report_path)
+        prolog_path = Path(artifact.contract_prolog_path)
+        source_links = (
+            SourceLinksArtifact.model_validate(read_json(links_path))
+            if links_path.exists() else SourceLinksArtifact()
+        )
+        trust_report = (
+            TrustSupportArtifact.model_validate(read_json(trust_path))
+            if trust_path.exists() else TrustSupportArtifact()
+        )
+        contract_prolog = prolog_path.read_text(encoding="utf-8") if prolog_path.exists() else None
+        return OnboardingContractDetailResponse(
+            contract=contract,
+            source_links=source_links,
+            trust_report=trust_report,
+            contract_prolog=contract_prolog,
+            alignment_issues=job.alignment_issues,
+            ambiguity_issues=[i for i in job.ambiguity_issues if i.contract_id == contract_id],
+            disambiguation_events=[e for e in job.disambiguation_events if e.contract_id == contract_id],
+        )

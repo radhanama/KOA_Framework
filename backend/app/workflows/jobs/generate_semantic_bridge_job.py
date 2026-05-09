@@ -10,6 +10,7 @@ from app.features.generate_semantic_bridge.criteria_model_builder import Criteri
 from app.features.generate_semantic_bridge.exporters.json_exporter import export_semantic_bridge_json
 from app.features.generate_semantic_bridge.schemas import (
     SemanticBridgeJobResponse,
+    SemanticBridgeRequest,
 )
 from app.features.generate_semantic_bridge.semantic_rules_builder import SemanticRulesBuilder
 from app.features.generate_semantic_bridge.validator import validate_semantic_bridge_payload
@@ -124,3 +125,27 @@ class GenerateSemanticBridgeJob(PipelineJob):
             response.model_dump(mode="json"),
         )
         return box
+
+    # ── HTTP-compatible helpers ──────────────────────────────────────────────
+
+    def start_job(self, request: SemanticBridgeRequest) -> SemanticBridgeJobResponse:
+        from app.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
+
+        sem_path = ARTIFACTS_DIR / "extract_semantic_requirements" / request.semantic_requirements_job_id / "job.json"
+        if not sem_path.exists():
+            raise ValueError(f"Semantic requirements job '{request.semantic_requirements_job_id}' not found.")
+        sem_resp = SemanticRequirementsJobResponse.model_validate(read_json(sem_path, {}))
+        box = PipelineBox()
+        box.set_artifact("extract_semantic_requirements.response", sem_resp)
+        box.set_ref("semantic_requirements_job_id", request.semantic_requirements_job_id)
+        self.execute(box)
+        response = box.get_artifact("generate_semantic_bridge.response")
+        if not isinstance(response, SemanticBridgeJobResponse):
+            raise ValueError("Job did not produce a SemanticBridgeJobResponse.")
+        return response
+
+    def get_job(self, job_id: str) -> SemanticBridgeJobResponse | None:
+        path = self.jobs_dir / job_id / "job.json"
+        if not path.exists():
+            return None
+        return SemanticBridgeJobResponse.model_validate(read_json(path, {}))

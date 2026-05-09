@@ -10,6 +10,7 @@ from app.features.execute_onboarding.semantic_transformation.schemas import Cont
 from app.features.formal_ontology.service import FormalOntologyService
 from app.features.generate_ufo_projection.schemas import (
     GenerateUfoProjectionJobResponse,
+    GenerateUfoProjectionRequest,
     UfoProjectionEntity,
     UfoProjectionRelation,
 )
@@ -314,3 +315,37 @@ class GenerateUfoProjectionJob(PipelineJob):
         for relation in relations:
             counts[relation.relation_type] = counts.get(relation.relation_type, 0) + 1
         return counts
+
+    # ── HTTP-compatible helpers ──────────────────────────────────────────────
+
+    def start_job(self, request: GenerateUfoProjectionRequest) -> GenerateUfoProjectionJobResponse:
+        from app.features.execute_onboarding.schemas import OnboardingJobResponse
+        from app.features.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
+
+        onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
+        bootstrap_path = ARTIFACTS_DIR / "generate_ontology_bootstrap" / request.ontology_bootstrap_job_id / "job.json"
+        if not onboarding_path.exists():
+            raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
+        if not bootstrap_path.exists():
+            raise ValueError(f"Bootstrap job '{request.ontology_bootstrap_job_id}' not found.")
+
+        onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path, {}))
+        bootstrap_resp = GenerateOntologyBootstrapJobResponse.model_validate(read_json(bootstrap_path, {}))
+
+        box = PipelineBox()
+        box.set_artifact("execute_onboarding.response", onboarding_resp)
+        box.set_artifact("generate_ontology_bootstrap.response", bootstrap_resp)
+        box.set_ref("onboarding_job_id", request.onboarding_job_id)
+        box.set_ref("ontology_bootstrap_job_id", request.ontology_bootstrap_job_id)
+        box.bootstrap_options.base_ontology_id = request.base_ontology_id
+        self.execute(box)
+        response = box.get_artifact("generate_ufo_projection.response")
+        if not isinstance(response, GenerateUfoProjectionJobResponse):
+            raise ValueError("Job did not produce a GenerateUfoProjectionJobResponse.")
+        return response
+
+    def get_job(self, job_id: str) -> GenerateUfoProjectionJobResponse | None:
+        path = self.jobs_dir / job_id / "job.json"
+        if not path.exists():
+            return None
+        return GenerateUfoProjectionJobResponse.model_validate(read_json(path, {}))

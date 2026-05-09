@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from project.api.dependencies import get_execute_onboarding_service
+from project.api.dependencies import get_execute_onboarding_job
 from app.features.execute_onboarding.schemas import (
     OnboardingContractDetailResponse,
     OnboardingJobResponse,
     OnboardingRequest,
 )
 from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.features.execute_onboarding.service import ExecuteOnboardingService
+from app.workflows.jobs.execute_onboarding_job import ExecuteOnboardingJob
 
 
 router = APIRouter(prefix="/api/execute_onboarding", tags=["execute_onboarding"])
@@ -16,10 +16,10 @@ router = APIRouter(prefix="/api/execute_onboarding", tags=["execute_onboarding"]
 @router.post("/jobs", response_model=OnboardingJobResponse, status_code=status.HTTP_201_CREATED)
 def start_onboarding(
     payload: OnboardingRequest,
-    service: ExecuteOnboardingService = Depends(get_execute_onboarding_service),
+    job: ExecuteOnboardingJob = Depends(get_execute_onboarding_job),
 ) -> OnboardingJobResponse:
     try:
-        return service.start_job(payload)
+        return job.start_job(payload)
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
 
@@ -27,24 +27,24 @@ def start_onboarding(
 @router.get("/jobs/{job_id}", response_model=OnboardingJobResponse)
 def get_onboarding_job(
     job_id: str,
-    service: ExecuteOnboardingService = Depends(get_execute_onboarding_service),
+    job: ExecuteOnboardingJob = Depends(get_execute_onboarding_job),
 ) -> OnboardingJobResponse:
-    job = service.get_job(job_id)
-    if job is None:
+    result = job.get_job(job_id)
+    if result is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Onboarding job '{job_id}' was not found.",
         )
-    return job
+    return result
 
 
 @router.get("/jobs/{job_id}/contracts/{contract_id}", response_model=ContractModelArtifact)
 def get_onboarding_contract(
     job_id: str,
     contract_id: str,
-    service: ExecuteOnboardingService = Depends(get_execute_onboarding_service),
+    job: ExecuteOnboardingJob = Depends(get_execute_onboarding_job),
 ) -> ContractModelArtifact:
-    contract = service.get_contract(job_id, contract_id)
+    contract = job.get_contract(job_id, contract_id)
     if contract is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -60,9 +60,9 @@ def get_onboarding_contract(
 def get_onboarding_contract_detail(
     job_id: str,
     contract_id: str,
-    service: ExecuteOnboardingService = Depends(get_execute_onboarding_service),
+    job: ExecuteOnboardingJob = Depends(get_execute_onboarding_job),
 ) -> OnboardingContractDetailResponse:
-    detail = service.get_contract_detail(job_id, contract_id)
+    detail = job.get_contract_detail(job_id, contract_id)
     if detail is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

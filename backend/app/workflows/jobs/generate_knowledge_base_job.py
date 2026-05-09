@@ -11,6 +11,7 @@ from app.features.execute_onboarding.semantic_transformation.schemas import Cont
 from app.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
 from app.features.generate_knowledge_base.schemas import (
     GenerateKnowledgeBaseJobResponse,
+    GenerateKnowledgeBaseRequest,
 )
 from app.features.knowledge_base.knowledge_base_adapters import (
     OnboardingKnowledgeBaseAdapter,
@@ -161,6 +162,37 @@ class GenerateKnowledgeBaseJob(PipelineJob):
             response.model_dump(mode="json"),
         )
         return box
+
+    # ── HTTP-compatible helpers ──────────────────────────────────────────────
+
+    def start_job(self, request: GenerateKnowledgeBaseRequest) -> GenerateKnowledgeBaseJobResponse:
+        from app.features.execute_onboarding.schemas import OnboardingJobResponse
+        from app.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
+
+        onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
+        bridge_path = ARTIFACTS_DIR / "generate_semantic_bridge" / request.semantic_bridge_job_id / "job.json"
+        if not onboarding_path.exists():
+            raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
+        if not bridge_path.exists():
+            raise ValueError(f"Semantic bridge job '{request.semantic_bridge_job_id}' not found.")
+        onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path, {}))
+        bridge_resp = SemanticBridgeJobResponse.model_validate(read_json(bridge_path, {}))
+        box = PipelineBox()
+        box.set_artifact("execute_onboarding.response", onboarding_resp)
+        box.set_artifact("generate_semantic_bridge.response", bridge_resp)
+        box.set_ref("onboarding_job_id", request.onboarding_job_id)
+        box.set_ref("semantic_bridge_job_id", request.semantic_bridge_job_id)
+        self.execute(box)
+        response = box.get_artifact("generate_knowledge_base.response")
+        if not isinstance(response, GenerateKnowledgeBaseJobResponse):
+            raise ValueError("Job did not produce a GenerateKnowledgeBaseJobResponse.")
+        return response
+
+    def get_job(self, job_id: str) -> GenerateKnowledgeBaseJobResponse | None:
+        path = self.jobs_dir / job_id / "job.json"
+        if not path.exists():
+            return None
+        return GenerateKnowledgeBaseJobResponse.model_validate(read_json(path, {}))
 
     def _build_evidences(self, onboarding_job, criteria) -> list[KnowledgeBaseEvidence]:
         evidences: list[KnowledgeBaseEvidence] = []

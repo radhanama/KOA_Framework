@@ -231,3 +231,48 @@ class ExtractSemanticRequirementsJob(PipelineJob):
         context["contract_prologs"] = contract_prologs
         context["summary"]["contract_prolog_count"] = len(contract_prologs)
         return context
+
+    # ── HTTP-compatible helpers ──────────────────────────────────────────────
+
+    def start_job(self, request: "SemanticRequirementsRequest") -> "SemanticRequirementsJobResponse":
+        from app.core.io_utils import read_json
+        from app.features.execute_onboarding.schemas import OnboardingJobResponse
+        from app.features.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
+        from app.features.generate_ufo_projection.schemas import GenerateUfoProjectionJobResponse
+
+        onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
+        if not onboarding_path.exists():
+            raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
+        onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path))
+
+        box = PipelineBox()
+        box.session_id = request.session_id
+        box.set_artifact("execute_onboarding.response", onboarding_resp)
+        box.set_ref("onboarding_job_id", request.onboarding_job_id)
+
+        if request.ontology_bootstrap_job_id:
+            bp = ARTIFACTS_DIR / "generate_ontology_bootstrap" / request.ontology_bootstrap_job_id / "job.json"
+            if bp.exists():
+                box.set_artifact("generate_ontology_bootstrap.response",
+                                 GenerateOntologyBootstrapJobResponse.model_validate(read_json(bp)))
+                box.set_ref("ontology_bootstrap_job_id", request.ontology_bootstrap_job_id)
+
+        if request.ufo_projection_job_id:
+            up = ARTIFACTS_DIR / "generate_ufo_projection" / request.ufo_projection_job_id / "job.json"
+            if up.exists():
+                box.set_artifact("generate_ufo_projection.response",
+                                 GenerateUfoProjectionJobResponse.model_validate(read_json(up)))
+                box.set_ref("ufo_projection_job_id", request.ufo_projection_job_id)
+
+        self.execute(box)
+        response = box.get_artifact("extract_semantic_requirements.response")
+        if not isinstance(response, SemanticRequirementsJobResponse):
+            raise ValueError("Job did not produce a SemanticRequirementsJobResponse.")
+        return response
+
+    def get_job(self, job_id: str) -> "SemanticRequirementsJobResponse | None":
+        from app.core.io_utils import read_json
+        path = self.jobs_dir / job_id / "job.json"
+        if not path.exists():
+            return None
+        return SemanticRequirementsJobResponse.model_validate(read_json(path))

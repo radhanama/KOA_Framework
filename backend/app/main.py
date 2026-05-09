@@ -1,7 +1,14 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from project.api.routes.execute_onboarding import router as execute_onboarding_router
+from project.api.routes.extract_semantic_requirements import router as extract_semantic_requirements_router
 from project.api.routes.formal_ontology import router as formal_ontology_router
+from project.api.routes.generate_knowledge_base import router as generate_knowledge_base_router
+from project.api.routes.generate_ontology_bootstrap import router as generate_ontology_bootstrap_router
+from project.api.routes.generate_semantic_bridge import router as generate_semantic_bridge_router
+from project.api.routes.generate_semantic_ground import router as generate_semantic_ground_router
+from project.api.routes.generate_ufo_projection import router as generate_ufo_projection_router
 from project.api.routes.knowledge_base import router as knowledge_base_router
 from project.api.routes.multiple_data_sources import router as multiple_data_sources_router
 from project.api.routes.pipelines import router as pipelines_router
@@ -35,6 +42,13 @@ def health() -> dict[str, str]:
 
 
 app.include_router(pipelines_router)
+app.include_router(execute_onboarding_router)
+app.include_router(generate_ontology_bootstrap_router)
+app.include_router(generate_ufo_projection_router)
+app.include_router(extract_semantic_requirements_router)
+app.include_router(generate_semantic_bridge_router)
+app.include_router(generate_knowledge_base_router)
+app.include_router(generate_semantic_ground_router)
 app.include_router(formal_ontology_router)
 app.include_router(multiple_data_sources_router)
 app.include_router(user_information_needs_router)
