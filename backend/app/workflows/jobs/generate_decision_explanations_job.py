@@ -13,7 +13,10 @@ from app.features.generate_decision_explanations.schemas import (
     GenerateDecisionExplanationsJobResponse,
     GenerateDecisionExplanationsRequest,
 )
-from app.features.generate_decision_explanations.service import GenerateDecisionExplanationsService
+from app.features.generate_decision_explanations import service as generate_decision_explanations_service
+from app.features.generate_decision_list import service as generate_decision_list_service
+from app.features.generate_answers import service as generate_answers_service
+from app.features.generate_semantic_ground import service as generate_semantic_ground_service
 from app.features.generate_decision_list.schemas import GenerateDecisionListJobResponse
 from app.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
 from app.workflows.pipeline import PipelineBox, PipelineJob
@@ -23,11 +26,6 @@ class GenerateDecisionExplanationsJob(PipelineJob):
     def __init__(self) -> None:
         super().__init__("generate_decision_explanations")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_decision_explanations")
-
-    @property
-    def service(self) -> GenerateDecisionExplanationsService:
-        from app.factories import get_generate_decision_explanations_service
-        return get_generate_decision_explanations_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(
@@ -79,13 +77,13 @@ class GenerateDecisionExplanationsJob(PipelineJob):
                 DecisionItemExplanationArtifact(
                     decision_item_id=item.decision_item_id,
                     decision_label=item.decision_label,
-                    short_explanation=self.service._build_short_explanation(item),
-                    technical_explanation=self.service._build_technical_explanation(item),
+                    short_explanation=generate_decision_explanations_service.build_short_explanation(item),
+                    technical_explanation=generate_decision_explanations_service.build_technical_explanation(item),
                     supporting_answer_ids=item.supporting_answer_ids,
                     supporting_criterion_ids=item.supporting_criterion_ids,
                     supporting_evidences=evidence_refs[:6],
-                    why_not_higher=self.service._why_not_higher(item.decision_level),
-                    why_not_lower=self.service._why_not_lower(item),
+                    why_not_higher=generate_decision_explanations_service.why_not_higher(item.decision_level),
+                    why_not_lower=generate_decision_explanations_service.why_not_lower(item),
                     cross_artifact_trace=trace[:8],
                 )
             )
@@ -141,7 +139,7 @@ class GenerateDecisionExplanationsJob(PipelineJob):
         if data is not None:
             list_resp = GenerateDecisionListJobResponse.model_validate(data)
         else:
-            list_resp = self.service.generate_decision_list_service.get_job(request.decision_list_job_id)
+            list_resp = generate_decision_list_service.get_job(request.decision_list_job_id)
             if list_resp is None:
                 raise ValueError(f"Decision list job '{request.decision_list_job_id}' was not found.")
 
@@ -149,7 +147,7 @@ class GenerateDecisionExplanationsJob(PipelineJob):
         if data is not None:
             answers_resp = GenerateAnswersJobResponse.model_validate(data)
         else:
-            answers_resp = self.service.generate_answers_service.get_job(request.answers_job_id)
+            answers_resp = generate_answers_service.get_job(request.answers_job_id)
             if answers_resp is None:
                 raise ValueError(f"Answers job '{request.answers_job_id}' was not found.")
 
@@ -157,7 +155,7 @@ class GenerateDecisionExplanationsJob(PipelineJob):
         if data is not None:
             ground_resp = GenerateSemanticGroundJobResponse.model_validate(data)
         else:
-            ground_resp = self.service.generate_semantic_ground_service.get_job(request.semantic_ground_job_id)
+            ground_resp = generate_semantic_ground_service.get_job(request.semantic_ground_job_id)
             if ground_resp is None:
                 raise ValueError(f"Semantic ground job '{request.semantic_ground_job_id}' was not found.")
 

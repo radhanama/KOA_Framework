@@ -13,8 +13,10 @@ from app.features.analyze_data_sources.schemas import (
     GenerateDataSourceAnalysisJobResponse,
     GenerateDataSourceAnalysisRequest,
 )
-from app.features.analyze_data_sources.service import AnalyzeDataSourcesService
+from app.features.analyze_data_sources import service as analyze_data_sources_service
+from app.features.extract_user_intent import service as extract_user_intent_service
 from app.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
+from app.features.generate_decision_logic import service as generate_decision_logic_service
 from app.features.generate_decision_logic.schemas import GenerateDecisionLogicJobResponse
 from app.workflows.pipeline import PipelineBox, PipelineJob
 
@@ -24,11 +26,6 @@ class AnalyzeDataSourcesJob(PipelineJob):
         super().__init__("analyze_data_sources")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "analyze_data_sources")
 
-    @property
-    def service(self) -> AnalyzeDataSourcesService:
-        from app.factories import get_analyze_data_sources_service
-        return get_analyze_data_sources_service()
-
     def validate(self, box: PipelineBox) -> bool:
         return bool(
             box.session_id
@@ -37,15 +34,21 @@ class AnalyzeDataSourcesJob(PipelineJob):
         )
 
     def execute(self, box: PipelineBox) -> PipelineBox:
+        from app.factories import (
+            get_user_information_needs_service,
+            get_multiple_data_sources_service,
+            get_formal_ontology_service,
+        )
+
         session_id = box.session_id or ""
         source_id = box.source_id or ""
         base_ontology_id = box.bootstrap_options.base_ontology_id or None
 
-        session = self.service.user_information_needs_service.get_session(session_id)
+        session = get_user_information_needs_service().get_session(session_id)
         if session is None:
             raise ValueError(f"Session '{session_id}' was not found.")
 
-        source = self.service.multiple_data_sources_service.get_source(source_id)
+        source = get_multiple_data_sources_service().get_source(source_id)
         if source is None:
             raise ValueError(f"Source '{source_id}' was not found.")
 
@@ -97,7 +100,7 @@ class AnalyzeDataSourcesJob(PipelineJob):
             )
         )
         if base_ontology_id:
-            ontology = self.service.formal_ontology_service.get_base_ontology(base_ontology_id)
+            ontology = get_formal_ontology_service().get_base_ontology(base_ontology_id)
             if ontology is not None:
                 available_sources.append(
                     AvailableDataSourceArtifact(
@@ -146,7 +149,7 @@ class AnalyzeDataSourcesJob(PipelineJob):
         concept_ids = {concept.concept_id for concept in decision_logic_job.concepts}
         if "administrative_access" in concept_ids:
             required_data_sources.append(
-                self.service._build_requirement(
+                analyze_data_sources_service.build_requirement(
                     requirement_id="required_access_scope",
                     label="Descricao tecnica de escopo e acesso",
                     status=(
@@ -164,7 +167,7 @@ class AnalyzeDataSourcesJob(PipelineJob):
             )
         if "critical_process" in concept_ids:
             required_data_sources.append(
-                self.service._build_requirement(
+                analyze_data_sources_service.build_requirement(
                     requirement_id="required_criticality_mapping",
                     label="Mapa de processos criticos ou sistemas principais",
                     status=(
@@ -182,7 +185,7 @@ class AnalyzeDataSourcesJob(PipelineJob):
             )
         if "sensitive_information" in concept_ids:
             required_data_sources.append(
-                self.service._build_requirement(
+                analyze_data_sources_service.build_requirement(
                     requirement_id="required_privacy_clauses",
                     label="Clausulas de sigilo, confidencialidade ou LGPD",
                     status="available" if selected_files else "missing",
@@ -289,7 +292,7 @@ class AnalyzeDataSourcesJob(PipelineJob):
         if data is not None:
             intent_resp = GenerateUserIntentJobResponse.model_validate(data)
         else:
-            intent_resp = self.service.extract_user_intent_service.get_job(request.user_intent_job_id)
+            intent_resp = extract_user_intent_service.get_job(request.user_intent_job_id)
             if intent_resp is None:
                 raise ValueError(f"User intent job '{request.user_intent_job_id}' was not found.")
 
@@ -297,7 +300,7 @@ class AnalyzeDataSourcesJob(PipelineJob):
         if data is not None:
             logic_resp = GenerateDecisionLogicJobResponse.model_validate(data)
         else:
-            logic_resp = self.service.generate_decision_logic_service.get_job(request.decision_logic_job_id)
+            logic_resp = generate_decision_logic_service.get_job(request.decision_logic_job_id)
             if logic_resp is None:
                 raise ValueError(f"Decision logic job '{request.decision_logic_job_id}' was not found.")
 

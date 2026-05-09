@@ -1,8 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 
-from project.api.dependencies import get_generate_decision_explanations_service
+from app.features.generate_decision_explanations import service as generate_decision_explanations_service
 from app.features.generate_decision_explanations.schemas import GenerateDecisionExplanationsJobResponse
-from app.features.generate_decision_explanations.service import GenerateDecisionExplanationsService
 
 
 router = APIRouter(
@@ -12,11 +11,8 @@ router = APIRouter(
 
 
 @router.get("/jobs/{job_id}", response_model=GenerateDecisionExplanationsJobResponse)
-def get_generate_decision_explanations_job_route(
-    job_id: str,
-    service: GenerateDecisionExplanationsService = Depends(get_generate_decision_explanations_service),
-) -> GenerateDecisionExplanationsJobResponse:
-    job = service.get_job(job_id)
+def get_generate_decision_explanations_job_route(job_id: str) -> GenerateDecisionExplanationsJobResponse:
+    job = generate_decision_explanations_service.get_job(job_id)
     if job is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

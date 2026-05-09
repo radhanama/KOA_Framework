@@ -13,7 +13,11 @@ from app.features.generate_decision_list.schemas import (
     GenerateDecisionListJobResponse,
     GenerateDecisionListRequest,
 )
-from app.features.generate_decision_list.service import GenerateDecisionListService
+from app.features.generate_decision_list import service as generate_decision_list_service
+from app.features.generate_answers import service as generate_answers_service
+from app.features.generate_semantic_ground import service as generate_semantic_ground_service
+from app.features.generate_decision_logic import service as generate_decision_logic_service
+from app.features.analyze_data_sources import service as analyze_data_sources_service
 from app.features.generate_decision_logic.schemas import GenerateDecisionLogicJobResponse
 from app.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
 from app.workflows.pipeline import PipelineBox, PipelineJob
@@ -24,11 +28,6 @@ class GenerateDecisionListJob(PipelineJob):
         super().__init__("generate_decision_list")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_decision_list")
 
-    @property
-    def service(self) -> GenerateDecisionListService:
-        from app.factories import get_generate_decision_list_service
-        return get_generate_decision_list_service()
-
     def validate(self, box: PipelineBox) -> bool:
         return bool(
             box.session_id
@@ -37,9 +36,11 @@ class GenerateDecisionListJob(PipelineJob):
         )
 
     def execute(self, box: PipelineBox) -> PipelineBox:
+        from app.factories import get_user_information_needs_service
+
         session_id = box.session_id or ""
 
-        session = self.service.user_information_needs_service.get_internal_session(session_id)
+        session = get_user_information_needs_service().get_internal_session(session_id)
         if session is None:
             raise ValueError(f"Session '{session_id}' was not found.")
 
@@ -113,48 +114,48 @@ class GenerateDecisionListJob(PipelineJob):
                 "inspection",
             ),
         }
-        signal_state = self.service._collect_signal_state(
+        signal_state = generate_decision_list_service.collect_signal_state(
             answers=answers_job.answers,
             signal_aliases=signal_aliases,
             link_by_criterion=link_by_criterion,
         )
-        threshold = self.service._required_major_factor_count(semantic_ground_job.policy_snapshot)
-        recommended_level = self.service._resolve_recommended_level(signal_state, threshold)
+        threshold = generate_decision_list_service.required_major_factor_count(semantic_ground_job.policy_snapshot)
+        recommended_level = generate_decision_list_service.resolve_recommended_level(signal_state, threshold)
         open_gap_ids = sorted({gap.gap_id for gap in semantic_ground_job.gaps})
 
         decision_items = [
-            self.service._build_decision_item(
+            generate_decision_list_service.build_decision_item(
                 decision_level="critical",
                 decision_label="Criticidade critica",
-                support_score=self.service._score_critical(signal_state),
+                support_score=generate_decision_list_service.score_critical(signal_state),
                 signal_state=signal_state,
                 open_gap_ids=open_gap_ids,
             ),
-            self.service._build_decision_item(
+            generate_decision_list_service.build_decision_item(
                 decision_level="high",
                 decision_label="Criticidade alta",
-                support_score=self.service._score_high(signal_state, threshold),
+                support_score=generate_decision_list_service.score_high(signal_state, threshold),
                 signal_state=signal_state,
                 open_gap_ids=open_gap_ids,
             ),
-            self.service._build_decision_item(
+            generate_decision_list_service.build_decision_item(
                 decision_level="medium",
                 decision_label="Criticidade media",
-                support_score=self.service._score_medium(signal_state),
+                support_score=generate_decision_list_service.score_medium(signal_state),
                 signal_state=signal_state,
                 open_gap_ids=open_gap_ids,
             ),
-            self.service._build_decision_item(
+            generate_decision_list_service.build_decision_item(
                 decision_level="low",
                 decision_label="Criticidade baixa",
-                support_score=self.service._score_low(signal_state),
+                support_score=generate_decision_list_service.score_low(signal_state),
                 signal_state=signal_state,
                 open_gap_ids=open_gap_ids,
             ),
-            self.service._build_decision_item(
+            generate_decision_list_service.build_decision_item(
                 decision_level="insufficient",
                 decision_label="Evidencia insuficiente para classificar",
-                support_score=self.service._score_insufficient(signal_state, len(open_gap_ids)),
+                support_score=generate_decision_list_service.score_insufficient(signal_state, len(open_gap_ids)),
                 signal_state=signal_state,
                 open_gap_ids=open_gap_ids,
             ),
@@ -243,7 +244,7 @@ class GenerateDecisionListJob(PipelineJob):
         if data is not None:
             answers_resp = GenerateAnswersJobResponse.model_validate(data)
         else:
-            answers_resp = self.service.generate_answers_service.get_job(request.answers_job_id)
+            answers_resp = generate_answers_service.get_job(request.answers_job_id)
             if answers_resp is None:
                 raise ValueError(f"Answers job '{request.answers_job_id}' was not found.")
 
@@ -251,7 +252,7 @@ class GenerateDecisionListJob(PipelineJob):
         if data is not None:
             ground_resp = GenerateSemanticGroundJobResponse.model_validate(data)
         else:
-            ground_resp = self.service.generate_semantic_ground_service.get_job(request.semantic_ground_job_id)
+            ground_resp = generate_semantic_ground_service.get_job(request.semantic_ground_job_id)
             if ground_resp is None:
                 raise ValueError(f"Semantic ground job '{request.semantic_ground_job_id}' was not found.")
 
@@ -259,7 +260,7 @@ class GenerateDecisionListJob(PipelineJob):
         if data is not None:
             logic_resp = GenerateDecisionLogicJobResponse.model_validate(data)
         else:
-            logic_resp = self.service.generate_decision_logic_service.get_job(request.decision_logic_job_id)
+            logic_resp = generate_decision_logic_service.get_job(request.decision_logic_job_id)
             if logic_resp is None:
                 raise ValueError(f"Decision logic job '{request.decision_logic_job_id}' was not found.")
 
@@ -267,7 +268,7 @@ class GenerateDecisionListJob(PipelineJob):
         if data is not None:
             source_resp = GenerateDataSourceAnalysisJobResponse.model_validate(data)
         else:
-            source_resp = self.service.analyze_data_sources_service.get_job(request.data_source_analysis_job_id)
+            source_resp = analyze_data_sources_service.get_job(request.data_source_analysis_job_id)
             if source_resp is None:
                 raise ValueError(f"Data source analysis job '{request.data_source_analysis_job_id}' was not found.")
 

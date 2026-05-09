@@ -13,7 +13,7 @@ from app.features.extract_user_intent.schemas import (
     UserInformationItemArtifact,
     UserIntentArtifact,
 )
-from app.features.extract_user_intent.service import ExtractUserIntentService
+from app.features.extract_user_intent import service as extract_user_intent_service
 from app.workflows.koa.service_helpers import (
     build_focus_concepts,
     build_primary_decision_goal,
@@ -28,27 +28,24 @@ class ExtractUserIntentJob(PipelineJob):
         super().__init__("extract_user_intent")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "extract_user_intent")
 
-    @property
-    def service(self) -> ExtractUserIntentService:
-        from app.factories import get_extract_user_intent_service
-        return get_extract_user_intent_service()
-
     def validate(self, box: PipelineBox) -> bool:
         return bool(box.session_id)
 
     def execute(self, box: PipelineBox) -> PipelineBox:
+        from app.factories import get_user_information_needs_service
+
         session_id = box.session_id or ""
         source_id = box.source_id
         base_ontology_id = box.bootstrap_options.base_ontology_id or None
 
-        session = self.service.user_information_needs_service.get_session(session_id)
+        session = get_user_information_needs_service().get_session(session_id)
         if session is None:
             raise ValueError(f"Session '{session_id}' was not found.")
 
         session_text = session.user_information_needs
         explicit_questions = extract_explicit_questions(session_text)
         information_items = extract_information_items(session_text, explicit_questions)
-        decision_policy_items = self.service._extract_policy_items(session.decision_policies)
+        decision_policy_items = extract_user_intent_service.extract_policy_items(session.decision_policies)
         focus_concepts = build_focus_concepts(session_text)
 
         user_information_artifacts = [
@@ -56,7 +53,7 @@ class ExtractUserIntentJob(PipelineJob):
                 UserInformationItemArtifact(
                     item_id=f"info_{index + 1:02d}",
                     content=item,
-                    kind=self.service._classify_information_kind(item),
+                    kind=extract_user_intent_service.classify_information_kind(item),
                 )
                 for index, item in enumerate(information_items)
             ],
@@ -109,7 +106,7 @@ class ExtractUserIntentJob(PipelineJob):
                 "A saida final deve manter alternativas de decisao em vez de colapsar para uma unica frase.",
                 "Cada alternativa precisa ser explicada e acompanhada por um consistency_status.",
             ],
-            summary=self.service._build_summary(
+            summary=extract_user_intent_service.build_summary(
                 case_name=session.case_name,
                 decision_dimensions=decision_dimensions,
                 explicit_questions=explicit_questions,

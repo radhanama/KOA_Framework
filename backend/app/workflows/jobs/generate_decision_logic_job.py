@@ -15,8 +15,9 @@ from app.features.generate_decision_logic.schemas import (
     GenerateDecisionLogicJobResponse,
     GenerateDecisionLogicRequest,
 )
-from app.features.generate_decision_logic.service import GenerateDecisionLogicService
+from app.features.generate_decision_logic import service as generate_decision_logic_service
 from app.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
+from app.features.extract_user_intent import service as extract_user_intent_service
 from app.workflows.koa.service_helpers import (
     build_condition_spec,
     build_focus_concepts,
@@ -31,19 +32,16 @@ class GenerateDecisionLogicJob(PipelineJob):
         super().__init__("generate_decision_logic")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_decision_logic")
 
-    @property
-    def service(self) -> GenerateDecisionLogicService:
-        from app.factories import get_generate_decision_logic_service
-        return get_generate_decision_logic_service()
-
     def validate(self, box: PipelineBox) -> bool:
         return bool(box.session_id and box.get_ref("user_intent_job_id"))
 
     def execute(self, box: PipelineBox) -> PipelineBox:
+        from app.factories import get_user_information_needs_service, get_formal_ontology_service
+
         session_id = box.session_id or ""
         base_ontology_id = box.bootstrap_options.base_ontology_id or None
 
-        session = self.service.user_information_needs_service.get_session(session_id)
+        session = get_user_information_needs_service().get_session(session_id)
         if session is None:
             raise ValueError(f"Session '{session_id}' was not found.")
 
@@ -172,14 +170,14 @@ class GenerateDecisionLogicJob(PipelineJob):
                     )
                 )
 
-        decision_rules = self.service._build_rules(
+        decision_rules = generate_decision_logic_service.build_rules(
             constraints,
             explicit_policies=intent_job.user_intent.decision_policies,
         )
 
         ontology_note = None
         if base_ontology_id:
-            ontology = self.service.formal_ontology_service.get_base_ontology(base_ontology_id)
+            ontology = get_formal_ontology_service().get_base_ontology(base_ontology_id)
             if ontology is not None:
                 ontology_note = (
                     f"A ontologia base '{ontology.record.name}' foi usada como ancoragem teorica do vocabulario."
@@ -224,7 +222,7 @@ class GenerateDecisionLogicJob(PipelineJob):
             concept_count=len(concepts),
             criterion_count=len(decision_criteria),
             rule_count=len(decision_rules),
-            decision_logic_summary=self.service._build_summary(
+            decision_logic_summary=generate_decision_logic_service.build_summary(
                 criterion_count=len(decision_criteria),
                 rule_count=len(decision_rules),
             ),
@@ -254,7 +252,7 @@ class GenerateDecisionLogicJob(PipelineJob):
         if data is not None:
             intent_resp = GenerateUserIntentJobResponse.model_validate(data)
         else:
-            intent_resp = self.service.extract_user_intent_service.get_job(request.user_intent_job_id)
+            intent_resp = extract_user_intent_service.get_job(request.user_intent_job_id)
             if intent_resp is None:
                 raise ValueError(f"User intent job '{request.user_intent_job_id}' was not found.")
 

@@ -12,6 +12,8 @@ from app.features.formal_ontology.service import FormalOntologyService
 from app.features.generate_ufo_projection.schemas import (
     GenerateUfoProjectionJobResponse,
     GenerateUfoProjectionRequest,
+    UfoProjectionEntity,
+    UfoProjectionRelation,
 )
 from app.features.generate_ufo_projection.service import GenerateUfoProjectionService
 from app.workflows.pipeline import PipelineBox, PipelineJob
