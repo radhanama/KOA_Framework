@@ -1,173 +1,19 @@
-from datetime import datetime, timezone
 from pathlib import Path
 import re
-from uuid import uuid4
 
-from app.core.io_utils import ensure_directory, read_json, write_json
+from app.core.io_utils import ensure_directory, read_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.features.execute_onboarding.service import ExecuteOnboardingService
-from app.features.formal_ontology.service import FormalOntologyService
 from app.features.generate_ontology_bootstrap.schemas import (
     GenerateOntologyBootstrapJobResponse,
-    GenerateOntologyBootstrapRequest,
     GoldContractCandidate,
     OntologyBootstrapSummary,
 )
 
 
 class GenerateOntologyBootstrapService:
-    def __init__(
-        self,
-        execute_onboarding_service: ExecuteOnboardingService,
-        formal_ontology_service: FormalOntologyService,
-    ) -> None:
-        self.execute_onboarding_service = execute_onboarding_service
-        self.formal_ontology_service = formal_ontology_service
+    def __init__(self) -> None:
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_ontology_bootstrap")
-
-    def start_job(
-        self, payload: GenerateOntologyBootstrapRequest
-    ) -> GenerateOntologyBootstrapJobResponse:
-        onboarding_job = self.execute_onboarding_service.get_job(payload.onboarding_job_id)
-        if onboarding_job is None:
-            raise ValueError(f"Onboarding job '{payload.onboarding_job_id}' was not found.")
-
-        base_ontology = self.formal_ontology_service.get_base_ontology(payload.base_ontology_id)
-        if base_ontology is None:
-            raise ValueError(f"Base ontology '{payload.base_ontology_id}' was not found.")
-
-        contract_models = [
-            ContractModelArtifact.model_validate(
-                read_json(Path(contract.contract_model_path), default={})
-            )
-            for contract in onboarding_job.contracts
-        ]
-        contract_artifacts_by_id = {contract.contract_id: contract for contract in onboarding_job.contracts}
-        candidates = self._rank_contracts(contract_models)
-        selected = candidates[: max(1, min(payload.max_gold_contracts, len(candidates)))]
-        selected_models = [
-            model for model in contract_models if model.contract_id in {item.contract_id for item in selected}
-        ]
-        selected_artifacts = [
-            contract_artifacts_by_id[item.contract_id]
-            for item in selected
-            if item.contract_id in contract_artifacts_by_id
-        ]
-
-        allowed_metadata_keys = sorted(
-            {
-                str(key)
-                for model in selected_models
-                for key in model.metadata.keys()
-            }
-        )
-        gold_contract_coverage = self._build_gold_contract_coverage(selected_models, selected_artifacts)
-        allowed_fact_types = sorted(
-            {
-                str(fact_type)
-                for coverage in gold_contract_coverage
-                for fact_type in (
-                    list(coverage["clause_title_fact_types"])
-                    + list(coverage["clause_fact_types"])
-                )
-                if str(fact_type).strip()
-            }
-        )
-        canonical_merged_gold_model = self._build_canonical_merged_gold_model(
-            selected_models=selected_models,
-            gold_contract_coverage=gold_contract_coverage,
-        )
-
-        job_id = str(uuid4())
-        created_at = datetime.now(timezone.utc)
-        job_dir = ensure_directory(self.jobs_dir / job_id)
-        bootstrap_json_path = job_dir / "ontology_bootstrap.json"
-        bootstrap_prolog_path = job_dir / "ontology_bootstrap.pl"
-        selection_report_path = job_dir / "bootstrap_selection_report.json"
-
-        summary = OntologyBootstrapSummary(
-            bootstrap_id=job_id,
-            base_ontology_id=payload.base_ontology_id,
-            selected_gold_contract_ids=[item.contract_id for item in selected],
-            allowed_metadata_keys=allowed_metadata_keys,
-            allowed_fact_types=allowed_fact_types,
-            canonical_entity_labels=canonical_merged_gold_model["canonical_entity_labels"],
-            canonical_relation_types=canonical_merged_gold_model["canonical_relation_types"],
-            canonical_condition_predicates=canonical_merged_gold_model["canonical_condition_predicates"],
-        )
-        frozen_tbox_predicates = [
-            "bootstrap_id/1",
-            "base_ontology_id/1",
-            "selected_gold_contract/1",
-            "allowed_metadata_key/1",
-            "allowed_fact_type/1",
-            "canonical_entity_label/1",
-            "canonical_relation_type/1",
-            "canonical_condition_predicate/1",
-        ]
-        notes = [
-            "The bootstrap freezes a case-specific ontology vocabulary inferred from automatically selected gold contracts.",
-            "The resulting JSON and Prolog artifacts are reused by the governed onboarding and formal stages.",
-        ]
-        bootstrap_payload = {
-            "summary": summary.model_dump(mode="json"),
-            "base_ontology": base_ontology.record.model_dump(mode="json"),
-            "selected_candidates": [item.model_dump(mode="json") for item in selected],
-            "selected_gold_contract_ids": [item.contract_id for item in selected],
-            "allowed_metadata_keys": allowed_metadata_keys,
-            "allowed_fact_types": allowed_fact_types,
-            "canonical_merged_gold_model": canonical_merged_gold_model,
-            "gold_contract_coverage": gold_contract_coverage,
-            "frozen_tbox_predicates": frozen_tbox_predicates,
-            "bootstrap_policy": {
-                "gold_contracts_seed_the_vocabulary": True,
-                "governed_onboarding_should_preserve_gold_contract_semantics": True,
-                "alignment_outside_bootstrap_means_review_needed_not_fact_loss": True,
-                "canonical_gold_model_should_be_used_as_case_semantic_baseline": True,
-            },
-            "notes": notes,
-        }
-        write_json(bootstrap_json_path, bootstrap_payload)
-        prolog_content = self._build_prolog(
-            summary,
-            allowed_metadata_keys,
-            allowed_fact_types,
-            canonical_merged_gold_model,
-        )
-        bootstrap_prolog_path.write_text(prolog_content, encoding="utf-8")
-        write_json(
-            selection_report_path,
-            {
-                "strategy": payload.selection_strategy,
-                "candidates": [item.model_dump(mode="json") for item in candidates],
-                "selected_gold_contract_ids": [item.contract_id for item in selected],
-            },
-        )
-
-        response = GenerateOntologyBootstrapJobResponse(
-            job_id=job_id,
-            status="completed",
-            onboarding_job_id=payload.onboarding_job_id,
-            base_ontology_id=payload.base_ontology_id,
-            selected_gold_contract_ids=[item.contract_id for item in selected],
-            created_at=created_at,
-            completed_at=datetime.now(timezone.utc),
-            artifact_directory=str(job_dir),
-            ontology_bootstrap_path=str(bootstrap_json_path),
-            ontology_bootstrap_prolog_path=str(bootstrap_prolog_path),
-            selection_report_path=str(selection_report_path),
-            selection_strategy=payload.selection_strategy,
-            base_ontology_name=base_ontology.record.name,
-            candidates=candidates,
-            frozen_tbox_predicates=frozen_tbox_predicates,
-            ontology_bootstrap_payload=bootstrap_payload,
-            ontology_bootstrap_prolog_content=prolog_content,
-            summary=summary,
-            notes=notes,
-        )
-        write_json(job_dir / "job.json", response.model_dump(mode="json"))
-        return response
 
     def get_job(self, job_id: str) -> GenerateOntologyBootstrapJobResponse | None:
         payload = read_json(self.jobs_dir / job_id / "job.json", default=None)

@@ -11,9 +11,8 @@ from app.features.formal_ontology.service import FormalOntologyService
 from app.features.generate_ufo_projection.schemas import (
     GenerateUfoProjectionJobResponse,
     GenerateUfoProjectionRequest,
-    UfoProjectionEntity,
-    UfoProjectionRelation,
 )
+from app.features.generate_ufo_projection.service import GenerateUfoProjectionService
 from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
@@ -21,6 +20,7 @@ class GenerateUfoProjectionJob(PipelineJob):
     def __init__(self, formal_ontology_service: FormalOntologyService) -> None:
         super().__init__("generate_ufo_projection")
         self.formal_ontology_service = formal_ontology_service
+        self.domain = GenerateUfoProjectionService()
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_ufo_projection")
 
     def validate(self, box: PipelineBox) -> bool:
@@ -53,7 +53,7 @@ class GenerateUfoProjectionJob(PipelineJob):
             model = ContractModelArtifact.model_validate(
                 read_json(Path(contract.contract_model_path), default={})
             )
-            contract_entities, contract_relations = self._project_contract(model)
+            contract_entities, contract_relations = self.domain.project_contract(model)
             entities.extend(contract_entities)
             relations.extend(contract_relations)
 
@@ -75,15 +75,15 @@ class GenerateUfoProjectionJob(PipelineJob):
             "notes": notes,
         }
         write_json(projection_json_path, projection_payload)
-        prolog_content = self._build_prolog(entities, relations)
+        prolog_content = self.domain.build_prolog(entities, relations)
         projection_prolog_path.write_text(prolog_content, encoding="utf-8")
         mapping_report = {
             "entity_count": len(entities),
             "relation_count": len(relations),
             "base_ontology_id": base_ontology_id,
             "bootstrap_job_id": bootstrap_response.job_id,
-            "entity_type_breakdown": self._count_entities(entities),
-            "relation_type_breakdown": self._count_relations(relations),
+            "entity_type_breakdown": self.domain.count_entities(entities),
+            "relation_type_breakdown": self.domain.count_relations(relations),
         }
         write_json(mapping_report_path, mapping_report)
 
@@ -128,193 +128,6 @@ class GenerateUfoProjectionJob(PipelineJob):
             response.model_dump(mode="json"),
         )
         return box
-
-    def _project_contract(
-        self,
-        model: ContractModelArtifact,
-    ) -> tuple[list[UfoProjectionEntity], list[UfoProjectionRelation]]:
-        entities: list[UfoProjectionEntity] = []
-        relations: list[UfoProjectionRelation] = []
-        contract_relator_id = f"{model.contract_id}:contract_relator"
-        bndes_agent_id = f"{model.contract_id}:bndes_agent"
-        provider_agent_id = f"{model.contract_id}:provider_agent"
-        bndes_role_id = f"{model.contract_id}:customer_role"
-        provider_role_id = f"{model.contract_id}:provider_role"
-
-        entities.extend(
-            [
-                UfoProjectionEntity(
-                    entity_id=contract_relator_id,
-                    entity_type="legal_relator",
-                    source_contract_id=model.contract_id,
-                    attributes={"metadata_keys": list(model.metadata.keys()), "clause_count": len(model.clauses)},
-                ),
-                UfoProjectionEntity(
-                    entity_id=bndes_agent_id,
-                    entity_type="agent",
-                    source_contract_id=model.contract_id,
-                    attributes={"label": "BNDES"},
-                ),
-                UfoProjectionEntity(
-                    entity_id=provider_agent_id,
-                    entity_type="agent",
-                    source_contract_id=model.contract_id,
-                    attributes={"label": "Provider or contractor"},
-                ),
-                UfoProjectionEntity(
-                    entity_id=bndes_role_id,
-                    entity_type="organizational_role",
-                    source_contract_id=model.contract_id,
-                    attributes={"label": "contracting_authority"},
-                ),
-                UfoProjectionEntity(
-                    entity_id=provider_role_id,
-                    entity_type="organizational_role",
-                    source_contract_id=model.contract_id,
-                    attributes={"label": "service_provider"},
-                ),
-            ]
-        )
-        relations.extend(
-            [
-                self._relation("bears_role", bndes_agent_id, bndes_role_id, model.contract_id),
-                self._relation("bears_role", provider_agent_id, provider_role_id, model.contract_id),
-                self._relation("participates_in", bndes_role_id, contract_relator_id, model.contract_id),
-                self._relation("participates_in", provider_role_id, contract_relator_id, model.contract_id),
-            ]
-        )
-
-        for clause in model.clauses[:18]:
-            legal_moment_id = f"{model.contract_id}:{clause.clause_id}:legal_moment"
-            entities.append(
-                UfoProjectionEntity(
-                    entity_id=legal_moment_id,
-                    entity_type="legal_moment",
-                    source_contract_id=model.contract_id,
-                    source_clause_id=clause.clause_id,
-                    attributes={"title": clause.title, "excerpt": clause.evidence_excerpt[:240]},
-                )
-            )
-            relations.append(
-                self._relation(
-                    "creates_legal_moment",
-                    contract_relator_id,
-                    legal_moment_id,
-                    model.contract_id,
-                    clause_id=clause.clause_id,
-                    rationale="Each top-level contractual clause is projected as a legal moment tied to the contract relator.",
-                )
-            )
-            derived_entities, derived_relations = self._derive_clause_ufo_entities(
-                model.contract_id, clause.clause_id, clause.title, clause.text,
-                legal_moment_id, bndes_role_id, provider_role_id,
-            )
-            entities.extend(derived_entities)
-            relations.extend(derived_relations)
-
-        return entities, relations
-
-    def _derive_clause_ufo_entities(
-        self,
-        contract_id: str,
-        clause_id: str,
-        title: str,
-        text: str,
-        legal_moment_id: str,
-        bndes_role_id: str,
-        provider_role_id: str,
-    ) -> tuple[list[UfoProjectionEntity], list[UfoProjectionRelation]]:
-        title_lower = title.lower()
-        text_lower = text.lower()
-        entities: list[UfoProjectionEntity] = []
-        relations: list[UfoProjectionRelation] = []
-
-        def add_entity(entity_type: str, label: str, target_role_id: str, relation_type: str) -> None:
-            entity_id = f"{contract_id}:{clause_id}:{entity_type}:{len(entities) + 1}"
-            entities.append(
-                UfoProjectionEntity(
-                    entity_id=entity_id,
-                    entity_type=entity_type,
-                    source_contract_id=contract_id,
-                    source_clause_id=clause_id,
-                    attributes={"label": label, "title": title},
-                )
-            )
-            relations.append(
-                self._relation("specializes_legal_moment", entity_id, legal_moment_id, contract_id,
-                               clause_id=clause_id, rationale=f"The clause '{title}' specializes the broader legal moment.")
-            )
-            relations.append(self._relation(relation_type, target_role_id, entity_id, contract_id, clause_id=clause_id))
-
-        if any(token in title_lower for token in ("obligation", "duty", "obrig")):
-            add_entity("duty", title, provider_role_id, "bears_duty")
-        if any(token in title_lower for token in ("payment", "price", "penalt", "garant")):
-            add_entity("service_commitment", title, provider_role_id, "assumes_commitment")
-        if any(token in title_lower for token in ("confid", "sigilo", "lgpd", "dados")):
-            add_entity("duty", title, provider_role_id, "bears_duty")
-            add_entity("protected_asset", "Protected information asset", bndes_role_id, "protects_asset")
-        if any(token in title_lower for token in ("audit", "inspection", "fiscaliza", "verific")):
-            add_entity("right", title, bndes_role_id, "holds_right")
-        if any(token in title_lower for token in ("subcontrat", "cess", "succession", "transfer")):
-            add_entity("permission", title, provider_role_id, "holds_permission")
-        if any(token in title_lower for token in ("termination", "extinc", "rescis")):
-            add_entity("power", title, bndes_role_id, "holds_power")
-        if any(token in text_lower for token in ("must", "shall", "dever", "obrig")) and not any(
-            entity.entity_type == "duty" for entity in entities
-        ):
-            add_entity("duty", title, provider_role_id, "bears_duty")
-
-        return entities, relations
-
-    def _relation(
-        self,
-        relation_type: str,
-        source_entity_id: str,
-        target_entity_id: str,
-        contract_id: str,
-        clause_id: str | None = None,
-        rationale: str | None = None,
-    ) -> UfoProjectionRelation:
-        return UfoProjectionRelation(
-            relation_id=f"{contract_id}:{relation_type}:{source_entity_id}:{target_entity_id}",
-            relation_type=relation_type,
-            source_entity_id=source_entity_id,
-            target_entity_id=target_entity_id,
-            source_contract_id=contract_id,
-            source_clause_id=clause_id,
-            rationale=rationale,
-        )
-
-    def _build_prolog(self, entities: list[UfoProjectionEntity], relations: list[UfoProjectionRelation]) -> str:
-        def escape_prolog(value: object) -> str:
-            return str(value).replace("\\", "\\\\").replace("'", "\\'")
-
-        entity_lines = [
-            f"ufo_entity('{escape_prolog(entity.entity_id)}', '{escape_prolog(entity.entity_type)}', '{escape_prolog(entity.source_contract_id)}')."
-            for entity in entities
-        ]
-        relation_lines = [
-            (
-                f"ufo_relation('{escape_prolog(relation.relation_id)}', "
-                f"'{escape_prolog(relation.relation_type)}', "
-                f"'{escape_prolog(relation.source_entity_id)}', "
-                f"'{escape_prolog(relation.target_entity_id)}')."
-            )
-            for relation in relations
-        ]
-        return "% UFO projection generated by the v3 framework\n" + "\n".join(entity_lines + relation_lines) + "\n"
-
-    def _count_entities(self, entities: list[UfoProjectionEntity]) -> dict[str, int]:
-        counts: dict[str, int] = {}
-        for entity in entities:
-            counts[entity.entity_type] = counts.get(entity.entity_type, 0) + 1
-        return counts
-
-    def _count_relations(self, relations: list[UfoProjectionRelation]) -> dict[str, int]:
-        counts: dict[str, int] = {}
-        for relation in relations:
-            counts[relation.relation_type] = counts.get(relation.relation_type, 0) + 1
-        return counts
 
     # ── HTTP-compatible helpers ──────────────────────────────────────────────
 

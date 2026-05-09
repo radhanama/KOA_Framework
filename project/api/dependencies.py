@@ -164,14 +164,8 @@ def get_v2_answer_pipeline_service() -> V2AnswerPipelineService:
     from app.features.generate_semantic_bridge.service import GenerateSemanticBridgeService
     from app.features.extract_semantic_requirements.service import ExtractSemanticRequirementsService
 
-    extract_svc = ExtractSemanticRequirementsService(
-        user_information_needs_service=get_user_information_needs_service(),
-        execute_onboarding_service=None,  # type: ignore[arg-type]
-        formal_ontology_service=get_formal_ontology_service(),
-    )
-    bridge_svc = GenerateSemanticBridgeService(
-        extract_semantic_requirements_service=extract_svc,
-    )
+    extract_svc = ExtractSemanticRequirementsService()
+    bridge_svc = GenerateSemanticBridgeService()
     competency_svc = GenerateCompetencyQuestionsService(
         knowledge_base_service=get_knowledge_base_service(),
         extract_semantic_requirements_service=extract_svc,
