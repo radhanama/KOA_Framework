@@ -21,6 +21,7 @@ from project.api.routes.generate_semantic_bridge import router as generate_seman
 from project.api.routes.generate_semantic_ground import router as generate_semantic_ground_router
 from project.api.routes.generate_ufo_projection import router as generate_ufo_projection_router
 from project.api.routes.knowledge_base import router as knowledge_base_router
+from project.api.routes.koa_pipeline import router as koa_pipeline_router
 from project.api.routes.multiple_data_sources import router as multiple_data_sources_router
 from project.api.routes.pipelines import router as pipelines_router
 from project.api.routes.user_information_needs import router as user_information_needs_router
@@ -88,3 +89,4 @@ app.include_router(generate_decision_list_router)
 app.include_router(generate_decision_explanations_router)
 app.include_router(generate_decision_consistency_router)
 app.include_router(epistemic_clarification_cycle_router)
+app.include_router(koa_pipeline_router)

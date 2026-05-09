@@ -4,24 +4,12 @@ from project.api.dependencies import get_execute_onboarding_job
 from app.features.execute_onboarding.schemas import (
     OnboardingContractDetailResponse,
     OnboardingJobResponse,
-    OnboardingRequest,
 )
 from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
 from app.workflows.jobs.execute_onboarding_job import ExecuteOnboardingJob
 
 
 router = APIRouter(prefix="/api/execute_onboarding", tags=["execute_onboarding"])
-
-
-@router.post("/jobs", response_model=OnboardingJobResponse, status_code=status.HTTP_201_CREATED)
-def start_onboarding(
-    payload: OnboardingRequest,
-    job: ExecuteOnboardingJob = Depends(get_execute_onboarding_job),
-) -> OnboardingJobResponse:
-    try:
-        return job.start_job(payload)
-    except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
 
 
 @router.get("/jobs/{job_id}", response_model=OnboardingJobResponse)

@@ -367,3 +367,70 @@ def get_generate_decision_consistency_job():
 def get_epistemic_clarification_cycle_job():
     from app.workflows.jobs.epistemic_clarification_cycle_job import EpistemicClarificationCycleJob
     return EpistemicClarificationCycleJob(service=get_epistemic_clarification_cycle_service())
+
+
+# ---------------------------------------------------------------------------
+# Aggregated jobs that wrap raw services from existing job factories
+# ---------------------------------------------------------------------------
+
+def get_extract_semantic_requirements_job_for_pipeline():
+    from app.workflows.jobs.extract_semantic_requirements_job import ExtractSemanticRequirementsJob
+    return ExtractSemanticRequirementsJob(
+        user_information_needs_service=get_user_information_needs_service(),
+        formal_ontology_service=get_formal_ontology_service(),
+    )
+
+
+def get_generate_semantic_bridge_job_for_pipeline():
+    from app.workflows.jobs.generate_semantic_bridge_job import GenerateSemanticBridgeJob
+    return GenerateSemanticBridgeJob()
+
+
+def get_generate_knowledge_base_job_for_pipeline():
+    from app.workflows.jobs.generate_knowledge_base_job import GenerateKnowledgeBaseJob
+    return GenerateKnowledgeBaseJob()
+
+
+def get_generate_semantic_ground_job_for_pipeline():
+    from app.workflows.jobs.generate_semantic_ground_job import GenerateSemanticGroundJob
+    return GenerateSemanticGroundJob(
+        user_information_needs_service=get_user_information_needs_service(),
+        domain_policy_service=get_domain_policy_service(),
+    )
+
+
+# ---------------------------------------------------------------------------
+# KOA full pipeline service — runs all 17 stages end-to-end
+# ---------------------------------------------------------------------------
+
+@lru_cache
+def get_koa_run_store():
+    from app.workflows.orchestration.koa_full_pipeline import get_koa_run_store as _store
+    return _store()
+
+
+def get_koa_full_pipeline_service():
+    from app.workflows.orchestration.koa_full_pipeline import KoaFullPipelineService
+    return KoaFullPipelineService(
+        store=get_koa_run_store(),
+        source_service=get_multiple_data_sources_service(),
+        user_information_needs_service=get_user_information_needs_service(),
+        answer_enhancer_service=get_answer_enhancer_service(),
+        formal_ontology_service=get_formal_ontology_service(),
+        domain_policy_service=get_domain_policy_service(),
+        knowledge_base_service=get_knowledge_base_service(),
+        execute_onboarding_service=get_execute_onboarding_service(),
+        extract_user_intent_job=get_extract_user_intent_job(),
+        generate_decision_logic_job=get_generate_decision_logic_job(),
+        analyze_data_sources_job=get_analyze_data_sources_job(),
+        extract_semantic_requirements_job=get_extract_semantic_requirements_job_for_pipeline(),
+        generate_semantic_bridge_job=get_generate_semantic_bridge_job_for_pipeline(),
+        generate_knowledge_base_job=get_generate_knowledge_base_job_for_pipeline(),
+        generate_semantic_ground_job=get_generate_semantic_ground_job_for_pipeline(),
+        epistemic_clarification_cycle_job=get_epistemic_clarification_cycle_job(),
+        generate_competency_questions_job=get_generate_competency_questions_job(),
+        generate_answers_job=get_generate_answers_job(),
+        generate_decision_list_job=get_generate_decision_list_job(),
+        generate_decision_explanations_job=get_generate_decision_explanations_job(),
+        generate_decision_consistency_job=get_generate_decision_consistency_job(),
+    )

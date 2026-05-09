@@ -5,31 +5,35 @@ import {
   compareAnswersQuestion,
   createSession,
   fetchProviders,
+  getAnswersJob,
   getBaseOntology,
+  getClarificationCycleJob,
+  getCompetencyQuestionsJob,
   getConfiguredApiTargets,
   getComparativeQuestionSet,
+  getDataSourceAnalysisJob,
+  getDecisionConsistencyJob,
+  getDecisionExplanationsJob,
+  getDecisionListJob,
+  getDecisionLogicJob,
+  getKnowledgeBaseGenerationJob,
+  getKoaRun,
   getOnboardingContractDetail,
+  getOnboardingJob,
+  getOntologyBootstrapJob,
+  getSemanticBridgeJob,
+  getSemanticGroundJob,
+  getSemanticRequirementsJob,
+  getUfoProjectionJob,
+  getUserIntentJob,
+  resumeKoaRun,
   saveClarificationCommitment,
   listBaseOntologies,
   runComparativeQuestionSet,
-  startAnswersGeneration,
-  startClarificationCycle,
-  startCompetencyQuestionsGeneration,
-  startDataSourceAnalysis,
-  startDecisionConsistencyGeneration,
-  startDecisionExplanationsGeneration,
-  startDecisionListGeneration,
-  startDecisionLogicGeneration,
-  startKnowledgeBaseGeneration,
-  startOnboarding,
-  startOntologyBootstrapGeneration,
-  startSemanticBridge,
-  startSemanticGroundGeneration,
-  startSemanticRequirementsExtraction,
-  startUserIntentExtraction,
-  startUfoProjectionGeneration,
+  startKoaRun,
   uploadSourceFiles,
 } from "../lib/api";
+import type { KoaRunStateResponse, KoaStageState, KoaStageStatus } from "../lib/api";
 import type {
   AskAnswersResponse,
   DataSourceRequirementArtifact,
@@ -121,6 +125,33 @@ const STEPS: StepDefinition[] = [
   { id: "decision-consistency", number: "17", label: "Consistency", role: "Formal", summary: "Per-item consistency checks plus an overall KOA consistency status.", automated: true },
   { id: "qna", number: "18", label: "Q&A", role: "Interactive", summary: "Free-form case questions using the deterministic base with the LLM as an enhancer.", automated: false },
 ];
+
+const KOA_STAGE_TO_STEP: Record<string, StepId> = {
+  extract_user_intent: "user-intent",
+  generate_decision_logic: "decision-logic",
+  analyze_data_sources: "data-sources",
+  execute_onboarding: "onboarding-structural",
+  generate_ontology_bootstrap: "ontology-bootstrap",
+  execute_onboarding_governed: "onboarding-governed",
+  generate_ufo_projection: "ufo-projection",
+  extract_semantic_requirements: "requirements",
+  generate_semantic_bridge: "semantic-bridge",
+  generate_knowledge_base: "knowledge-base",
+  generate_semantic_ground: "semantic-ground",
+  epistemic_clarification_cycle: "semantic-ground",
+  generate_competency_questions: "competency-questions",
+  generate_answers: "answers",
+  generate_decision_list: "decision-list",
+  generate_decision_explanations: "decision-explanations",
+  generate_decision_consistency: "decision-consistency",
+};
+
+function mapKoaStageStatusToStep(status: KoaStageStatus): StepState["status"] {
+  if (status === "running") return "running";
+  if (status === "completed") return "completed";
+  if (status === "error") return "error";
+  return "pending";
+}
 
 const INITIAL_STEP_STATE: Record<StepId, StepState> = {
   configuration: { status: "pending" },
@@ -289,6 +320,9 @@ export function App() {
   const [isRunningComparativeBatch, setIsRunningComparativeBatch] = useState(false);
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const [showOntologyModal, setShowOntologyModal] = useState(false);
+  const [koaRunId, setKoaRunId] = useState<string | null>(null);
+  const [koaRunState, setKoaRunState] = useState<KoaRunStateResponse | null>(null);
+  const fetchedJobIdsRef = useRef<Record<string, string>>({});
   const apiTargets = getConfiguredApiTargets();
 
   useEffect(() => {
@@ -512,6 +546,105 @@ export function App() {
     setExpandedKeys((current) => ({ ...current, [key]: !current[key] }));
   }
 
+  async function fetchJobForStage(stageName: string, jobId: string): Promise<void> {
+    try {
+      switch (stageName) {
+        case "extract_user_intent":
+          setUserIntentJob(await getUserIntentJob(jobId));
+          break;
+        case "generate_decision_logic":
+          setDecisionLogicJob(await getDecisionLogicJob(jobId));
+          break;
+        case "analyze_data_sources":
+          setDataSourceAnalysisJob(await getDataSourceAnalysisJob(jobId));
+          break;
+        case "execute_onboarding":
+          setOnboardingStructural(await getOnboardingJob(jobId));
+          break;
+        case "generate_ontology_bootstrap":
+          setOntologyBootstrap(await getOntologyBootstrapJob(jobId));
+          break;
+        case "execute_onboarding_governed":
+          setOnboardingGoverned(await getOnboardingJob(jobId));
+          break;
+        case "generate_ufo_projection":
+          setUfoProjection(await getUfoProjectionJob(jobId));
+          break;
+        case "extract_semantic_requirements":
+          setRequirementsJob(await getSemanticRequirementsJob(jobId));
+          break;
+        case "generate_semantic_bridge":
+          setSemanticBridgeJob(await getSemanticBridgeJob(jobId));
+          break;
+        case "generate_knowledge_base":
+          setKnowledgeBaseJob(await getKnowledgeBaseGenerationJob(jobId));
+          break;
+        case "generate_semantic_ground":
+          setSemanticGroundJob(await getSemanticGroundJob(jobId));
+          break;
+        case "epistemic_clarification_cycle":
+          setClarificationCycleJob(await getClarificationCycleJob(jobId));
+          break;
+        case "generate_competency_questions":
+          setCompetencyQuestionsJob(await getCompetencyQuestionsJob(jobId));
+          break;
+        case "generate_answers":
+          setAnswersJob(await getAnswersJob(jobId));
+          break;
+        case "generate_decision_list":
+          setDecisionListJob(await getDecisionListJob(jobId));
+          break;
+        case "generate_decision_explanations":
+          setDecisionExplanationsJob(await getDecisionExplanationsJob(jobId));
+          break;
+        case "generate_decision_consistency":
+          setDecisionConsistencyJob(await getDecisionConsistencyJob(jobId));
+          break;
+      }
+    } catch (error) {
+      console.error(`Failed to fetch ${stageName} job ${jobId}`, error);
+    }
+  }
+
+  async function syncRunStateToUi(run: KoaRunStateResponse): Promise<void> {
+    setKoaRunState(run);
+
+    for (const stage of run.stages) {
+      const stepId = KOA_STAGE_TO_STEP[stage.name];
+      if (!stepId) continue;
+      updateStep(stepId, mapKoaStageStatusToStep(stage.status), stage.summary ?? stage.error_message ?? undefined);
+
+      if (
+        stage.status === "completed" &&
+        stage.job_id &&
+        fetchedJobIdsRef.current[stage.name] !== stage.job_id
+      ) {
+        fetchedJobIdsRef.current[stage.name] = stage.job_id;
+        await fetchJobForStage(stage.name, stage.job_id);
+      }
+    }
+
+    if (run.current_stage) {
+      const stepId = KOA_STAGE_TO_STEP[run.current_stage];
+      if (stepId) setActiveStep(stepId);
+    }
+
+    if (run.status === "paused") {
+      setStatusMessage(
+        run.paused_reason ?? `${run.open_clarification_count} clarification prompt(s) require user input.`,
+      );
+      setActiveStep("semantic-ground");
+    } else if (run.status === "completed") {
+      setStatusMessage("The automatic pipeline is complete. Q&A now uses the deterministic base plus the KOA decision outputs.");
+      setActiveStep("qna");
+    } else if (run.status === "error") {
+      setStatusMessage(run.error_message ?? "The pipeline stopped. Open the failed step to inspect the reason.");
+      setGlobalError(run.error_message ?? "Pipeline error");
+    } else if (run.status === "running" && run.current_stage) {
+      setStatusMessage(`Running ${run.current_stage.replace(/_/g, " ")}...`);
+    }
+  }
+
   async function runPipeline() {
     if (!userNeed.trim() || files.length === 0 || !baseOntologyId) {
       setGlobalError("Fill in the user need, add files, and select the base ontology before starting.");
@@ -519,8 +652,10 @@ export function App() {
       return;
     }
     resetPipelineArtifacts();
+    fetchedJobIdsRef.current = {};
+    setKoaRunId(null);
+    setKoaRunState(null);
     setIsRunningPipeline(true);
-    let currentStep: StepId = "configuration";
     try {
       setStatusMessage("Creating the case session and registering the uploaded files.");
       updateStep("configuration", "running");
@@ -542,270 +677,70 @@ export function App() {
         `Session, files, base ontology, and optional decision policies are ready. API target: ${apiTargets.v2}.`,
       );
 
-      currentStep = "user-intent";
-      setActiveStep(currentStep);
-      setStatusMessage("Unpacking user intent.");
-      updateStep(currentStep, "running");
-      const userIntent = await startUserIntentExtraction({
+      setStatusMessage("Starting the KOA pipeline on the backend. The frontend will poll for progress.");
+      const run = await startKoaRun({
         session_id: createdSession.session_id,
-        source_id: uploadedSource.source.source_id,
-        base_ontology_id: baseOntologyId,
-      });
-      setUserIntentJob(userIntent);
-      updateStep("user-intent", "completed", `${userIntent.question_count} explicit question(s) preserved in the KOA intent artifact.`);
-
-      currentStep = "decision-logic";
-      setActiveStep(currentStep);
-      setStatusMessage("Making the decision logic explicit.");
-      updateStep(currentStep, "running");
-      const decisionLogic = await startDecisionLogicGeneration({
-        session_id: createdSession.session_id,
-        user_intent_job_id: userIntent.job_id,
-        base_ontology_id: baseOntologyId,
-      });
-      setDecisionLogicJob(decisionLogic);
-      updateStep("decision-logic", "completed", `${decisionLogic.criterion_count} decision criterion/criteria and ${decisionLogic.rule_count} explicit rule(s).`);
-
-      currentStep = "data-sources";
-      setActiveStep(currentStep);
-      setStatusMessage("Analyzing required, missing, and complementary data sources.");
-      updateStep(currentStep, "running");
-      const dataSources = await startDataSourceAnalysis({
-        session_id: createdSession.session_id,
-        source_id: uploadedSource.source.source_id,
-        user_intent_job_id: userIntent.job_id,
-        decision_logic_job_id: decisionLogic.job_id,
-        base_ontology_id: baseOntologyId,
-      });
-      setDataSourceAnalysisJob(dataSources);
-      updateStep("data-sources", "completed", `${dataSources.required_count} required source(s), ${dataSources.missing_count} missing source(s).`);
-
-      currentStep = "onboarding-structural";
-      setActiveStep(currentStep);
-      setStatusMessage("Running structural onboarding.");
-      updateStep(currentStep, "running");
-      const structural = await startOnboarding({
         source_id: uploadedSource.source.source_id,
         file_paths: uploadedSource.source.selected_file_paths,
-        session_id: createdSession.session_id,
-        use_llm_disambiguation: Boolean(apiKey.trim()),
-        governed_mode: false,
-        disambiguation_mode: "auto",
-      });
-      setOnboardingStructural(structural);
-      updateStep(
-        "onboarding-structural",
-        "completed",
-        `${structural.contracts.reduce((total, item) => total + item.clause_count, 0)} clauses detected in the v3 structural reading.`,
-      );
-
-      currentStep = "ontology-bootstrap";
-      setActiveStep(currentStep);
-      setStatusMessage("Generating the ontology bootstrap.");
-      updateStep("ontology-bootstrap", "running");
-      const bootstrap = await startOntologyBootstrapGeneration({
-        onboarding_job_id: structural.job_id,
         base_ontology_id: baseOntologyId,
+        use_llm_disambiguation: Boolean(apiKey.trim()),
+        disambiguation_mode: "auto",
         selection_strategy: "coverage_and_diversity",
         max_gold_contracts: 3,
-      });
-      setOntologyBootstrap(bootstrap);
-      updateStep(
-        "ontology-bootstrap",
-        "completed",
-        `${bootstrap.selected_gold_contract_ids.length} gold contract(s) selected.`,
-      );
-
-      currentStep = "onboarding-governed";
-      setActiveStep(currentStep);
-      setStatusMessage("Running governed onboarding with the frozen bootstrap.");
-      updateStep("onboarding-governed", "running");
-      const governed = await startOnboarding({
-        source_id: uploadedSource.source.source_id,
-        file_paths: uploadedSource.source.selected_file_paths,
-        session_id: createdSession.session_id,
-        ontology_bootstrap_job_id: bootstrap.job_id,
-        governed_mode: true,
-        use_llm_disambiguation: Boolean(apiKey.trim()),
-        disambiguation_mode: "auto",
-      });
-      setOnboardingGoverned(governed);
-      updateStep("onboarding-governed", "completed", `${governed.alignment_issues.length} alignment issue(s) and ${governed.ambiguity_issues.length} ambiguity(ies).`);
-
-      currentStep = "ufo-projection";
-      setActiveStep(currentStep);
-      setStatusMessage("Generating the UFO projection.");
-      updateStep(currentStep, "running");
-      const ufo = await startUfoProjectionGeneration({
-        onboarding_job_id: governed.job_id,
-        ontology_bootstrap_job_id: bootstrap.job_id,
-        base_ontology_id: baseOntologyId,
-      });
-      setUfoProjection(ufo);
-      updateStep("ufo-projection", "completed", `${ufo.entity_count} formalized entit${ufo.entity_count === 1 ? "y" : "ies"}.`);
-
-      currentStep = "requirements";
-      setActiveStep(currentStep);
-      updateStep(currentStep, "running");
-      setStatusMessage("Extracting semantic requirements.");
-      const requirements = await startSemanticRequirementsExtraction({
-        session_id: createdSession.session_id,
-        onboarding_job_id: governed.job_id,
-        base_ontology_id: baseOntologyId,
-        ontology_bootstrap_job_id: bootstrap.job_id,
-        ufo_projection_job_id: ufo.job_id,
-      });
-      setRequirementsJob(requirements);
-      updateStep("requirements", "completed", `${requirements.question_count} question frame(s) generated.`);
-
-      currentStep = "semantic-bridge";
-      setActiveStep(currentStep);
-      setStatusMessage("Generating the semantic bridge.");
-      updateStep(currentStep, "running");
-      const bridge = await startSemanticBridge({ semantic_requirements_job_id: requirements.job_id });
-      setSemanticBridgeJob(bridge);
-      updateStep("semantic-bridge", "completed", `${bridge.criterion_count} criterion/criteria persisted.`);
-
-      currentStep = "knowledge-base";
-      setActiveStep(currentStep);
-      setStatusMessage("Generating the knowledge base.");
-      updateStep(currentStep, "running");
-      const kb = await startKnowledgeBaseGeneration({
-        onboarding_job_id: governed.job_id,
-        semantic_bridge_job_id: bridge.job_id,
-      });
-      setKnowledgeBaseJob(kb);
-      updateStep("knowledge-base", "completed", `${kb.evidence_count} evidence item(s) consolidated in the KB.`);
-
-      currentStep = "semantic-ground";
-      setActiveStep(currentStep);
-      setStatusMessage("Generating semantic ground and checking whether the LLM can close formal gaps.");
-      updateStep(currentStep, "running");
-      let ground = await startSemanticGroundGeneration({
-        session_id: createdSession.session_id,
-        semantic_requirements_job_id: requirements.job_id,
-        semantic_bridge_job_id: bridge.job_id,
-        knowledge_base_id: kb.knowledge_base_id,
-        ontology_bootstrap_job_id: bootstrap.job_id,
-        ufo_projection_job_id: ufo.job_id,
-      });
-      setSemanticGroundJob(ground);
-      updateStep("semantic-ground", "completed", `${ground.link_count} formal link(s) generated.`);
-
-      let clarificationCycle = await startClarificationCycle({
-        session_id: createdSession.session_id,
-        semantic_requirements_job_id: requirements.job_id,
-        semantic_ground_job_id: ground.job_id,
-      });
-      setClarificationCycleJob(clarificationCycle);
-
-      if (clarificationCycle.resolved_prompt_count > 0) {
-        setStatusMessage("The LLM resolved at least one formal gap. Rerunning semantic ground so the commitment is applied before answers.");
-        updateStep("semantic-ground", "running", "Applying LLM-resolved clarification commitment(s).");
-        ground = await startSemanticGroundGeneration({
-          session_id: createdSession.session_id,
-          semantic_requirements_job_id: requirements.job_id,
-          semantic_bridge_job_id: bridge.job_id,
-          knowledge_base_id: kb.knowledge_base_id,
-          ontology_bootstrap_job_id: bootstrap.job_id,
-          ufo_projection_job_id: ufo.job_id,
-        });
-        setSemanticGroundJob(ground);
-        updateStep("semantic-ground", "completed", `${ground.link_count} formal link(s) generated after clarification rerun.`);
-        clarificationCycle = await startClarificationCycle({
-          session_id: createdSession.session_id,
-          semantic_requirements_job_id: requirements.job_id,
-          semantic_ground_job_id: ground.job_id,
-        });
-        setClarificationCycleJob(clarificationCycle);
-      }
-
-      const openClarificationCount = countOpenClarifications(clarificationCycle);
-      if (openClarificationCount > 0) {
-        updateStep("competency-questions", "pending", `${openClarificationCount} clarification prompt(s) must be resolved before operational questions.`);
-        updateStep("answers", "pending", `${openClarificationCount} clarification prompt(s) must be resolved before trusted answers.`);
-        updateStep("decision-list", "pending", `${openClarificationCount} clarification prompt(s) must be resolved before KOA decision ranking.`);
-        updateStep("decision-explanations", "pending", `${openClarificationCount} clarification prompt(s) must be resolved before KOA item explanations.`);
-        updateStep("decision-consistency", "pending", `${openClarificationCount} clarification prompt(s) must be resolved before the final consistency status.`);
-        setStatusMessage(`The LLM could not safely close ${openClarificationCount} semantic gap(s). I paused at Semantic ground so you can answer them before final answers are produced.`);
-        setActiveStep("semantic-ground");
-        return;
-      }
-
-      currentStep = "competency-questions";
-      setActiveStep(currentStep);
-      setStatusMessage("Generating competency questions.");
-      updateStep(currentStep, "running");
-      const competency = await startCompetencyQuestionsGeneration({ knowledge_base_id: kb.knowledge_base_id });
-      setCompetencyQuestionsJob(competency);
-      updateStep("competency-questions", "completed", `${competency.question_count} competency question(s) generated.`);
-
-      currentStep = "answers";
-      setActiveStep(currentStep);
-      setStatusMessage("Generating deterministic answers.");
-      updateStep(currentStep, "running");
-      const answers = await startAnswersGeneration({
-        knowledge_base_id: kb.knowledge_base_id,
-        competency_questions_job_id: competency.job_id,
-        session_id: createdSession.session_id,
-        ontology_bootstrap_job_id: bootstrap.job_id,
-        ufo_projection_job_id: ufo.job_id,
-        semantic_ground_job_id: ground.job_id,
         use_llm_enhancer: false,
+        enhancement_style: "detailed",
       });
-      setAnswersJob(answers);
-      updateStep("answers", "completed", `${answers.answer_count} base answer(s) computed.`);
-
-      currentStep = "decision-list";
-      setActiveStep(currentStep);
-      setStatusMessage("Generating the KOA decision list.");
-      updateStep(currentStep, "running");
-      const decisionList = await startDecisionListGeneration({
-        session_id: createdSession.session_id,
-        user_intent_job_id: userIntent.job_id,
-        decision_logic_job_id: decisionLogic.job_id,
-        data_source_analysis_job_id: dataSources.job_id,
-        semantic_ground_job_id: ground.job_id,
-        answers_job_id: answers.job_id,
-      });
-      setDecisionListJob(decisionList);
-      updateStep("decision-list", "completed", `${decisionList.item_count} decision alternative(s) ranked.`);
-
-      currentStep = "decision-explanations";
-      setActiveStep(currentStep);
-      setStatusMessage("Generating per-item KOA explanations.");
-      updateStep(currentStep, "running");
-      const decisionExplanations = await startDecisionExplanationsGeneration({
-        decision_list_job_id: decisionList.job_id,
-        answers_job_id: answers.job_id,
-        semantic_ground_job_id: ground.job_id,
-      });
-      setDecisionExplanationsJob(decisionExplanations);
-      updateStep("decision-explanations", "completed", `${decisionExplanations.explanation_count} KOA item explanation(s) generated.`);
-
-      currentStep = "decision-consistency";
-      setActiveStep(currentStep);
-      setStatusMessage("Calculating the KOA consistency status.");
-      updateStep(currentStep, "running");
-      const decisionConsistency = await startDecisionConsistencyGeneration({
-        user_intent_job_id: userIntent.job_id,
-        decision_list_job_id: decisionList.job_id,
-        decision_explanations_job_id: decisionExplanations.job_id,
-        semantic_ground_job_id: ground.job_id,
-      });
-      setDecisionConsistencyJob(decisionConsistency);
-      updateStep("decision-consistency", "completed", `Consistency status: ${decisionConsistency.consistency_status}.`);
-
-      setStatusMessage("The automatic pipeline is complete. Q&A now uses the deterministic base plus the KOA decision outputs as explainable context.");
-      setActiveStep("qna");
+      setKoaRunId(run.run_id);
+      await syncRunStateToUi(run);
     } catch (error) {
       const message = readError(error);
       setGlobalError(message);
-      setStatusMessage("The pipeline stopped. Open the failed step to inspect the reason.");
-      updateStep(currentStep, "error", message);
-      setActiveStep(currentStep);
-    } finally {
+      setStatusMessage("Could not start the pipeline. Check the configuration.");
+      updateStep("configuration", "error", message);
+      setActiveStep("configuration");
       setIsRunningPipeline(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!koaRunId) return;
+    let cancelled = false;
+    let timer: number | null = null;
+
+    async function poll() {
+      if (cancelled) return;
+      try {
+        const run = await getKoaRun(koaRunId!);
+        if (cancelled) return;
+        await syncRunStateToUi(run);
+        if (run.status === "running" || run.status === "pending") {
+          timer = window.setTimeout(poll, 2000);
+        } else {
+          setIsRunningPipeline(false);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        setGlobalError(readError(error));
+        setIsRunningPipeline(false);
+      }
+    }
+
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [koaRunId]);
+
+  async function handleResumeKoaRun(): Promise<void> {
+    if (!koaRunId) return;
+    try {
+      const run = await resumeKoaRun(koaRunId);
+      await syncRunStateToUi(run);
+      setIsRunningPipeline(true);
+    } catch (error) {
+      setGlobalError(readError(error));
     }
   }
 
@@ -1021,7 +956,7 @@ export function App() {
             {activeStep === "requirements" ? <RequirementsStepView job={requirementsJob} /> : null}
             {activeStep === "semantic-bridge" ? <SemanticBridgeStepView job={semanticBridgeJob} /> : null}
             {activeStep === "knowledge-base" ? <KnowledgeBaseStepView job={knowledgeBaseJob} governedDetail={governedDetail} expandedKeys={expandedKeys} onToggleExpanded={toggleExpanded} /> : null}
-            {activeStep === "semantic-ground" ? <SemanticGroundStepView session={session} setSession={setSession} clarificationJob={clarificationCycleJob} setClarificationJob={setClarificationCycleJob} job={semanticGroundJob} setJob={setSemanticGroundJob} competencyQuestionsJob={competencyQuestionsJob} setCompetencyQuestionsJob={setCompetencyQuestionsJob} knowledgeBaseJob={knowledgeBaseJob} ontologyBootstrap={ontologyBootstrap} ufoProjection={ufoProjection} userIntentJob={userIntentJob} decisionLogicJob={decisionLogicJob} dataSourceAnalysisJob={dataSourceAnalysisJob} setAnswersJob={setAnswersJob} setDecisionListJob={setDecisionListJob} setDecisionExplanationsJob={setDecisionExplanationsJob} setDecisionConsistencyJob={setDecisionConsistencyJob} setQnaResponses={setQnaResponses} expandedKeys={expandedKeys} onToggleExpanded={toggleExpanded} updateStep={updateStep} setStatusMessage={setStatusMessage} setActiveStep={setActiveStep} /> : null}
+            {activeStep === "semantic-ground" ? <SemanticGroundStepView session={session} setSession={setSession} clarificationJob={clarificationCycleJob} setClarificationJob={setClarificationCycleJob} job={semanticGroundJob} expandedKeys={expandedKeys} onToggleExpanded={toggleExpanded} updateStep={updateStep} setStatusMessage={setStatusMessage} setActiveStep={setActiveStep} onResumePipeline={handleResumeKoaRun} /> : null}
             {activeStep === "competency-questions" ? <CompetencyQuestionsStepView job={competencyQuestionsJob} /> : null}
             {activeStep === "answers" ? <AnswersStepView job={answersJob} /> : null}
             {activeStep === "decision-list" ? <DecisionListStepView job={decisionListJob} /> : null}
@@ -2292,27 +2227,15 @@ function SemanticGroundStepView(props: {
   clarificationJob: ClarificationCycleJobResponse | null;
   setClarificationJob: (value: ClarificationCycleJobResponse | ((current: ClarificationCycleJobResponse | null) => ClarificationCycleJobResponse | null)) => void;
   job: GenerateSemanticGroundJobResponse | null;
-  setJob: (value: GenerateSemanticGroundJobResponse | ((current: GenerateSemanticGroundJobResponse | null) => GenerateSemanticGroundJobResponse | null)) => void;
-  competencyQuestionsJob: GenerateCompetencyQuestionsJobResponse | null;
-  setCompetencyQuestionsJob: (value: GenerateCompetencyQuestionsJobResponse | ((current: GenerateCompetencyQuestionsJobResponse | null) => GenerateCompetencyQuestionsJobResponse | null)) => void;
-  knowledgeBaseJob: GenerateKnowledgeBaseJobResponse | null;
-  ontologyBootstrap: GenerateOntologyBootstrapJobResponse | null;
-  ufoProjection: GenerateUfoProjectionJobResponse | null;
-  userIntentJob: GenerateUserIntentJobResponse | null;
-  decisionLogicJob: GenerateDecisionLogicJobResponse | null;
-  dataSourceAnalysisJob: GenerateDataSourceAnalysisJobResponse | null;
-  setAnswersJob: (value: GenerateAnswersJobResponse | ((current: GenerateAnswersJobResponse | null) => GenerateAnswersJobResponse | null)) => void;
-  setDecisionListJob: (value: GenerateDecisionListJobResponse | ((current: GenerateDecisionListJobResponse | null) => GenerateDecisionListJobResponse | null)) => void;
-  setDecisionExplanationsJob: (value: GenerateDecisionExplanationsJobResponse | ((current: GenerateDecisionExplanationsJobResponse | null) => GenerateDecisionExplanationsJobResponse | null)) => void;
-  setDecisionConsistencyJob: (value: GenerateDecisionConsistencyJobResponse | ((current: GenerateDecisionConsistencyJobResponse | null) => GenerateDecisionConsistencyJobResponse | null)) => void;
-  setQnaResponses: (value: AskAnswersResponse[] | ((current: AskAnswersResponse[]) => AskAnswersResponse[])) => void;
   expandedKeys: Record<string, boolean>;
   onToggleExpanded: (key: string) => void;
   updateStep: (stepId: StepId, status: StepState["status"], message?: string) => void;
   setStatusMessage: (value: string) => void;
   setActiveStep: (value: StepId) => void;
+  onResumePipeline?: () => Promise<void>;
 }) {
-  const { session, setSession, clarificationJob, setClarificationJob, job, setJob, competencyQuestionsJob, setCompetencyQuestionsJob, knowledgeBaseJob, ontologyBootstrap, ufoProjection, userIntentJob, decisionLogicJob, dataSourceAnalysisJob, setAnswersJob, setDecisionListJob, setDecisionExplanationsJob, setDecisionConsistencyJob, setQnaResponses, expandedKeys, onToggleExpanded, updateStep, setStatusMessage, setActiveStep } = props;
+  const { session, setSession, clarificationJob, setClarificationJob, job, expandedKeys, onToggleExpanded, updateStep, setStatusMessage, setActiveStep, onResumePipeline } = props;
+  void setActiveStep;
   const [clarificationAction, setClarificationAction] = useState<{ promptId: string; selectedOption: string; phase: string } | null>(null);
   const [clarificationActionError, setClarificationActionError] = useState<string | null>(null);
   if (!job) return <EmptyStepCard title="Semantic ground has not been generated yet" description="It appears after the consolidated knowledge base and closes the formal layer of the pipeline." />;
@@ -2369,94 +2292,28 @@ function SemanticGroundStepView(props: {
         expected_after_state: prompt.expected_after_state,
       });
       setSession((current) => (current ? { ...current, clarification_commitments: updatedSession.clarification_commitments } : current));
-      setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Rerodando o semantic ground..." });
-      const rerunGround = await startSemanticGroundGeneration({
-        session_id: updatedSession.session_id,
-        semantic_requirements_job_id: job.semantic_requirements_job_id,
-        semantic_bridge_job_id: job.semantic_bridge_job_id,
-        knowledge_base_id: job.knowledge_base_id,
-        ontology_bootstrap_job_id: job.ontology_bootstrap_job_id,
-        ufo_projection_job_id: job.ufo_projection_job_id,
-      });
-      setJob(rerunGround);
-      updateStep("semantic-ground", "completed", `${rerunGround.link_count} vínculo(s) formal(is) regenerado(s) após a clarificação.`);
-      setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Checando se ainda há perguntas abertas..." });
-      const rerunClarification = await startClarificationCycle({
-        session_id: updatedSession.session_id,
-        semantic_requirements_job_id: job.semantic_requirements_job_id,
-        semantic_ground_job_id: rerunGround.job_id,
-      });
-      setClarificationJob(rerunClarification);
-      const remainingClarifications = countOpenClarifications(rerunClarification);
-      if (remainingClarifications > 0) {
-        updateStep("competency-questions", "pending", `${remainingClarifications} pergunta(s) de clarificação ainda precisam de resposta.`);
-        updateStep("answers", "pending", `${remainingClarifications} pergunta(s) de clarificação ainda precisam de resposta.`);
-        updateStep("decision-list", "pending", `${remainingClarifications} pergunta(s) de clarificação ainda precisam de resposta.`);
-        updateStep("decision-explanations", "pending", `${remainingClarifications} pergunta(s) de clarificação ainda precisam de resposta.`);
-        updateStep("decision-consistency", "pending", `${remainingClarifications} pergunta(s) de clarificação ainda precisam de resposta.`);
-        setStatusMessage(`Decisão aplicada. Ainda há ${remainingClarifications} pergunta(s) humana(s) antes das respostas finais.`);
-        return;
-      }
-      if (knowledgeBaseJob && ontologyBootstrap && ufoProjection && userIntentJob && decisionLogicJob && dataSourceAnalysisJob) {
-        setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Gerando competency questions..." });
-        updateStep("competency-questions", "running", "Gerando perguntas operacionais após o grounding clarificado.");
-        const activeCompetencyQuestionsJob = competencyQuestionsJob ?? await startCompetencyQuestionsGeneration({
-          knowledge_base_id: knowledgeBaseJob.knowledge_base_id,
-        });
-        if (!competencyQuestionsJob) {
-          setCompetencyQuestionsJob(activeCompetencyQuestionsJob);
-        }
-        updateStep("competency-questions", "completed", `${activeCompetencyQuestionsJob.question_count} pergunta(s) de competência gerada(s).`);
-        setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Gerando answers..." });
-        updateStep("answers", "running", "Gerando respostas determinísticas com o semantic ground clarificado.");
-        const rerunAnswers = await startAnswersGeneration({
-          knowledge_base_id: knowledgeBaseJob.knowledge_base_id,
-          competency_questions_job_id: activeCompetencyQuestionsJob.job_id,
-          session_id: updatedSession.session_id,
-          ontology_bootstrap_job_id: ontologyBootstrap.job_id,
-          ufo_projection_job_id: ufoProjection.job_id,
-          semantic_ground_job_id: rerunGround.job_id,
-          use_llm_enhancer: false,
-        });
-        setAnswersJob(rerunAnswers);
-        setQnaResponses([]);
-        updateStep("answers", "completed", `${rerunAnswers.answers.length} resposta(s) determinística(s) gerada(s) após a clarificação.`);
-        setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Gerando decision list..." });
-        updateStep("decision-list", "running", "Gerando ranking decisorio KOA apos a clarificacao.");
-        const rerunDecisionList = await startDecisionListGeneration({
-          session_id: updatedSession.session_id,
-          user_intent_job_id: userIntentJob.job_id,
-          decision_logic_job_id: decisionLogicJob.job_id,
-          data_source_analysis_job_id: dataSourceAnalysisJob.job_id,
-          semantic_ground_job_id: rerunGround.job_id,
-          answers_job_id: rerunAnswers.job_id,
-        });
-        setDecisionListJob(rerunDecisionList);
-        updateStep("decision-list", "completed", `${rerunDecisionList.item_count} alternativa(s) decisória(s) reranqueada(s) após a clarificação.`);
-        setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Gerando explanations..." });
-        updateStep("decision-explanations", "running", "Gerando explicacoes KOA apos o reranking.");
-        const rerunDecisionExplanations = await startDecisionExplanationsGeneration({
-          decision_list_job_id: rerunDecisionList.job_id,
-          answers_job_id: rerunAnswers.job_id,
-          semantic_ground_job_id: rerunGround.job_id,
-        });
-        setDecisionExplanationsJob(rerunDecisionExplanations);
-        updateStep("decision-explanations", "completed", `${rerunDecisionExplanations.explanation_count} explicação(ões) KOA regenerada(s).`);
-        setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Calculando consistency status..." });
-        updateStep("decision-consistency", "running", "Calculando o consistency status final apos a clarificacao.");
-        const rerunDecisionConsistency = await startDecisionConsistencyGeneration({
-          user_intent_job_id: userIntentJob.job_id,
-          decision_list_job_id: rerunDecisionList.job_id,
-          decision_explanations_job_id: rerunDecisionExplanations.job_id,
-          semantic_ground_job_id: rerunGround.job_id,
-        });
-        setDecisionConsistencyJob(rerunDecisionConsistency);
-        updateStep("decision-consistency", "completed", `Consistency status: ${rerunDecisionConsistency.consistency_status}.`);
-        updateStep("qna", "completed", "Q&A pronto para usar a base determinística com a LLM como enhancer.");
-        setStatusMessage("Todas as clarificações humanas foram aplicadas. Answers e saídas KOA foram regeneradas.");
-        setActiveStep("decision-consistency");
+      setClarificationJob((current) => current ? {
+        ...current,
+        prompts: current.prompts.map((item) => item.prompt_id === prompt.prompt_id ? {
+          ...item,
+          status: "resolved",
+          resolution_source: "human_commitment",
+          resolution_summary: `Selected in the UI: ${formatClarificationOption(selectedOption)}.`,
+        } : item),
+        resolved_prompt_count: Math.min(
+          current.prompt_count,
+          current.resolved_prompt_count + (prompt.status === "resolved" ? 0 : 1),
+        ),
+      } : current);
+      const stillOpen = (clarificationJob?.prompts ?? []).filter((item) =>
+        item.prompt_id !== prompt.prompt_id && item.status === "open",
+      ).length;
+      if (stillOpen === 0 && onResumePipeline) {
+        setClarificationAction({ promptId: prompt.prompt_id, selectedOption, phase: "Asking the backend to resume the pipeline..." });
+        await onResumePipeline();
+        setStatusMessage("Clarification applied. The backend is rerunning semantic ground and continuing the pipeline.");
       } else {
-        setStatusMessage("Clarificação aplicada e semantic ground rerodado, mas a etapa de respostas ainda aguarda artefatos anteriores.");
+        setStatusMessage(`Clarification applied. ${stillOpen} prompt(s) still need a human decision.`);
       }
     } catch (error) {
       updateStep("semantic-ground", "error", readError(error));

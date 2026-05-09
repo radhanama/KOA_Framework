@@ -104,6 +104,12 @@ class PipelineBox:
     metadata: dict[str, Any] = field(default_factory=dict)
     skipped_jobs: list[str] = field(default_factory=list)
     result: Any = None
+    # Per-instance listeners called on every record_stage(). Use add_instance_stage_listener.
+    instance_stage_listeners: list[Callable[[str, str, Any], None]] = field(default_factory=list)
+
+    def add_instance_stage_listener(self, callback: Callable[[str, str, Any], None]) -> None:
+        """Register a listener(stage_name, job_id, response) for THIS box only."""
+        self.instance_stage_listeners.append(callback)
 
     def set_artifact(self, key: str, value: Any) -> None:
         self.artifacts[key] = value
@@ -154,6 +160,12 @@ class PipelineBox:
         for listener in self._stage_listeners:
             try:
                 listener(stage_name, job_id, response)
+            except Exception:
+                pass
+
+        for instance_listener in self.instance_stage_listeners:
+            try:
+                instance_listener(stage_name, job_id, response)
             except Exception:
                 pass
 

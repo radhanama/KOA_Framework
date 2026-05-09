@@ -51,6 +51,10 @@ class PipelineRunner:
         self,
         box: PipelineBox | None = None,
         context: PipelineRunContext | None = None,
+        *,
+        on_job_start=None,
+        on_job_skipped=None,
+        should_continue_after=None,
     ) -> tuple[PipelineBox, PipelineRunResult]:
         active_context = context or PipelineRunContext(pipeline_name=self.pipeline.name)
         started_at = datetime.now(timezone.utc)
@@ -60,7 +64,12 @@ class PipelineRunner:
         active_box.root_artifact_dir = active_context.pipeline_dir
         active_box.run_artifact_dir = active_context.run_dir
 
-        final_box = self.pipeline.run(active_box)
+        final_box = self.pipeline.run(
+            active_box,
+            on_job_start=on_job_start,
+            on_job_skipped=on_job_skipped,
+            should_continue_after=should_continue_after,
+        )
         completed_at = datetime.now(timezone.utc)
         result = PipelineRunResult(
             pipeline_name=self.pipeline.name,

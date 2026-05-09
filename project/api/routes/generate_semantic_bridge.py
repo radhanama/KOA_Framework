@@ -1,10 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from project.api.dependencies import get_generate_semantic_bridge_job
-from app.features.generate_semantic_bridge.schemas import (
-    SemanticBridgeJobResponse,
-    SemanticBridgeRequest,
-)
+from app.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
 from app.workflows.jobs.generate_semantic_bridge_job import GenerateSemanticBridgeJob
 
 
@@ -12,17 +9,6 @@ router = APIRouter(
     prefix="/api/generate_semantic_bridge",
     tags=["generate_semantic_bridge"],
 )
-
-
-@router.post("/jobs", response_model=SemanticBridgeJobResponse, status_code=status.HTTP_201_CREATED)
-def start_semantic_bridge(
-    payload: SemanticBridgeRequest,
-    job: GenerateSemanticBridgeJob = Depends(get_generate_semantic_bridge_job),
-) -> SemanticBridgeJobResponse:
-    try:
-        return job.start_job(payload)
-    except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
 
 
 @router.get("/jobs/{job_id}", response_model=SemanticBridgeJobResponse)

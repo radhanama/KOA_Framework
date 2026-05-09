@@ -1,32 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from project.api.dependencies import (
-    get_generate_decision_consistency_job,
-    get_generate_decision_consistency_service,
-)
-from app.features.generate_decision_consistency.schemas import (
-    GenerateDecisionConsistencyJobResponse,
-    GenerateDecisionConsistencyRequest,
-)
+from project.api.dependencies import get_generate_decision_consistency_service
+from app.features.generate_decision_consistency.schemas import GenerateDecisionConsistencyJobResponse
 from app.features.generate_decision_consistency.service import GenerateDecisionConsistencyService
-from app.workflows.jobs.generate_decision_consistency_job import GenerateDecisionConsistencyJob
 
 
 router = APIRouter(
     prefix="/api/generate_decision_consistency",
     tags=["generate_decision_consistency"],
 )
-
-
-@router.post("/jobs", response_model=GenerateDecisionConsistencyJobResponse, status_code=status.HTTP_201_CREATED)
-def start_generate_decision_consistency(
-    payload: GenerateDecisionConsistencyRequest,
-    job: GenerateDecisionConsistencyJob = Depends(get_generate_decision_consistency_job),
-) -> GenerateDecisionConsistencyJobResponse:
-    try:
-        return job.start_job(payload)
-    except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
 
 
 @router.get("/jobs/{job_id}", response_model=GenerateDecisionConsistencyJobResponse)

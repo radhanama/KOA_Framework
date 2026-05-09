@@ -580,3 +580,88 @@ export async function runComparativeQuestionSet(
     },
   );
 }
+
+// ── KOA full pipeline ────────────────────────────────────────────────────
+
+export type KoaRunStatus = "pending" | "running" | "paused" | "completed" | "error";
+export type KoaStageStatus = "pending" | "running" | "completed" | "skipped" | "error";
+
+export interface KoaStageState {
+  name: string;
+  status: KoaStageStatus;
+  job_id: string | null;
+  artifact_directory: string | null;
+  summary: string | null;
+  error_message: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface KoaRunStateResponse {
+  run_id: string;
+  status: KoaRunStatus;
+  current_stage: string | null;
+  paused_reason: string | null;
+  error_message: string | null;
+  started_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  stages: KoaStageState[];
+  refs: Record<string, string | null>;
+  open_clarification_count: number;
+}
+
+export interface KoaRunRequest {
+  session_id: string;
+  source_id: string;
+  file_paths?: string[];
+  base_ontology_id?: string;
+  use_llm_disambiguation?: boolean;
+  disambiguation_mode?: string;
+  selection_strategy?: string;
+  max_gold_contracts?: number;
+  use_llm_enhancer?: boolean;
+  enhancement_style?: string;
+}
+
+export async function startKoaRun(payload: KoaRunRequest): Promise<KoaRunStateResponse> {
+  return postJson<KoaRunStateResponse>(V2_API_BASE_URL, "/api/koa/runs", payload);
+}
+
+export async function getKoaRun(runId: string): Promise<KoaRunStateResponse> {
+  return requestJson<KoaRunStateResponse>(V2_API_BASE_URL, `/api/koa/runs/${runId}`);
+}
+
+export async function resumeKoaRun(runId: string): Promise<KoaRunStateResponse> {
+  return requestJson<KoaRunStateResponse>(V2_API_BASE_URL, `/api/koa/runs/${runId}/resume`, {
+    method: "POST",
+  });
+}
+
+export async function getUserIntentJob(jobId: string): Promise<GenerateUserIntentJobResponse> {
+  return requestJson<GenerateUserIntentJobResponse>(V2_API_BASE_URL, `/api/extract_user_intent/jobs/${jobId}`);
+}
+
+export async function getDecisionLogicJob(jobId: string): Promise<GenerateDecisionLogicJobResponse> {
+  return requestJson<GenerateDecisionLogicJobResponse>(V2_API_BASE_URL, `/api/generate_decision_logic/jobs/${jobId}`);
+}
+
+export async function getDataSourceAnalysisJob(jobId: string): Promise<GenerateDataSourceAnalysisJobResponse> {
+  return requestJson<GenerateDataSourceAnalysisJobResponse>(V2_API_BASE_URL, `/api/analyze_data_sources/jobs/${jobId}`);
+}
+
+export async function getDecisionListJob(jobId: string): Promise<GenerateDecisionListJobResponse> {
+  return requestJson<GenerateDecisionListJobResponse>(V2_API_BASE_URL, `/api/generate_decision_list/jobs/${jobId}`);
+}
+
+export async function getDecisionExplanationsJob(jobId: string): Promise<GenerateDecisionExplanationsJobResponse> {
+  return requestJson<GenerateDecisionExplanationsJobResponse>(V2_API_BASE_URL, `/api/generate_decision_explanations/jobs/${jobId}`);
+}
+
+export async function getDecisionConsistencyJob(jobId: string): Promise<GenerateDecisionConsistencyJobResponse> {
+  return requestJson<GenerateDecisionConsistencyJobResponse>(V2_API_BASE_URL, `/api/generate_decision_consistency/jobs/${jobId}`);
+}
+
+export async function getClarificationCycleJob(jobId: string): Promise<ClarificationCycleJobResponse> {
+  return requestJson<ClarificationCycleJobResponse>(V2_API_BASE_URL, `/api/epistemic_clarification_cycle/jobs/${jobId}`);
+}
