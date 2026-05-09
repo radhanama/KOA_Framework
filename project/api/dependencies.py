@@ -185,3 +185,185 @@ def get_v2_answer_pipeline_service() -> V2AnswerPipelineService:
         user_information_needs_service=get_user_information_needs_service(),
         domain_policy_service=get_domain_policy_service(),
     )
+
+
+# ---------------------------------------------------------------------------
+# Domain feature service singletons (without start_job — that lives on jobs)
+# ---------------------------------------------------------------------------
+
+@lru_cache
+def get_extract_semantic_requirements_service():
+    from app.features.extract_semantic_requirements.service import ExtractSemanticRequirementsService
+    return ExtractSemanticRequirementsService()
+
+
+@lru_cache
+def get_generate_semantic_bridge_service():
+    from app.features.generate_semantic_bridge.service import GenerateSemanticBridgeService
+    return GenerateSemanticBridgeService()
+
+
+@lru_cache
+def get_generate_semantic_ground_service():
+    from app.features.generate_semantic_ground.service import GenerateSemanticGroundService
+    return GenerateSemanticGroundService(domain_policy_service=get_domain_policy_service())
+
+
+@lru_cache
+def get_execute_onboarding_service():
+    from app.features.execute_onboarding.service import ExecuteOnboardingService
+    return ExecuteOnboardingService(
+        source_service=get_multiple_data_sources_service(),
+        user_information_needs_service=get_user_information_needs_service(),
+        answer_enhancer_service=get_answer_enhancer_service(),
+    )
+
+
+@lru_cache
+def get_extract_user_intent_service():
+    from app.features.extract_user_intent.service import ExtractUserIntentService
+    return ExtractUserIntentService(
+        user_information_needs_service=get_user_information_needs_service(),
+    )
+
+
+@lru_cache
+def get_generate_decision_logic_service():
+    from app.features.generate_decision_logic.service import GenerateDecisionLogicService
+    return GenerateDecisionLogicService(
+        user_information_needs_service=get_user_information_needs_service(),
+        extract_user_intent_service=get_extract_user_intent_service(),
+        formal_ontology_service=get_formal_ontology_service(),
+        domain_policy_service=get_domain_policy_service(),
+    )
+
+
+@lru_cache
+def get_analyze_data_sources_service():
+    from app.features.analyze_data_sources.service import AnalyzeDataSourcesService
+    return AnalyzeDataSourcesService(
+        user_information_needs_service=get_user_information_needs_service(),
+        multiple_data_sources_service=get_multiple_data_sources_service(),
+        extract_user_intent_service=get_extract_user_intent_service(),
+        generate_decision_logic_service=get_generate_decision_logic_service(),
+        formal_ontology_service=get_formal_ontology_service(),
+        domain_policy_service=get_domain_policy_service(),
+    )
+
+
+@lru_cache
+def get_generate_competency_questions_service():
+    from app.features.generate_competency_questions.service import GenerateCompetencyQuestionsService
+    return GenerateCompetencyQuestionsService(
+        knowledge_base_service=get_knowledge_base_service(),
+        extract_semantic_requirements_service=get_extract_semantic_requirements_service(),
+    )
+
+
+@lru_cache
+def get_generate_answers_service():
+    from app.features.generate_answers.service import GenerateAnswersService
+    return GenerateAnswersService(
+        knowledge_base_service=get_knowledge_base_service(),
+        competency_questions_service=get_generate_competency_questions_service(),
+        user_information_needs_service=get_user_information_needs_service(),
+        generate_semantic_bridge_service=get_generate_semantic_bridge_service(),
+        answer_enhancer_service=get_answer_enhancer_service(),
+        generate_semantic_ground_service=get_generate_semantic_ground_service(),
+        execute_onboarding_service=get_execute_onboarding_service(),
+    )
+
+
+@lru_cache
+def get_generate_decision_list_service():
+    from app.features.generate_decision_list.service import GenerateDecisionListService
+    return GenerateDecisionListService(
+        user_information_needs_service=get_user_information_needs_service(),
+        generate_answers_service=get_generate_answers_service(),
+        generate_semantic_ground_service=get_generate_semantic_ground_service(),
+        generate_decision_logic_service=get_generate_decision_logic_service(),
+        analyze_data_sources_service=get_analyze_data_sources_service(),
+        domain_policy_service=get_domain_policy_service(),
+    )
+
+
+@lru_cache
+def get_generate_decision_explanations_service():
+    from app.features.generate_decision_explanations.service import GenerateDecisionExplanationsService
+    return GenerateDecisionExplanationsService(
+        generate_decision_list_service=get_generate_decision_list_service(),
+        generate_answers_service=get_generate_answers_service(),
+        generate_semantic_ground_service=get_generate_semantic_ground_service(),
+    )
+
+
+@lru_cache
+def get_generate_decision_consistency_service():
+    from app.features.generate_decision_consistency.service import GenerateDecisionConsistencyService
+    return GenerateDecisionConsistencyService(
+        extract_user_intent_service=get_extract_user_intent_service(),
+        generate_decision_list_service=get_generate_decision_list_service(),
+        generate_decision_explanations_service=get_generate_decision_explanations_service(),
+        generate_semantic_ground_service=get_generate_semantic_ground_service(),
+    )
+
+
+@lru_cache
+def get_epistemic_clarification_cycle_service():
+    from app.features.epistemic_clarification_cycle.service import EpistemicClarificationCycleService
+    return EpistemicClarificationCycleService(
+        user_information_needs_service=get_user_information_needs_service(),
+        extract_semantic_requirements_service=get_extract_semantic_requirements_service(),
+        generate_semantic_ground_service=get_generate_semantic_ground_service(),
+        domain_policy_service=get_domain_policy_service(),
+        answer_enhancer_service=get_answer_enhancer_service(),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Job factories — own start_job/execute/get_job orchestration
+# ---------------------------------------------------------------------------
+
+def get_extract_user_intent_job():
+    from app.workflows.jobs.extract_user_intent_job import ExtractUserIntentJob
+    return ExtractUserIntentJob(service=get_extract_user_intent_service())
+
+
+def get_generate_decision_logic_job():
+    from app.workflows.jobs.generate_decision_logic_job import GenerateDecisionLogicJob
+    return GenerateDecisionLogicJob(service=get_generate_decision_logic_service())
+
+
+def get_analyze_data_sources_job():
+    from app.workflows.jobs.analyze_data_sources_job import AnalyzeDataSourcesJob
+    return AnalyzeDataSourcesJob(service=get_analyze_data_sources_service())
+
+
+def get_generate_competency_questions_job():
+    from app.workflows.jobs.generate_competency_questions_job import GenerateCompetencyQuestionsJob
+    return GenerateCompetencyQuestionsJob(service=get_generate_competency_questions_service())
+
+
+def get_generate_answers_job():
+    from app.workflows.jobs.generate_answers_job import GenerateAnswersJob
+    return GenerateAnswersJob(service=get_generate_answers_service())
+
+
+def get_generate_decision_list_job():
+    from app.workflows.jobs.generate_decision_list_job import GenerateDecisionListJob
+    return GenerateDecisionListJob(service=get_generate_decision_list_service())
+
+
+def get_generate_decision_explanations_job():
+    from app.workflows.jobs.generate_decision_explanations_job import GenerateDecisionExplanationsJob
+    return GenerateDecisionExplanationsJob(service=get_generate_decision_explanations_service())
+
+
+def get_generate_decision_consistency_job():
+    from app.workflows.jobs.generate_decision_consistency_job import GenerateDecisionConsistencyJob
+    return GenerateDecisionConsistencyJob(service=get_generate_decision_consistency_service())
+
+
+def get_epistemic_clarification_cycle_job():
+    from app.workflows.jobs.epistemic_clarification_cycle_job import EpistemicClarificationCycleJob
+    return EpistemicClarificationCycleJob(service=get_epistemic_clarification_cycle_service())

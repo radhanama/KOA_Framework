@@ -1,11 +1,9 @@
 import json
-from datetime import datetime, timezone
 import unicodedata
-from uuid import uuid4
 
 from app.features.answer_enhancer.service import AnswerEnhancerService
 from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json, write_json
+from app.core.io_utils import ensure_directory, read_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.execute_onboarding.service import ExecuteOnboardingService
 from app.features.generate_answers.schemas import (
@@ -15,7 +13,6 @@ from app.features.generate_answers.schemas import (
     CompareAnswersRequest,
     FrameworkAnswerArtifact,
     GenerateAnswersJobResponse,
-    GenerateAnswersRequest,
     GeneratedAnswerArtifact,
     PresetQuestionSetArtifact,
     RetrievalOnlyAnswerArtifact,
@@ -78,205 +75,6 @@ class GenerateAnswersService:
         self.generate_semantic_ground_service = generate_semantic_ground_service
         self.execute_onboarding_service = execute_onboarding_service
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_answers")
-
-    def start_job(self, payload: GenerateAnswersRequest) -> GenerateAnswersJobResponse:
-        knowledge_base = self.knowledge_base_service.get_knowledge_base(payload.knowledge_base_id)
-        if knowledge_base is None:
-            raise ValueError(f"Knowledge base '{payload.knowledge_base_id}' was not found.")
-        manifest = knowledge_base.manifest
-
-        competency_job = self.competency_questions_service.get_job(payload.competency_questions_job_id)
-        if competency_job is None:
-            raise ValueError(
-                f"Competency questions job '{payload.competency_questions_job_id}' was not found."
-            )
-
-        session = self.user_information_needs_service.get_session(payload.session_id)
-        if session is None:
-            raise ValueError(f"Session '{payload.session_id}' was not found.")
-
-        internal_session = self.user_information_needs_service.get_internal_session(payload.session_id)
-        bridge_job = self.generate_semantic_bridge_service.get_job(
-            knowledge_base.manifest.semantic_bridge_job_id
-        )
-        if bridge_job is None:
-            raise ValueError(
-                f"Semantic bridge job '{knowledge_base.manifest.semantic_bridge_job_id}' was not found."
-            )
-
-        semantic_ground_job = (
-            self.generate_semantic_ground_service.get_job(payload.semantic_ground_job_id)
-            if payload.semantic_ground_job_id
-            else None
-        )
-
-        answers = self._build_answers(
-            questions=competency_job.questions,
-            knowledge_base=knowledge_base,
-            onboarding_job_id=manifest.onboarding_job_id,
-            session_text=session.user_information_needs,
-            semantic_ground_job=semantic_ground_job,
-            formal_artifacts=[
-                artifact
-                for artifact in [
-                    "generate_ontology_bootstrap" if payload.ontology_bootstrap_job_id else None,
-                    "generate_ufo_projection" if payload.ufo_projection_job_id else None,
-                    "generate_semantic_ground" if payload.semantic_ground_job_id else None,
-                ]
-                if artifact
-            ],
-        )
-
-        job_id = str(uuid4())
-        job_dir = ensure_directory(self.jobs_dir / job_id)
-        answers_path = job_dir / "answers.json"
-        enhancement_artifact_path = job_dir / "answer_enhancer.json"
-        created_at = datetime.now(timezone.utc)
-
-        llm_enhancement_requested = payload.use_llm_enhancer
-        llm_enhancement_available = bool(internal_session and internal_session.has_api_key)
-        llm_enhancement_applied = False
-        llm_provider = None
-        llm_model = None
-        llm_notes: list[str] = []
-
-        if llm_enhancement_requested:
-            enhancement_result = self.answer_enhancer_service.enrich_answers(
-                job_id=job_id,
-                output_path=enhancement_artifact_path,
-                answers_job_id=job_id,
-                provider=internal_session.provider if internal_session else session.provider,
-                api_key=internal_session.api_key if internal_session else "",
-                preferred_model=internal_session.llm_model if internal_session else session.llm_model,
-                style=payload.enhancement_style,
-                session_context={
-                    "session_id": session.session_id,
-                    "provider": session.provider,
-                    "llm_model": session.llm_model,
-                    "case_name": session.case_name,
-                    "user_information_needs": session.user_information_needs,
-                },
-                answers=[self._serialize_answer_for_enhancer(answer) for answer in answers],
-                bridge_context={
-                    "criteria": [
-                        {
-                            "criterion_id": criterion.criterion_id,
-                            "label": criterion.label,
-                            "question_id": criterion.question_id,
-                            "intent": criterion.intent,
-                            "target_concepts": criterion.target_concepts,
-                        }
-                        for criterion in bridge_job.criteria
-                    ],
-                    "signatures": [
-                        {
-                            "criterion_id": signature.criterion_id,
-                            "topic_tags": signature.topic_tags,
-                            "action_tags": signature.action_tags,
-                            "aliases": signature.aliases,
-                        }
-                        for signature in bridge_job.signatures
-                    ],
-                },
-                knowledge_base_context={
-                    "manifest": knowledge_base.manifest.model_dump(mode="json"),
-                    "criteria": [criterion.model_dump(mode="json") for criterion in knowledge_base.criteria],
-                },
-                competency_questions_context=[
-                    question.model_dump(mode="json") for question in competency_job.questions
-                ],
-            )
-            llm_enhancement_available = enhancement_result.available
-            llm_enhancement_applied = enhancement_result.applied
-            llm_provider = enhancement_result.provider
-            llm_model = enhancement_result.model
-            llm_notes = enhancement_result.notes
-            if enhancement_result.applied:
-                enriched_by_answer_id = {
-                    item.answer_id: item for item in enhancement_result.answers
-                }
-                answers = [
-                    answer.model_copy(
-                        update={"enriched_answer": enriched_by_answer_id.get(answer.answer_id)}
-                    )
-                    for answer in answers
-                ]
-
-        generic_notes = [
-            "As respostas são geradas a partir das perguntas de competência persistidas, das evidências da base de conhecimento e da sessão atual de necessidades informacionais.",
-            "O fluxo é genérico como framework porque depende dos artefatos upstream, não de uma estrutura fixa exclusiva do caso BNDES.",
-        ]
-        bndes_specific_notes = [
-            "Os resumos enfatizam preocupações contratuais recorrentes do BNDES, como auditoria, LGPD, penalidades e serviços críticos.",
-        ]
-        heuristic_notes = [
-            "O status da resposta e o alinhamento com a necessidade do usuário são calculados heuristicamente a partir da contagem de evidências e da sobreposição de termos.",
-            "Nenhuma interpretação jurídica final é realizada nesta fase.",
-            "Quando habilitada, a LLM reescreve a resposta determinística em linguagem mais natural, mas não substitui o resultado apoiado em evidência.",
-        ]
-
-        artifact_payload = {
-            "job_id": job_id,
-            "knowledge_base_id": payload.knowledge_base_id,
-            "competency_questions_job_id": payload.competency_questions_job_id,
-            "session_id": payload.session_id,
-            "onboarding_job_id": manifest.onboarding_job_id,
-            "semantic_requirements_job_id": manifest.semantic_requirements_job_id,
-            "semantic_bridge_job_id": manifest.semantic_bridge_job_id,
-            "llm_enhancement_requested": llm_enhancement_requested,
-            "llm_enhancement_available": llm_enhancement_available,
-            "llm_enhancement_applied": llm_enhancement_applied,
-            "llm_provider": llm_provider,
-            "llm_model": llm_model,
-            "enhancement_style": payload.enhancement_style,
-            "enhancement_artifact_path": str(enhancement_artifact_path)
-            if llm_enhancement_requested
-            else None,
-            "answers": [answer.model_dump(mode="json") for answer in answers],
-            "ontology_bootstrap_job_id": payload.ontology_bootstrap_job_id,
-            "ufo_projection_job_id": payload.ufo_projection_job_id,
-            "semantic_ground_job_id": payload.semantic_ground_job_id,
-            "generic_notes": generic_notes,
-            "bndes_specific_notes": bndes_specific_notes,
-            "heuristic_notes": heuristic_notes,
-            "llm_notes": llm_notes,
-        }
-        write_json(answers_path, artifact_payload)
-
-        response = GenerateAnswersJobResponse(
-            job_id=job_id,
-            status="completed",
-            knowledge_base_id=payload.knowledge_base_id,
-            competency_questions_job_id=payload.competency_questions_job_id,
-            session_id=payload.session_id,
-            onboarding_job_id=manifest.onboarding_job_id,
-            semantic_requirements_job_id=manifest.semantic_requirements_job_id,
-            semantic_bridge_job_id=manifest.semantic_bridge_job_id,
-            ontology_bootstrap_job_id=payload.ontology_bootstrap_job_id,
-            ufo_projection_job_id=payload.ufo_projection_job_id,
-            semantic_ground_job_id=payload.semantic_ground_job_id,
-            created_at=created_at,
-            completed_at=datetime.now(timezone.utc),
-            artifact_directory=str(job_dir),
-            answers_path=str(answers_path),
-            enhancement_artifact_path=str(enhancement_artifact_path)
-            if llm_enhancement_requested
-            else None,
-            answer_count=len(answers),
-            llm_enhancement_requested=llm_enhancement_requested,
-            llm_enhancement_available=llm_enhancement_available,
-            llm_enhancement_applied=llm_enhancement_applied,
-            enhancement_style=payload.enhancement_style,
-            llm_provider=llm_provider,
-            llm_model=llm_model,
-            answers=answers,
-            generic_notes=generic_notes,
-            bndes_specific_notes=bndes_specific_notes,
-            heuristic_notes=heuristic_notes,
-            llm_notes=llm_notes,
-        )
-        get_artifact_store().save("", "generate_answers.response", response)
-        return response
 
     def get_job(self, job_id: str) -> GenerateAnswersJobResponse | None:
         data = get_artifact_store().load_by_job_id(job_id)

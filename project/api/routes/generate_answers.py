@@ -1,6 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from project.api.dependencies import get_generate_answers_service
+from project.api.dependencies import (
+    get_generate_answers_job,
+    get_generate_answers_service,
+)
 from app.features.generate_answers.schemas import (
     AskAnswersRequest,
     AskAnswersResponse,
@@ -12,6 +15,7 @@ from app.features.generate_answers.schemas import (
     RunComparativeQuestionSetResponse,
 )
 from app.features.generate_answers.service import GenerateAnswersService
+from app.workflows.jobs.generate_answers_job import GenerateAnswersJob
 
 
 router = APIRouter(prefix="/api/generate_answers", tags=["generate_answers"])
@@ -20,16 +24,16 @@ router = APIRouter(prefix="/api/generate_answers", tags=["generate_answers"])
 @router.post("/jobs", response_model=GenerateAnswersJobResponse, status_code=status.HTTP_201_CREATED)
 def start_generate_answers(
     payload: GenerateAnswersRequest,
-    service: GenerateAnswersService = Depends(get_generate_answers_service),
+    job: GenerateAnswersJob = Depends(get_generate_answers_job),
 ) -> GenerateAnswersJobResponse:
     try:
-        return service.start_job(payload)
+        return job.start_job(payload)
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
 
 
 @router.get("/jobs/{job_id}", response_model=GenerateAnswersJobResponse)
-def get_generate_answers_job(
+def get_generate_answers_job_route(
     job_id: str,
     service: GenerateAnswersService = Depends(get_generate_answers_service),
 ) -> GenerateAnswersJobResponse:

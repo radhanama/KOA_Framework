@@ -5,7 +5,11 @@ from app.features.analyze_data_sources.schemas import (
     GenerateDataSourceAnalysisRequest,
 )
 from app.features.analyze_data_sources.service import AnalyzeDataSourcesService
-from project.api.dependencies import get_analyze_data_sources_service
+from app.workflows.jobs.analyze_data_sources_job import AnalyzeDataSourcesJob
+from project.api.dependencies import (
+    get_analyze_data_sources_job,
+    get_analyze_data_sources_service,
+)
 
 
 router = APIRouter(prefix="/api/analyze_data_sources", tags=["analyze_data_sources"])
@@ -14,16 +18,16 @@ router = APIRouter(prefix="/api/analyze_data_sources", tags=["analyze_data_sourc
 @router.post("/jobs", response_model=GenerateDataSourceAnalysisJobResponse, status_code=status.HTTP_201_CREATED)
 def start_analyze_data_sources(
     payload: GenerateDataSourceAnalysisRequest,
-    service: AnalyzeDataSourcesService = Depends(get_analyze_data_sources_service),
+    job: AnalyzeDataSourcesJob = Depends(get_analyze_data_sources_job),
 ) -> GenerateDataSourceAnalysisJobResponse:
     try:
-        return service.start_job(payload)
+        return job.start_job(payload)
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
 
 
 @router.get("/jobs/{job_id}", response_model=GenerateDataSourceAnalysisJobResponse)
-def get_analyze_data_sources_job(
+def get_analyze_data_sources_job_route(
     job_id: str,
     service: AnalyzeDataSourcesService = Depends(get_analyze_data_sources_service),
 ) -> GenerateDataSourceAnalysisJobResponse:

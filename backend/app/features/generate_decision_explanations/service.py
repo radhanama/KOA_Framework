@@ -1,16 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from uuid import uuid4
-
-from app.core.io_utils import ensure_directory, read_json, write_json
+from app.core.artifact_store import get_artifact_store
+from app.core.io_utils import ensure_directory, read_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.generate_answers.service import GenerateAnswersService
 from app.features.generate_decision_explanations.schemas import (
-    DecisionExplanationEvidenceArtifact,
-    DecisionItemExplanationArtifact,
     GenerateDecisionExplanationsJobResponse,
-    GenerateDecisionExplanationsRequest,
 )
 from app.features.generate_decision_list.service import GenerateDecisionListService
 from app.features.generate_semantic_ground.service import GenerateSemanticGroundService
@@ -28,102 +23,10 @@ class GenerateDecisionExplanationsService:
         self.generate_semantic_ground_service = generate_semantic_ground_service
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_decision_explanations")
 
-    def start_job(
-        self,
-        payload: GenerateDecisionExplanationsRequest,
-    ) -> GenerateDecisionExplanationsJobResponse:
-        decision_list_job = self.generate_decision_list_service.get_job(payload.decision_list_job_id)
-        if decision_list_job is None:
-            raise ValueError(f"Decision list job '{payload.decision_list_job_id}' was not found.")
-        answers_job = self.generate_answers_service.get_job(payload.answers_job_id)
-        if answers_job is None:
-            raise ValueError(f"Answers job '{payload.answers_job_id}' was not found.")
-        semantic_ground_job = self.generate_semantic_ground_service.get_job(
-            payload.semantic_ground_job_id
-        )
-        if semantic_ground_job is None:
-            raise ValueError(
-                f"Semantic ground job '{payload.semantic_ground_job_id}' was not found."
-            )
-
-        answer_by_id = {answer.answer_id: answer for answer in answers_job.answers}
-        link_by_criterion = {link.criterion_id: link for link in semantic_ground_job.links}
-        explanations: list[DecisionItemExplanationArtifact] = []
-        for item in decision_list_job.decision_list:
-            supporting_answers = [
-                answer_by_id[answer_id]
-                for answer_id in item.supporting_answer_ids
-                if answer_id in answer_by_id
-            ]
-            evidence_refs: list[DecisionExplanationEvidenceArtifact] = []
-            trace: list[str] = []
-            for answer in supporting_answers[:3]:
-                link = link_by_criterion.get(answer.criterion_id)
-                for evidence in answer.evidences[:2]:
-                    evidence_refs.append(
-                        DecisionExplanationEvidenceArtifact(
-                            evidence_id=evidence.evidence_id,
-                            contract_id=evidence.contract_id,
-                            clause_title=evidence.clause_title,
-                            evidence_excerpt=evidence.evidence_excerpt,
-                        )
-                    )
-                    trace.append(
-                        f"{evidence.clause_title} -> {answer.criterion_id} -> "
-                        f"{link.grounding_verdict if link else 'no_grounding'} -> {item.decision_label}"
-                    )
-            explanations.append(
-                DecisionItemExplanationArtifact(
-                    decision_item_id=item.decision_item_id,
-                    decision_label=item.decision_label,
-                    short_explanation=self._build_short_explanation(item),
-                    technical_explanation=self._build_technical_explanation(item),
-                    supporting_answer_ids=item.supporting_answer_ids,
-                    supporting_criterion_ids=item.supporting_criterion_ids,
-                    supporting_evidences=evidence_refs[:6],
-                    why_not_higher=self._why_not_higher(item.decision_level),
-                    why_not_lower=self._why_not_lower(item),
-                    cross_artifact_trace=trace[:8],
-                )
-            )
-
-        job_id = str(uuid4())
-        job_dir = ensure_directory(self.jobs_dir / job_id)
-        decision_explanations_path = job_dir / "decision_explanations.json"
-        notes = [
-            "Este artefato cobre o Passo 8 do KOA: explanation for each decision_list item.",
-            "Cada item preserva um rastro cruzado entre evidence -> criterion -> grounding -> alternative.",
-        ]
-        write_json(
-            decision_explanations_path,
-            {
-                "job_id": job_id,
-                "decision_list_job_id": payload.decision_list_job_id,
-                "answers_job_id": payload.answers_job_id,
-                "semantic_ground_job_id": payload.semantic_ground_job_id,
-                "explanations": [item.model_dump(mode="json") for item in explanations],
-                "notes": notes,
-            },
-        )
-
-        response = GenerateDecisionExplanationsJobResponse(
-            job_id=job_id,
-            status="completed",
-            decision_list_job_id=payload.decision_list_job_id,
-            answers_job_id=payload.answers_job_id,
-            semantic_ground_job_id=payload.semantic_ground_job_id,
-            created_at=datetime.now(timezone.utc),
-            completed_at=datetime.now(timezone.utc),
-            artifact_directory=str(job_dir),
-            decision_explanations_path=str(decision_explanations_path),
-            explanation_count=len(explanations),
-            explanations=explanations,
-            notes=notes,
-        )
-        write_json(job_dir / "job.json", response.model_dump(mode="json"))
-        return response
-
     def get_job(self, job_id: str) -> GenerateDecisionExplanationsJobResponse | None:
+        data = get_artifact_store().load_by_job_id(job_id)
+        if data is not None:
+            return GenerateDecisionExplanationsJobResponse.model_validate(data)
         payload = read_json(self.jobs_dir / job_id / "job.json", default=None)
         if payload is None:
             return None

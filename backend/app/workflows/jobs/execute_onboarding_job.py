@@ -923,14 +923,14 @@ class ExecuteOnboardingJob(PipelineJob):
         path = self.jobs_dir / job_id / "job.json"
         if not path.exists():
             return None
-        return OnboardingJobResponse.model_validate(read_json(path))
+        return OnboardingJobResponse.model_validate(read_json(path, {}))
 
     def get_contract(self, job_id: str, contract_id: str) -> "ContractModelArtifact | None":
         from app.core.io_utils import read_json
         path = self.jobs_dir / job_id / "contracts" / f"{contract_id}.json"
         if not path.exists():
             return None
-        return ContractModelArtifact.model_validate(read_json(path))
+        return ContractModelArtifact.model_validate(read_json(path, {}))
 
     def get_contract_detail(self, job_id: str, contract_id: str) -> "OnboardingContractDetailResponse | None":
         from app.core.io_utils import read_json

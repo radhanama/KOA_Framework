@@ -289,4 +289,4 @@ class ExtractSemanticRequirementsJob(PipelineJob):
         path = self.jobs_dir / job_id / "job.json"
         if not path.exists():
             return None
-        return SemanticRequirementsJobResponse.model_validate(read_json(path))
+        return SemanticRequirementsJobResponse.model_validate(read_json(path, {}))
