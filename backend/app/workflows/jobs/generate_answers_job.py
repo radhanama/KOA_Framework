@@ -17,10 +17,14 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
 class GenerateAnswersJob(PipelineJob):
-    def __init__(self, service: GenerateAnswersService) -> None:
+    def __init__(self) -> None:
         super().__init__("generate_answers")
-        self.service = service
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_answers")
+
+    @property
+    def service(self) -> GenerateAnswersService:
+        from app.factories import get_generate_answers_service
+        return get_generate_answers_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(

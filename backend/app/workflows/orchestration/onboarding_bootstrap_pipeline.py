@@ -29,14 +29,8 @@ class V2OnboardingBootstrapPipelineService:
         runner = EricLeaoPipelineFactory.create_runner(
             name="onboarding_bootstrap",
             jobs=[
-                ExecuteOnboardingJob(
-                    source_service=self.source_service,
-                    user_information_needs_service=self.user_information_needs_service,
-                    answer_enhancer_service=self.answer_enhancer_service,
-                ),
-                GenerateOntologyBootstrapJob(
-                    formal_ontology_service=self.formal_ontology_service,
-                ),
+                ExecuteOnboardingJob(),
+                GenerateOntologyBootstrapJob(),
             ],
         )
         return runner.run(box)

@@ -26,11 +26,7 @@ class V2OnboardingPipelineService:
         runner = EricLeaoPipelineFactory.create_runner(
             name="execute_onboarding",
             jobs=[
-                ExecuteOnboardingJob(
-                    source_service=self.source_service,
-                    user_information_needs_service=self.user_information_needs_service,
-                    answer_enhancer_service=self.answer_enhancer_service,
-                )
+                ExecuteOnboardingJob()
             ],
         )
         return runner.run(box)

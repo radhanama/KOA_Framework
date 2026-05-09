@@ -18,11 +18,15 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
 class GenerateUfoProjectionJob(PipelineJob):
-    def __init__(self, formal_ontology_service: FormalOntologyService) -> None:
+    def __init__(self) -> None:
         super().__init__("generate_ufo_projection")
-        self.formal_ontology_service = formal_ontology_service
         self.domain = GenerateUfoProjectionService()
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_ufo_projection")
+
+    @property
+    def formal_ontology_service(self) -> FormalOntologyService:
+        from app.factories import get_formal_ontology_service
+        return get_formal_ontology_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(

@@ -20,10 +20,14 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
 class GenerateDecisionConsistencyJob(PipelineJob):
-    def __init__(self, service: GenerateDecisionConsistencyService) -> None:
+    def __init__(self) -> None:
         super().__init__("generate_decision_consistency")
-        self.service = service
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_decision_consistency")
+
+    @property
+    def service(self) -> GenerateDecisionConsistencyService:
+        from app.factories import get_generate_decision_consistency_service
+        return get_generate_decision_consistency_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(

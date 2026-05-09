@@ -20,10 +20,14 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
 class EpistemicClarificationCycleJob(PipelineJob):
-    def __init__(self, service: EpistemicClarificationCycleService) -> None:
+    def __init__(self) -> None:
         super().__init__("epistemic_clarification_cycle")
-        self.service = service
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "epistemic_clarification_cycle")
+
+    @property
+    def service(self) -> EpistemicClarificationCycleService:
+        from app.factories import get_epistemic_clarification_cycle_service
+        return get_epistemic_clarification_cycle_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(

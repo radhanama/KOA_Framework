@@ -20,10 +20,14 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
 class AnalyzeDataSourcesJob(PipelineJob):
-    def __init__(self, service: AnalyzeDataSourcesService) -> None:
+    def __init__(self) -> None:
         super().__init__("analyze_data_sources")
-        self.service = service
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "analyze_data_sources")
+
+    @property
+    def service(self) -> AnalyzeDataSourcesService:
+        from app.factories import get_analyze_data_sources_service
+        return get_analyze_data_sources_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(

@@ -17,7 +17,7 @@ class V2FormalPipelineService:
         runner = EricLeaoPipelineFactory.create_runner(
             name="formal_pipeline",
             jobs=[
-                GenerateUfoProjectionJob(formal_ontology_service=self.formal_ontology_service)
+                GenerateUfoProjectionJob()
             ],
         )
         return runner.run(box)

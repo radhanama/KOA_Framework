@@ -30,24 +30,33 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 class ExecuteOnboardingJob(PipelineJob):
     def __init__(
         self,
-        source_service: MultipleDataSourcesService,
-        user_information_needs_service: UserInformationNeedsService,
-        answer_enhancer_service: AnswerEnhancerService,
         *,
         job_name: str = "execute_onboarding",
         artifact_prefix: str = "execute_onboarding",
         governed_mode: bool | None = None,
     ) -> None:
         super().__init__(job_name)
-        self.source_service = source_service
-        self.user_information_needs_service = user_information_needs_service
-        self.answer_enhancer_service = answer_enhancer_service
         self.artifact_prefix = artifact_prefix
         self.governed_mode = governed_mode
         self.semantic_transformation = SemanticTransformationService()
         self.source_linking = SourceLinkingService()
         self.trust_support = TrustSupportService()
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "execute_onboarding")
+
+    @property
+    def source_service(self) -> MultipleDataSourcesService:
+        from app.factories import get_multiple_data_sources_service
+        return get_multiple_data_sources_service()
+
+    @property
+    def user_information_needs_service(self) -> UserInformationNeedsService:
+        from app.factories import get_user_information_needs_service
+        return get_user_information_needs_service()
+
+    @property
+    def answer_enhancer_service(self) -> AnswerEnhancerService:
+        from app.factories import get_answer_enhancer_service
+        return get_answer_enhancer_service()
 
     def validate(self, box: PipelineBox) -> bool:
         if not box.source_id:

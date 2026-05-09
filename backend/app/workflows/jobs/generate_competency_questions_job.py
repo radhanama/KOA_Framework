@@ -16,10 +16,14 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
 class GenerateCompetencyQuestionsJob(PipelineJob):
-    def __init__(self, service: GenerateCompetencyQuestionsService) -> None:
+    def __init__(self) -> None:
         super().__init__("generate_competency_questions")
-        self.service = service
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_competency_questions")
+
+    @property
+    def service(self) -> GenerateCompetencyQuestionsService:
+        from app.factories import get_generate_competency_questions_service
+        return get_generate_competency_questions_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(box.get_ref("knowledge_base_id"))

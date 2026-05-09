@@ -22,16 +22,23 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
 class GenerateSemanticGroundJob(PipelineJob):
-    def __init__(
-        self,
-        user_information_needs_service: UserInformationNeedsService,
-        domain_policy_service: DomainPolicyService,
-    ) -> None:
+    def __init__(self) -> None:
         super().__init__("generate_semantic_ground")
-        self.user_information_needs_service = user_information_needs_service
-        self.domain_policy_service = domain_policy_service
-        self.domain = GenerateSemanticGroundService(domain_policy_service=domain_policy_service)
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_semantic_ground")
+
+    @property
+    def user_information_needs_service(self) -> UserInformationNeedsService:
+        from app.factories import get_user_information_needs_service
+        return get_user_information_needs_service()
+
+    @property
+    def domain_policy_service(self) -> DomainPolicyService:
+        from app.factories import get_domain_policy_service
+        return get_domain_policy_service()
+
+    @property
+    def domain(self) -> GenerateSemanticGroundService:
+        return GenerateSemanticGroundService(domain_policy_service=self.domain_policy_service)
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(

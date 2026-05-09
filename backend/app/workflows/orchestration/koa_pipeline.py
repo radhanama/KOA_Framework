@@ -1,8 +1,13 @@
-"""KOA pipeline definition: the 17 sequential KOA jobs.
+"""KOA pipeline.
 
-This file is intentionally small: it ONLY declares the ordered list of jobs
-that make up the KOA pipeline. All extra concerns (threading, pause/resume,
-state tracking, HTTP) live elsewhere.
+Mirrors the shape of :class:`V2OnboardingBootstrapPipelineService`: a thin
+service whose only job is to assemble the ordered list of pipeline jobs and
+hand the box off to :class:`EricLeaoPipelineFactory`.
+
+Per the KOA framework convention, this service takes nothing in its
+constructor. All services it needs are obtained through static factory
+functions in :mod:`app.factories`; everything the jobs themselves need is
+read from the :class:`PipelineBox`.
 """
 from __future__ import annotations
 
@@ -22,7 +27,9 @@ from app.workflows.jobs.generate_ontology_bootstrap_job import GenerateOntologyB
 from app.workflows.jobs.generate_semantic_bridge_job import GenerateSemanticBridgeJob
 from app.workflows.jobs.generate_semantic_ground_job import GenerateSemanticGroundJob
 from app.workflows.jobs.generate_ufo_projection_job import GenerateUfoProjectionJob
-from app.workflows.pipeline import Pipeline, PipelineBox
+from app.workflows.orchestration.pipeline_factory import EricLeaoPipelineFactory
+from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline.runner import PipelineRunContext, PipelineRunResult
 
 
 PAUSE_AFTER_STAGE = "epistemic_clarification_cycle"
@@ -36,73 +43,108 @@ def _has_open_clarifications(box: PipelineBox) -> bool:
 
 
 def koa_should_continue_after(stage_name: str, box: PipelineBox) -> bool:
-    """Default pause predicate for KOA: stop after clarification if any prompt is open."""
+    """Pause predicate: stop after clarification when prompts remain open."""
     if stage_name != PAUSE_AFTER_STAGE:
         return True
     return not _has_open_clarifications(box)
 
 
-class KoaPipeline(Pipeline):
-    """The 17-stage KOA pipeline. Just a list of jobs."""
+def _build_jobs() -> list[PipelineJob]:
+    """The 17 KOA jobs, in execution order. Single source of truth.
 
-    name_default = "koa"
+    Jobs take no constructor arguments: they pull the services they need
+    through static factories (lazy, on first use) and read everything else
+    from the :class:`PipelineBox`.
+    """
+    return [
+        ExtractUserIntentJob(),
+        GenerateDecisionLogicJob(),
+        AnalyzeDataSourcesJob(),
+        ExecuteOnboardingJob(
+            governed_mode=False,
+            artifact_prefix="execute_onboarding",
+        ),
+        GenerateOntologyBootstrapJob(),
+        ExecuteOnboardingJob(
+            governed_mode=True,
+            artifact_prefix="execute_onboarding_governed",
+            job_name="execute_onboarding_governed",
+        ),
+        GenerateUfoProjectionJob(),
+        ExtractSemanticRequirementsJob(),
+        GenerateSemanticBridgeJob(),
+        GenerateKnowledgeBaseJob(),
+        GenerateSemanticGroundJob(),
+        EpistemicClarificationCycleJob(),
+        GenerateCompetencyQuestionsJob(),
+        GenerateAnswersJob(),
+        GenerateDecisionListJob(),
+        GenerateDecisionExplanationsJob(),
+        GenerateDecisionConsistencyJob(),
+    ]
 
-    def __init__(
+
+class V2KoaPipelineService:
+    """Runs the full KOA pipeline through the v2 generic pipeline infrastructure.
+
+    Same shape as :class:`V2OnboardingBootstrapPipelineService`: an empty
+    constructor and a ``run(box)`` method that delegates to
+    :class:`EricLeaoPipelineFactory`. Anything a job needs comes from the box.
+    """
+
+    PIPELINE_NAME = "koa"
+
+    def __init__(self) -> None:  # noqa: D401 - empty by design
+        """No dependencies: services are obtained through static factories."""
+
+    def run(
         self,
+        box: PipelineBox,
         *,
-        extract_user_intent_job: ExtractUserIntentJob,
-        generate_decision_logic_job: GenerateDecisionLogicJob,
-        analyze_data_sources_job: AnalyzeDataSourcesJob,
-        execute_onboarding_job: ExecuteOnboardingJob,
-        generate_ontology_bootstrap_job: GenerateOntologyBootstrapJob,
-        execute_onboarding_governed_job: ExecuteOnboardingJob,
-        generate_ufo_projection_job: GenerateUfoProjectionJob,
-        extract_semantic_requirements_job: ExtractSemanticRequirementsJob,
-        generate_semantic_bridge_job: GenerateSemanticBridgeJob,
-        generate_knowledge_base_job: GenerateKnowledgeBaseJob,
-        generate_semantic_ground_job: GenerateSemanticGroundJob,
-        epistemic_clarification_cycle_job: EpistemicClarificationCycleJob,
-        generate_competency_questions_job: GenerateCompetencyQuestionsJob,
-        generate_answers_job: GenerateAnswersJob,
-        generate_decision_list_job: GenerateDecisionListJob,
-        generate_decision_explanations_job: GenerateDecisionExplanationsJob,
-        generate_decision_consistency_job: GenerateDecisionConsistencyJob,
-    ) -> None:
-        super().__init__(
-            name=self.name_default,
-            jobs=[
-                extract_user_intent_job,
-                generate_decision_logic_job,
-                analyze_data_sources_job,
-                execute_onboarding_job,
-                generate_ontology_bootstrap_job,
-                execute_onboarding_governed_job,
-                generate_ufo_projection_job,
-                extract_semantic_requirements_job,
-                generate_semantic_bridge_job,
-                generate_knowledge_base_job,
-                generate_semantic_ground_job,
-                epistemic_clarification_cycle_job,
-                generate_competency_questions_job,
-                generate_answers_job,
-                generate_decision_list_job,
-                generate_decision_explanations_job,
-                generate_decision_consistency_job,
-            ],
+        on_job_start=None,
+        on_job_skipped=None,
+        should_continue_after=koa_should_continue_after,
+        context: PipelineRunContext | None = None,
+        jobs: list[PipelineJob] | None = None,
+        pipeline_name: str | None = None,
+    ) -> tuple[PipelineBox, PipelineRunResult]:
+        runner = EricLeaoPipelineFactory.create_runner(
+            name=pipeline_name or self.PIPELINE_NAME,
+            jobs=jobs if jobs is not None else _build_jobs(),
+        )
+        return runner.run(
+            box,
+            context=context,
+            on_job_start=on_job_start,
+            on_job_skipped=on_job_skipped,
+            should_continue_after=should_continue_after,
         )
 
-    @property
-    def stage_names(self) -> list[str]:
-        return [job.job_name for job in self.jobs]
+    def run_resume(
+        self,
+        box: PipelineBox,
+        *,
+        on_job_start=None,
+        on_job_skipped=None,
+        context: PipelineRunContext | None = None,
+    ) -> tuple[PipelineBox, PipelineRunResult]:
+        """Resume execution from semantic_ground onward (used after clarifications)."""
+        all_jobs = _build_jobs()
+        names = [job.job_name for job in all_jobs]
+        start_index = names.index("generate_semantic_ground")
+        return self.run(
+            box,
+            on_job_start=on_job_start,
+            on_job_skipped=on_job_skipped,
+            should_continue_after=koa_should_continue_after,
+            context=context,
+            jobs=all_jobs[start_index:],
+            pipeline_name=f"{self.PIPELINE_NAME}_resume",
+        )
 
-    def subset(self, *, start: str | None = None, end: str | None = None) -> "KoaPipeline":
-        """Return a derivative pipeline limited to jobs[start..end] (inclusive)."""
-        names = self.stage_names
-        i_start = names.index(start) if start else 0
-        i_end = (names.index(end) + 1) if end else len(names)
-        derivative = object.__new__(KoaPipeline)
-        Pipeline.__init__(derivative, jobs=self.jobs[i_start:i_end], name=self.name)
-        return derivative
 
-
-__all__ = ["KoaPipeline", "PAUSE_AFTER_STAGE", "koa_should_continue_after"]
+__all__ = [
+    "PAUSE_AFTER_STAGE",
+    "V2KoaPipelineService",
+    "koa_should_continue_after",
+]

@@ -27,10 +27,14 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
 class GenerateDecisionLogicJob(PipelineJob):
-    def __init__(self, service: GenerateDecisionLogicService) -> None:
+    def __init__(self) -> None:
         super().__init__("generate_decision_logic")
-        self.service = service
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_decision_logic")
+
+    @property
+    def service(self) -> GenerateDecisionLogicService:
+        from app.factories import get_generate_decision_logic_service
+        return get_generate_decision_logic_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(box.session_id and box.get_ref("user_intent_job_id"))

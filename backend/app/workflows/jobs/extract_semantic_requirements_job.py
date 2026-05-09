@@ -18,16 +18,20 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
 class ExtractSemanticRequirementsJob(PipelineJob):
-    def __init__(
-        self,
-        user_information_needs_service: UserInformationNeedsService,
-        formal_ontology_service: FormalOntologyService | None = None,
-    ) -> None:
+    def __init__(self) -> None:
         super().__init__("extract_semantic_requirements")
-        self.user_information_needs_service = user_information_needs_service
-        self.formal_ontology_service = formal_ontology_service
         self.extractor = SemanticRequirementsExtractor()
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "extract_semantic_requirements")
+
+    @property
+    def user_information_needs_service(self) -> UserInformationNeedsService:
+        from app.factories import get_user_information_needs_service
+        return get_user_information_needs_service()
+
+    @property
+    def formal_ontology_service(self) -> FormalOntologyService:
+        from app.factories import get_formal_ontology_service
+        return get_formal_ontology_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(box.session_id and box.get_ref("onboarding_job_id"))

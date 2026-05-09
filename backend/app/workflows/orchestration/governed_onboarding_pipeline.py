@@ -29,18 +29,9 @@ class V2GovernedOnboardingPipelineService:
         runner = EricLeaoPipelineFactory.create_runner(
             name="governed_onboarding_cycle",
             jobs=[
+                ExecuteOnboardingJob(),
+                GenerateOntologyBootstrapJob(),
                 ExecuteOnboardingJob(
-                    source_service=self.source_service,
-                    user_information_needs_service=self.user_information_needs_service,
-                    answer_enhancer_service=self.answer_enhancer_service,
-                ),
-                GenerateOntologyBootstrapJob(
-                    formal_ontology_service=self.formal_ontology_service,
-                ),
-                ExecuteOnboardingJob(
-                    source_service=self.source_service,
-                    user_information_needs_service=self.user_information_needs_service,
-                    answer_enhancer_service=self.answer_enhancer_service,
                     job_name="execute_onboarding_governed",
                     artifact_prefix="execute_onboarding_governed",
                     governed_mode=True,

@@ -24,10 +24,14 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
 class ExtractUserIntentJob(PipelineJob):
-    def __init__(self, service: ExtractUserIntentService) -> None:
+    def __init__(self) -> None:
         super().__init__("extract_user_intent")
-        self.service = service
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "extract_user_intent")
+
+    @property
+    def service(self) -> ExtractUserIntentService:
+        from app.factories import get_extract_user_intent_service
+        return get_extract_user_intent_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(box.session_id)

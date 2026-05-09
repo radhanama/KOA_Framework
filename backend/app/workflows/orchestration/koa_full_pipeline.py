@@ -1,9 +1,10 @@
 """KOA pipeline orchestrator: threading + pause/resume + state tracking.
 
-This module wraps :class:`app.workflows.orchestration.koa_pipeline.KoaPipeline`
-in a service that exposes a ``start``/``get_run``/``resume`` lifecycle. The
-actual list of jobs lives in ``koa_pipeline.py``; everything here is purely
-the orchestration layer.
+Wraps :class:`V2KoaPipelineService` (which owns the job list) in a service
+that exposes a ``start``/``get_run``/``resume`` lifecycle. Per the framework
+convention this orchestrator takes nothing in its constructor; it pulls the
+underlying pipeline service through a static factory call and reads
+everything else from the :class:`PipelineBox`.
 """
 from __future__ import annotations
 
@@ -16,32 +17,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from app.features.answer_enhancer.service import AnswerEnhancerService
-from app.features.multiple_data_sources.service import MultipleDataSourcesService
-from app.features.user_information_needs.service import UserInformationNeedsService
-from app.features.formal_ontology.service import FormalOntologyService
-from app.workflows.jobs.analyze_data_sources_job import AnalyzeDataSourcesJob
-from app.workflows.jobs.epistemic_clarification_cycle_job import EpistemicClarificationCycleJob
-from app.workflows.jobs.execute_onboarding_job import ExecuteOnboardingJob
-from app.workflows.jobs.extract_semantic_requirements_job import ExtractSemanticRequirementsJob
-from app.workflows.jobs.extract_user_intent_job import ExtractUserIntentJob
-from app.workflows.jobs.generate_answers_job import GenerateAnswersJob
-from app.workflows.jobs.generate_competency_questions_job import GenerateCompetencyQuestionsJob
-from app.workflows.jobs.generate_decision_consistency_job import GenerateDecisionConsistencyJob
-from app.workflows.jobs.generate_decision_explanations_job import GenerateDecisionExplanationsJob
-from app.workflows.jobs.generate_decision_list_job import GenerateDecisionListJob
-from app.workflows.jobs.generate_decision_logic_job import GenerateDecisionLogicJob
-from app.workflows.jobs.generate_knowledge_base_job import GenerateKnowledgeBaseJob
-from app.workflows.jobs.generate_ontology_bootstrap_job import GenerateOntologyBootstrapJob
-from app.workflows.jobs.generate_semantic_bridge_job import GenerateSemanticBridgeJob
-from app.workflows.jobs.generate_semantic_ground_job import GenerateSemanticGroundJob
-from app.workflows.jobs.generate_ufo_projection_job import GenerateUfoProjectionJob
-from app.workflows.orchestration.koa_pipeline import (
-    PAUSE_AFTER_STAGE,
-    KoaPipeline,
-    koa_should_continue_after,
-)
-from app.workflows.pipeline import PipelineBox, PipelineRunner
+from app.workflows.orchestration.koa_pipeline import V2KoaPipelineService
+from app.workflows.pipeline import PipelineBox
 from app.workflows.pipeline.runner import PipelineRunContext
 
 
@@ -113,6 +90,27 @@ _STAGE_SUMMARIZERS: dict[str, Any] = {
     "generate_decision_consistency": lambda r: f"Consistency status: {r.consistency_status}.",
 }
 
+_KNOWN_REFS = (
+    "user_intent_job_id",
+    "decision_logic_job_id",
+    "data_source_analysis_job_id",
+    "onboarding_job_id",
+    "ontology_bootstrap_job_id",
+    "governed_onboarding_job_id",
+    "ufo_projection_job_id",
+    "semantic_requirements_job_id",
+    "semantic_bridge_job_id",
+    "knowledge_base_job_id",
+    "knowledge_base_id",
+    "semantic_ground_job_id",
+    "clarification_cycle_job_id",
+    "competency_questions_job_id",
+    "answers_job_id",
+    "decision_list_job_id",
+    "decision_explanations_job_id",
+    "decision_consistency_job_id",
+)
+
 
 def _summarize_stage(stage_name: str, response: Any) -> str | None:
     fn = _STAGE_SUMMARIZERS.get(stage_name)
@@ -183,160 +181,62 @@ def _build_response(record: _KoaRunRecord) -> KoaRunStateResponse:
         updated_at=record.updated_at,
         completed_at=record.completed_at,
         stages=[record.stages[name] for name in record.stage_names],
-        refs={
-            ref: record.box.get_ref(ref)
-            for ref in (
-                "user_intent_job_id",
-                "decision_logic_job_id",
-                "data_source_analysis_job_id",
-                "onboarding_job_id",
-                "ontology_bootstrap_job_id",
-                "governed_onboarding_job_id",
-                "ufo_projection_job_id",
-                "semantic_requirements_job_id",
-                "semantic_bridge_job_id",
-                "knowledge_base_job_id",
-                "knowledge_base_id",
-                "semantic_ground_job_id",
-                "clarification_cycle_job_id",
-                "competency_questions_job_id",
-                "answers_job_id",
-                "decision_list_job_id",
-                "decision_explanations_job_id",
-                "decision_consistency_job_id",
-            )
-        },
+        refs={ref: record.box.get_ref(ref) for ref in _KNOWN_REFS},
         open_clarification_count=record.open_clarification_count,
     )
+
+
+def _build_initial_box(request: KoaRunRequest) -> PipelineBox:
+    box = PipelineBox(
+        session_id=request.session_id,
+        source_id=request.source_id,
+        file_paths=list(request.file_paths),
+    )
+    box.bootstrap_options.base_ontology_id = request.base_ontology_id
+    box.bootstrap_options.selection_strategy = request.selection_strategy
+    box.bootstrap_options.max_gold_contracts = request.max_gold_contracts
+    box.onboarding_options.use_llm_disambiguation = request.use_llm_disambiguation
+    box.onboarding_options.disambiguation_mode = request.disambiguation_mode
+    box.answer_options.use_llm_enhancer = request.use_llm_enhancer
+    box.answer_options.enhancement_style = request.enhancement_style
+    return box
 
 
 # ── Service ───────────────────────────────────────────────────────────────
 
 
 class KoaFullPipelineService:
-    """Owns a KoaPipeline and exposes start / get_run / resume.
+    """Owns the run lifecycle (start, get, resume) and the threading/state.
 
-    Pause-after-clarification, threading, and per-stage state tracking live
-    here. The list of jobs lives in :mod:`koa_pipeline`.
+    Empty constructor by convention: the underlying :class:`V2KoaPipelineService`
+    is built on demand and obtains its dependencies from static factories.
+    Everything else lives on the :class:`PipelineBox`.
     """
 
-    def __init__(
-        self,
-        *,
-        store: KoaPipelineRunStore,
-        # Sub-services needed only for ad-hoc onboarding job construction
-        # (structural and governed onboarding share the same class):
-        source_service: MultipleDataSourcesService,
-        user_information_needs_service: UserInformationNeedsService,
-        answer_enhancer_service: AnswerEnhancerService,
-        formal_ontology_service: FormalOntologyService,
-        # Pre-built jobs (one instance per stage):
-        extract_user_intent_job: ExtractUserIntentJob,
-        generate_decision_logic_job: GenerateDecisionLogicJob,
-        analyze_data_sources_job: AnalyzeDataSourcesJob,
-        extract_semantic_requirements_job: ExtractSemanticRequirementsJob,
-        generate_semantic_bridge_job: GenerateSemanticBridgeJob,
-        generate_knowledge_base_job: GenerateKnowledgeBaseJob,
-        generate_semantic_ground_job: GenerateSemanticGroundJob,
-        epistemic_clarification_cycle_job: EpistemicClarificationCycleJob,
-        generate_competency_questions_job: GenerateCompetencyQuestionsJob,
-        generate_answers_job: GenerateAnswersJob,
-        generate_decision_list_job: GenerateDecisionListJob,
-        generate_decision_explanations_job: GenerateDecisionExplanationsJob,
-        generate_decision_consistency_job: GenerateDecisionConsistencyJob,
-    ) -> None:
-        self.store = store
-        self.source_service = source_service
-        self.user_information_needs_service = user_information_needs_service
-        self.answer_enhancer_service = answer_enhancer_service
-        self.formal_ontology_service = formal_ontology_service
-        self.extract_user_intent_job = extract_user_intent_job
-        self.generate_decision_logic_job = generate_decision_logic_job
-        self.analyze_data_sources_job = analyze_data_sources_job
-        self.extract_semantic_requirements_job = extract_semantic_requirements_job
-        self.generate_semantic_bridge_job = generate_semantic_bridge_job
-        self.generate_knowledge_base_job = generate_knowledge_base_job
-        self.generate_semantic_ground_job = generate_semantic_ground_job
-        self.epistemic_clarification_cycle_job = epistemic_clarification_cycle_job
-        self.generate_competency_questions_job = generate_competency_questions_job
-        self.generate_answers_job = generate_answers_job
-        self.generate_decision_list_job = generate_decision_list_job
-        self.generate_decision_explanations_job = generate_decision_explanations_job
-        self.generate_decision_consistency_job = generate_decision_consistency_job
+    def __init__(self) -> None:  # noqa: D401 - empty by design
+        """No dependencies — see module docstring."""
+        self.store = get_koa_run_store()
+        self._pipeline = V2KoaPipelineService()
 
-    def _build_pipeline(self) -> KoaPipeline:
-        # Onboarding has two configurations (structural + governed) that reuse
-        # the same job class with different artifact prefixes; build them here.
-        structural = ExecuteOnboardingJob(
-            source_service=self.source_service,
-            user_information_needs_service=self.user_information_needs_service,
-            answer_enhancer_service=self.answer_enhancer_service,
-            governed_mode=False,
-            artifact_prefix="execute_onboarding",
-        )
-        governed = ExecuteOnboardingJob(
-            source_service=self.source_service,
-            user_information_needs_service=self.user_information_needs_service,
-            answer_enhancer_service=self.answer_enhancer_service,
-            governed_mode=True,
-            artifact_prefix="execute_onboarding_governed",
-            job_name="execute_onboarding_governed",
-        )
-        bootstrap = GenerateOntologyBootstrapJob(formal_ontology_service=self.formal_ontology_service)
-        ufo = GenerateUfoProjectionJob(formal_ontology_service=self.formal_ontology_service)
+    @property
+    def pipeline(self) -> V2KoaPipelineService:
+        return self._pipeline
 
-        return KoaPipeline(
-            extract_user_intent_job=self.extract_user_intent_job,
-            generate_decision_logic_job=self.generate_decision_logic_job,
-            analyze_data_sources_job=self.analyze_data_sources_job,
-            execute_onboarding_job=structural,
-            generate_ontology_bootstrap_job=bootstrap,
-            execute_onboarding_governed_job=governed,
-            generate_ufo_projection_job=ufo,
-            extract_semantic_requirements_job=self.extract_semantic_requirements_job,
-            generate_semantic_bridge_job=self.generate_semantic_bridge_job,
-            generate_knowledge_base_job=self.generate_knowledge_base_job,
-            generate_semantic_ground_job=self.generate_semantic_ground_job,
-            epistemic_clarification_cycle_job=self.epistemic_clarification_cycle_job,
-            generate_competency_questions_job=self.generate_competency_questions_job,
-            generate_answers_job=self.generate_answers_job,
-            generate_decision_list_job=self.generate_decision_list_job,
-            generate_decision_explanations_job=self.generate_decision_explanations_job,
-            generate_decision_consistency_job=self.generate_decision_consistency_job,
-        )
-
-    def _build_initial_box(self, request: KoaRunRequest) -> PipelineBox:
-        box = PipelineBox(
-            session_id=request.session_id,
-            source_id=request.source_id,
-            file_paths=list(request.file_paths),
-        )
-        box.bootstrap_options.base_ontology_id = request.base_ontology_id
-        box.bootstrap_options.selection_strategy = request.selection_strategy
-        box.bootstrap_options.max_gold_contracts = request.max_gold_contracts
-        box.onboarding_options.use_llm_disambiguation = request.use_llm_disambiguation
-        box.onboarding_options.disambiguation_mode = request.disambiguation_mode
-        box.answer_options.use_llm_enhancer = request.use_llm_enhancer
-        box.answer_options.enhancement_style = request.enhancement_style
-        return box
+    def _stages(self) -> list[str]:
+        from app.workflows.orchestration.koa_pipeline import _build_jobs
+        return [job.job_name for job in _build_jobs()]
 
     # ── Public API ────────────────────────────────────────────────────────
 
     def start(self, request: KoaRunRequest) -> KoaRunStateResponse:
-        pipeline = self._build_pipeline()
-        box = self._build_initial_box(request)
         record = _KoaRunRecord(
             run_id=str(uuid4()),
             request=request,
-            box=box,
-            stage_names=pipeline.stage_names,
+            box=_build_initial_box(request),
+            stage_names=self._stages(),
         )
         self.store.put(record)
-        threading.Thread(
-            target=self._execute_initial,
-            args=(record, pipeline),
-            daemon=True,
-        ).start()
+        threading.Thread(target=self._execute_initial, args=(record,), daemon=True).start()
         return _build_response(record)
 
     def get_run(self, run_id: str) -> KoaRunStateResponse | None:
@@ -362,12 +262,7 @@ class KoaFullPipelineService:
             record.error_message = None
             record.open_clarification_count = 0
             record.updated_at = datetime.now(timezone.utc)
-        pipeline = self._build_pipeline()
-        threading.Thread(
-            target=self._execute_resume,
-            args=(record, pipeline),
-            daemon=True,
-        ).start()
+        threading.Thread(target=self._execute_resume, args=(record,), daemon=True).start()
         return _build_response(record)
 
     # ── Internal execution ───────────────────────────────────────────────
@@ -416,17 +311,6 @@ class KoaFullPipelineService:
             stage.artifact_directory = getattr(response, "artifact_directory", None)
             record.updated_at = stage.completed_at
 
-    def _run(self, record: _KoaRunRecord, pipeline: KoaPipeline) -> None:
-        runner = PipelineRunner(pipeline)
-        context = PipelineRunContext(pipeline_name=pipeline.name, run_id=record.run_id)
-        runner.run(
-            record.box,
-            context=context,
-            on_job_start=lambda stage_name: self._on_stage_starting(record, stage_name),
-            on_job_skipped=lambda stage_name: self._on_stage_skipped(record, stage_name),
-            should_continue_after=koa_should_continue_after,
-        )
-
     def _check_pause(self, record: _KoaRunRecord) -> bool:
         cycle = record.box.get_artifact("epistemic_clarification_cycle.response")
         open_count = (
@@ -463,27 +347,37 @@ class KoaFullPipelineService:
             record.updated_at = datetime.now(timezone.utc)
         traceback.print_exc()
 
-    def _execute_initial(self, record: _KoaRunRecord, pipeline: KoaPipeline) -> None:
+    def _context_for(self, record: _KoaRunRecord, name: str) -> PipelineRunContext:
+        return PipelineRunContext(pipeline_name=name, run_id=record.run_id)
+
+    def _execute_initial(self, record: _KoaRunRecord) -> None:
         try:
             self._attach_listeners(record)
             with record.lock:
                 record.status = "running"
                 record.error_message = None
                 record.updated_at = datetime.now(timezone.utc)
-            # The whole pipeline; KoaPipeline pauses itself after the
-            # clarification stage when prompts remain open.
-            self._run(record, pipeline)
+            self._pipeline.run(
+                record.box,
+                on_job_start=lambda stage_name: self._on_stage_starting(record, stage_name),
+                on_job_skipped=lambda stage_name: self._on_stage_skipped(record, stage_name),
+                context=self._context_for(record, self._pipeline.PIPELINE_NAME),
+            )
             if self._check_pause(record):
                 return
             self._mark_completed(record)
         except Exception as error:
             self._mark_error(record, error)
 
-    def _execute_resume(self, record: _KoaRunRecord, pipeline: KoaPipeline) -> None:
+    def _execute_resume(self, record: _KoaRunRecord) -> None:
         try:
             self._attach_listeners(record)
-            # Re-run from semantic_ground onward via subset of the pipeline.
-            self._run(record, pipeline.subset(start="generate_semantic_ground"))
+            self._pipeline.run_resume(
+                record.box,
+                on_job_start=lambda stage_name: self._on_stage_starting(record, stage_name),
+                on_job_skipped=lambda stage_name: self._on_stage_skipped(record, stage_name),
+                context=self._context_for(record, f"{self._pipeline.PIPELINE_NAME}_resume"),
+            )
             if self._check_pause(record):
                 return
             self._mark_completed(record)
@@ -499,6 +393,5 @@ __all__ = [
     "KoaStageState",
     "KoaStageStatus",
     "KoaRunStatus",
-    "PAUSE_AFTER_STAGE",
     "get_koa_run_store",
 ]

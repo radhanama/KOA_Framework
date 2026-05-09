@@ -20,10 +20,14 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
 class GenerateDecisionListJob(PipelineJob):
-    def __init__(self, service: GenerateDecisionListService) -> None:
+    def __init__(self) -> None:
         super().__init__("generate_decision_list")
-        self.service = service
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_decision_list")
+
+    @property
+    def service(self) -> GenerateDecisionListService:
+        from app.factories import get_generate_decision_list_service
+        return get_generate_decision_list_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(

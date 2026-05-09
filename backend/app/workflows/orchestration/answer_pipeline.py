@@ -33,12 +33,9 @@ class V2AnswerPipelineService:
         runner = EricLeaoPipelineFactory.create_runner(
             name="answer_pipeline",
             jobs=[
-                GenerateCompetencyQuestionsJob(service=self.generate_competency_questions_service),
-                GenerateSemanticGroundJob(
-                    user_information_needs_service=self.user_information_needs_service,
-                    domain_policy_service=self.domain_policy_service,
-                ),
-                GenerateAnswersJob(service=self.generate_answers_service),
+                GenerateCompetencyQuestionsJob(),
+                GenerateSemanticGroundJob(),
+                GenerateAnswersJob(),
             ],
         )
         return runner.run(box)

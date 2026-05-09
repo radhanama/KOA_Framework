@@ -27,10 +27,7 @@ class V2SemanticPipelineService:
         runner = EricLeaoPipelineFactory.create_runner(
             name="semantic_pipeline",
             jobs=[
-                ExtractSemanticRequirementsJob(
-                    user_information_needs_service=self.user_information_needs_service,
-                    formal_ontology_service=self.formal_ontology_service,
-                ),
+                ExtractSemanticRequirementsJob(),
                 GenerateSemanticBridgeJob(),
                 GenerateKnowledgeBaseJob(),
             ],
