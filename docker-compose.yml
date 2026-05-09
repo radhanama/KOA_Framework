@@ -1,4 +1,16 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: eric-leao-v3-bndes-postgres
+    environment:
+      POSTGRES_USER: koa
+      POSTGRES_PASSWORD: koa
+      POSTGRES_DB: koa
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
   backend:
     build:
       context: .
@@ -8,8 +20,11 @@ services:
       APP_NAME: Eric Leao v3 BNDES Backend
       APP_VERSION: 0.1.0
       CORS_ORIGINS: http://localhost:5174,http://frontend:5174
+      POSTGRES_DSN: postgresql://koa:koa@postgres:5432/koa
     ports:
       - "8001:8001"
+    depends_on:
+      - postgres
 
   frontend:
     build:
@@ -21,3 +36,6 @@ services:
       - "5174:5174"
     depends_on:
       - backend
+
+volumes:
+  postgres_data:

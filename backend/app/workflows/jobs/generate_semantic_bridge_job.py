@@ -4,7 +4,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from app.core.io_utils import ensure_directory, read_json, write_json
+from app.core.artifact_store import get_artifact_store
+from app.core.io_utils import ensure_directory, read_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.generate_semantic_bridge.criteria_model_builder import CriteriaModelBuilder
 from app.features.generate_semantic_bridge.exporters.json_exporter import export_semantic_bridge_json
@@ -105,8 +106,6 @@ class GenerateSemanticBridgeJob(PipelineJob):
             bndes_specific_notes=bndes_specific_notes,
             heuristic_notes=heuristic_notes,
         )
-        write_json(job_dir / "job.json", response.model_dump(mode="json"))
-
         box.record_stage(
             self.job_name,
             job_id=response.job_id,
@@ -119,11 +118,6 @@ class GenerateSemanticBridgeJob(PipelineJob):
         box.set_artifact("generate_semantic_bridge.criteria", response.criteria)
         box.set_artifact("generate_semantic_bridge.artifact_directory", response.artifact_directory)
 
-        run_dir = box.require_run_directory()
-        write_json(
-            run_dir / "generate_semantic_bridge.result.json",
-            response.model_dump(mode="json"),
-        )
         return box
 
     # ── HTTP-compatible helpers ──────────────────────────────────────────────
@@ -131,10 +125,15 @@ class GenerateSemanticBridgeJob(PipelineJob):
     def start_job(self, request: SemanticBridgeRequest) -> SemanticBridgeJobResponse:
         from app.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
 
-        sem_path = ARTIFACTS_DIR / "extract_semantic_requirements" / request.semantic_requirements_job_id / "job.json"
-        if not sem_path.exists():
-            raise ValueError(f"Semantic requirements job '{request.semantic_requirements_job_id}' not found.")
-        sem_resp = SemanticRequirementsJobResponse.model_validate(read_json(sem_path, {}))
+        store = get_artifact_store()
+        data = store.load_by_job_id(request.semantic_requirements_job_id)
+        if data is not None:
+            sem_resp = SemanticRequirementsJobResponse.model_validate(data)
+        else:
+            sem_path = ARTIFACTS_DIR / "extract_semantic_requirements" / request.semantic_requirements_job_id / "job.json"
+            if not sem_path.exists():
+                raise ValueError(f"Semantic requirements job '{request.semantic_requirements_job_id}' not found.")
+            sem_resp = SemanticRequirementsJobResponse.model_validate(read_json(sem_path, {}))
         box = PipelineBox()
         box.set_artifact("extract_semantic_requirements.response", sem_resp)
         box.set_ref("semantic_requirements_job_id", request.semantic_requirements_job_id)
@@ -145,6 +144,9 @@ class GenerateSemanticBridgeJob(PipelineJob):
         return response
 
     def get_job(self, job_id: str) -> SemanticBridgeJobResponse | None:
+        data = get_artifact_store().load_by_job_id(job_id)
+        if data is not None:
+            return SemanticBridgeJobResponse.model_validate(data)
         path = self.jobs_dir / job_id / "job.json"
         if not path.exists():
             return None

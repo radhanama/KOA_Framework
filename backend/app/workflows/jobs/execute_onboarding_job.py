@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from app.core.artifact_store import get_artifact_store
 from app.core.io_utils import ensure_directory, write_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.answer_enhancer.service import AnswerEnhancerService
@@ -263,8 +264,6 @@ class ExecuteOnboardingJob(PipelineJob):
                 disambiguation_log_path,
                 {"events": [event.model_dump(mode="json") for event in disambiguation_log]},
             )
-        write_json(job_dir / "job.json", response.model_dump(mode="json"))
-
         ref_name = f"{self.artifact_prefix}_job_id"
         if self.artifact_prefix == "execute_onboarding":
             ref_name = "onboarding_job_id"
@@ -285,12 +284,6 @@ class ExecuteOnboardingJob(PipelineJob):
         box.set_artifact(f"{self.artifact_prefix}.job_id", response.job_id)
         box.set_artifact(f"{self.artifact_prefix}.contracts", response.contracts)
         box.set_artifact(f"{self.artifact_prefix}.artifact_directory", response.artifact_directory)
-
-        run_dir = box.require_run_directory()
-        write_json(
-            run_dir / f"{self.artifact_prefix}.result.json",
-            response.model_dump(mode="json"),
-        )
         return box
 
     def _get_bootstrap_payload(self, box: PipelineBox) -> dict:
@@ -899,16 +892,23 @@ class ExecuteOnboardingJob(PipelineJob):
         box.onboarding_options.disambiguation_mode = request.disambiguation_mode
         box.onboarding_options.governed_mode = request.governed_mode
         if request.ontology_bootstrap_job_id:
-            bootstrap_path = (
-                ARTIFACTS_DIR / "generate_ontology_bootstrap"
-                / request.ontology_bootstrap_job_id / "job.json"
-            )
-            if bootstrap_path.exists():
-                bootstrap_resp = GenerateOntologyBootstrapJobResponse.model_validate(
-                    read_json(bootstrap_path)
-                )
+            store = get_artifact_store()
+            bp_data = store.load_by_job_id(request.ontology_bootstrap_job_id)
+            if bp_data is not None:
+                bootstrap_resp = GenerateOntologyBootstrapJobResponse.model_validate(bp_data)
                 box.set_artifact("generate_ontology_bootstrap.response", bootstrap_resp)
                 box.set_ref("ontology_bootstrap_job_id", request.ontology_bootstrap_job_id)
+            else:
+                bootstrap_path = (
+                    ARTIFACTS_DIR / "generate_ontology_bootstrap"
+                    / request.ontology_bootstrap_job_id / "job.json"
+                )
+                if bootstrap_path.exists():
+                    bootstrap_resp = GenerateOntologyBootstrapJobResponse.model_validate(
+                        read_json(bootstrap_path)
+                    )
+                    box.set_artifact("generate_ontology_bootstrap.response", bootstrap_resp)
+                    box.set_ref("ontology_bootstrap_job_id", request.ontology_bootstrap_job_id)
         self.execute(box)
         response = box.get_artifact(f"{self.artifact_prefix}.response")
         if not isinstance(response, OnboardingJobResponse):
@@ -917,6 +917,9 @@ class ExecuteOnboardingJob(PipelineJob):
 
     def get_job(self, job_id: str) -> "OnboardingJobResponse | None":
         from app.core.io_utils import read_json
+        data = get_artifact_store().load_by_job_id(job_id)
+        if data is not None:
+            return OnboardingJobResponse.model_validate(data)
         path = self.jobs_dir / job_id / "job.json"
         if not path.exists():
             return None

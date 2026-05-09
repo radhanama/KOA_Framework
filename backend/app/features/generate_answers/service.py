@@ -4,6 +4,7 @@ import unicodedata
 from uuid import uuid4
 
 from app.features.answer_enhancer.service import AnswerEnhancerService
+from app.core.artifact_store import get_artifact_store
 from app.core.io_utils import ensure_directory, read_json, write_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.execute_onboarding.service import ExecuteOnboardingService
@@ -274,10 +275,13 @@ class GenerateAnswersService:
             heuristic_notes=heuristic_notes,
             llm_notes=llm_notes,
         )
-        write_json(job_dir / "job.json", response.model_dump(mode="json"))
+        get_artifact_store().save("", "generate_answers.response", response)
         return response
 
     def get_job(self, job_id: str) -> GenerateAnswersJobResponse | None:
+        data = get_artifact_store().load_by_job_id(job_id)
+        if data is not None:
+            return GenerateAnswersJobResponse.model_validate(data)
         job_file = self.jobs_dir / job_id / "job.json"
         payload = read_json(job_file, default=None)
         if payload is None:

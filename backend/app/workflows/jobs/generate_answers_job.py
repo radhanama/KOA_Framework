@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from app.core.io_utils import write_json
 from app.features.generate_answers.schemas import GenerateAnswersRequest
 from app.features.generate_answers.service import GenerateAnswersService
 from app.workflows.pipeline import PipelineBox, PipelineJob
@@ -51,9 +50,4 @@ class GenerateAnswersJob(PipelineJob):
         box.set_artifact("generate_answers.answers", response.answers)
         box.set_artifact("generate_answers.artifact_directory", response.artifact_directory)
 
-        run_dir = box.require_run_directory()
-        write_json(
-            run_dir / "generate_answers.result.json",
-            response.model_dump(mode="json"),
-        )
         return box

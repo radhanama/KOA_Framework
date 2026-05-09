@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from app.core.io_utils import ensure_directory, write_json
+from app.core.artifact_store import get_artifact_store
+from app.core.io_utils import ensure_directory
 from app.core.paths import ARTIFACTS_DIR
 from app.features.extract_semantic_requirements.exporters.json_exporter import export_semantic_requirements_json
 from app.features.extract_semantic_requirements.extractor import SemanticRequirementsExtractor
@@ -138,8 +139,6 @@ class ExtractSemanticRequirementsJob(PipelineJob):
             heuristic_notes=heuristic_notes,
             formal_context_summary=formal_context.get("summary", {}),
         )
-        write_json(job_dir / "job.json", response.model_dump(mode="json"))
-
         box.record_stage(
             self.job_name,
             job_id=response.job_id,
@@ -151,12 +150,6 @@ class ExtractSemanticRequirementsJob(PipelineJob):
         box.set_artifact("extract_semantic_requirements.job_id", response.job_id)
         box.set_artifact("extract_semantic_requirements.question_frames", response.question_frames)
         box.set_artifact("extract_semantic_requirements.artifact_directory", response.artifact_directory)
-
-        run_dir = box.require_run_directory()
-        write_json(
-            run_dir / "extract_semantic_requirements.result.json",
-            response.model_dump(mode="json"),
-        )
         return box
 
     def _build_formal_context(self, box: PipelineBox, onboarding_job) -> dict:
@@ -240,10 +233,16 @@ class ExtractSemanticRequirementsJob(PipelineJob):
         from app.features.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
         from app.features.generate_ufo_projection.schemas import GenerateUfoProjectionJobResponse
 
-        onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
-        if not onboarding_path.exists():
-            raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
-        onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path))
+        store = get_artifact_store()
+
+        data = store.load_by_job_id(request.onboarding_job_id)
+        if data is not None:
+            onboarding_resp = OnboardingJobResponse.model_validate(data)
+        else:
+            onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
+            if not onboarding_path.exists():
+                raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
+            onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path))
 
         box = PipelineBox()
         box.session_id = request.session_id
@@ -251,18 +250,30 @@ class ExtractSemanticRequirementsJob(PipelineJob):
         box.set_ref("onboarding_job_id", request.onboarding_job_id)
 
         if request.ontology_bootstrap_job_id:
-            bp = ARTIFACTS_DIR / "generate_ontology_bootstrap" / request.ontology_bootstrap_job_id / "job.json"
-            if bp.exists():
+            bp_data = store.load_by_job_id(request.ontology_bootstrap_job_id)
+            if bp_data is not None:
                 box.set_artifact("generate_ontology_bootstrap.response",
-                                 GenerateOntologyBootstrapJobResponse.model_validate(read_json(bp)))
+                                 GenerateOntologyBootstrapJobResponse.model_validate(bp_data))
                 box.set_ref("ontology_bootstrap_job_id", request.ontology_bootstrap_job_id)
+            else:
+                bp = ARTIFACTS_DIR / "generate_ontology_bootstrap" / request.ontology_bootstrap_job_id / "job.json"
+                if bp.exists():
+                    box.set_artifact("generate_ontology_bootstrap.response",
+                                     GenerateOntologyBootstrapJobResponse.model_validate(read_json(bp)))
+                    box.set_ref("ontology_bootstrap_job_id", request.ontology_bootstrap_job_id)
 
         if request.ufo_projection_job_id:
-            up = ARTIFACTS_DIR / "generate_ufo_projection" / request.ufo_projection_job_id / "job.json"
-            if up.exists():
+            up_data = store.load_by_job_id(request.ufo_projection_job_id)
+            if up_data is not None:
                 box.set_artifact("generate_ufo_projection.response",
-                                 GenerateUfoProjectionJobResponse.model_validate(read_json(up)))
+                                 GenerateUfoProjectionJobResponse.model_validate(up_data))
                 box.set_ref("ufo_projection_job_id", request.ufo_projection_job_id)
+            else:
+                up = ARTIFACTS_DIR / "generate_ufo_projection" / request.ufo_projection_job_id / "job.json"
+                if up.exists():
+                    box.set_artifact("generate_ufo_projection.response",
+                                     GenerateUfoProjectionJobResponse.model_validate(read_json(up)))
+                    box.set_ref("ufo_projection_job_id", request.ufo_projection_job_id)
 
         self.execute(box)
         response = box.get_artifact("extract_semantic_requirements.response")
@@ -272,6 +283,9 @@ class ExtractSemanticRequirementsJob(PipelineJob):
 
     def get_job(self, job_id: str) -> "SemanticRequirementsJobResponse | None":
         from app.core.io_utils import read_json
+        data = get_artifact_store().load_by_job_id(job_id)
+        if data is not None:
+            return SemanticRequirementsJobResponse.model_validate(data)
         path = self.jobs_dir / job_id / "job.json"
         if not path.exists():
             return None

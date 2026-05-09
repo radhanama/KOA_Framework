@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from app.core.artifact_store import get_artifact_store
 from app.core.io_utils import ensure_directory, read_json, write_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
@@ -170,8 +171,6 @@ class GenerateOntologyBootstrapJob(PipelineJob):
             summary=summary,
             notes=notes,
         )
-        write_json(job_dir / "job.json", response.model_dump(mode="json"))
-
         box.record_stage(
             self.job_name,
             job_id=response.job_id,
@@ -183,12 +182,6 @@ class GenerateOntologyBootstrapJob(PipelineJob):
         box.set_artifact("generate_ontology_bootstrap.job_id", response.job_id)
         box.set_artifact("generate_ontology_bootstrap.summary", response.summary)
         box.set_artifact("generate_ontology_bootstrap.artifact_directory", response.artifact_directory)
-
-        run_dir = box.require_run_directory()
-        write_json(
-            run_dir / "generate_ontology_bootstrap.result.json",
-            response.model_dump(mode="json"),
-        )
         return box
 
     def _rank_contracts(self, models: list[ContractModelArtifact]) -> list[GoldContractCandidate]:
@@ -382,10 +375,15 @@ class GenerateOntologyBootstrapJob(PipelineJob):
     def start_job(self, request: GenerateOntologyBootstrapRequest) -> GenerateOntologyBootstrapJobResponse:
         from app.features.execute_onboarding.schemas import OnboardingJobResponse
 
-        onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
-        if not onboarding_path.exists():
-            raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
-        onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path, {}))
+        store = get_artifact_store()
+        data = store.load_by_job_id(request.onboarding_job_id)
+        if data is not None:
+            onboarding_resp = OnboardingJobResponse.model_validate(data)
+        else:
+            onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
+            if not onboarding_path.exists():
+                raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
+            onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path, {}))
         box = PipelineBox()
         box.set_artifact("execute_onboarding.response", onboarding_resp)
         box.set_ref("structural_onboarding_job_id", request.onboarding_job_id)
@@ -400,6 +398,9 @@ class GenerateOntologyBootstrapJob(PipelineJob):
         return response
 
     def get_job(self, job_id: str) -> GenerateOntologyBootstrapJobResponse | None:
+        data = get_artifact_store().load_by_job_id(job_id)
+        if data is not None:
+            return GenerateOntologyBootstrapJobResponse.model_validate(data)
         path = self.jobs_dir / job_id / "job.json"
         if not path.exists():
             return None

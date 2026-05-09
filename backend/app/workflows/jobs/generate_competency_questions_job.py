@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from app.core.io_utils import write_json
 from app.features.generate_competency_questions.schemas import GenerateCompetencyQuestionsRequest
 from app.features.generate_competency_questions.service import GenerateCompetencyQuestionsService
 from app.workflows.pipeline import PipelineBox, PipelineJob
@@ -37,9 +36,4 @@ class GenerateCompetencyQuestionsJob(PipelineJob):
             response.artifact_directory,
         )
 
-        run_dir = box.require_run_directory()
-        write_json(
-            run_dir / "generate_competency_questions.result.json",
-            response.model_dump(mode="json"),
-        )
         return box

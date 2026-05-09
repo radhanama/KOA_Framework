@@ -67,11 +67,18 @@ class PipelineBox:
     # Class-level listeners called after every record_stage(). Thread-safe for reads;
     # register listeners at app startup before handling requests.
     _stage_listeners: ClassVar[list[Callable[[str, str, Any], None]]] = []
+    # Called on every set_artifact(key, value) as listener(run_id, key, value).
+    _artifact_listeners: ClassVar[list[Callable[[str, str, Any], None]]] = []
 
     @classmethod
     def add_stage_listener(cls, callback: Callable[[str, str, Any], None]) -> None:
         """Register a listener(job_name, job_id, response) called on every stage completion."""
         cls._stage_listeners.append(callback)
+
+    @classmethod
+    def add_artifact_listener(cls, callback: Callable[[str, str, Any], None]) -> None:
+        """Register a listener(run_id, artifact_key, value) called on every set_artifact."""
+        cls._artifact_listeners.append(callback)
 
     pipeline_name: str = ""
     run_id: str = ""
@@ -100,6 +107,11 @@ class PipelineBox:
 
     def set_artifact(self, key: str, value: Any) -> None:
         self.artifacts[key] = value
+        for listener in self._artifact_listeners:
+            try:
+                listener(self.run_id, key, value)
+            except Exception:
+                pass
 
     def get_artifact(self, key: str, default: Any = None) -> Any:
         return self.artifacts.get(key, default)

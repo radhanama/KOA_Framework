@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from app.core.io_utils import write_json
 from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
@@ -55,7 +54,6 @@ class GenerateFinalKnowledgeBaseJob(PipelineJob):
         box.set_artifact("generate_final_knowledge_base.final_kb", str(final_kb_path))
         box.set_artifact("generate_final_knowledge_base.sources", result["sources"])
 
-        write_json(run_dir / "generate_final_knowledge_base.result.json", result)
         return box
 
     @staticmethod

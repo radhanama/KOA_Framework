@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from app.core.io_utils import ensure_directory, write_json
+from app.core.artifact_store import get_artifact_store
+from app.core.io_utils import ensure_directory, read_json, write_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.generate_knowledge_base.schemas import (
     GenerateKnowledgeBaseJobResponse,
@@ -115,9 +116,6 @@ class GenerateKnowledgeBaseJob(PipelineJob):
             evidences=evidences,
             notes=notes,
         )
-        write_json(job_dir / "job.json", response.model_dump(mode="json"))
-        write_json(job_dir / "manifest.json", manifest.model_dump(mode="json"))
-
         box.record_stage(
             self.job_name,
             job_id=response.job_id,
@@ -131,11 +129,6 @@ class GenerateKnowledgeBaseJob(PipelineJob):
         box.set_artifact("generate_knowledge_base.knowledge_base_id", response.knowledge_base_id)
         box.set_artifact("generate_knowledge_base.artifact_directory", response.artifact_directory)
 
-        run_dir = box.require_run_directory()
-        write_json(
-            run_dir / "generate_knowledge_base.result.json",
-            response.model_dump(mode="json"),
-        )
         return box
 
     # ── HTTP-compatible helpers ──────────────────────────────────────────────
@@ -144,14 +137,25 @@ class GenerateKnowledgeBaseJob(PipelineJob):
         from app.features.execute_onboarding.schemas import OnboardingJobResponse
         from app.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
 
-        onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
-        bridge_path = ARTIFACTS_DIR / "generate_semantic_bridge" / request.semantic_bridge_job_id / "job.json"
-        if not onboarding_path.exists():
-            raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
-        if not bridge_path.exists():
-            raise ValueError(f"Semantic bridge job '{request.semantic_bridge_job_id}' not found.")
-        onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path, {}))
-        bridge_resp = SemanticBridgeJobResponse.model_validate(read_json(bridge_path, {}))
+        store = get_artifact_store()
+
+        data = store.load_by_job_id(request.onboarding_job_id)
+        if data is not None:
+            onboarding_resp = OnboardingJobResponse.model_validate(data)
+        else:
+            onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
+            if not onboarding_path.exists():
+                raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
+            onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path, {}))
+
+        data = store.load_by_job_id(request.semantic_bridge_job_id)
+        if data is not None:
+            bridge_resp = SemanticBridgeJobResponse.model_validate(data)
+        else:
+            bridge_path = ARTIFACTS_DIR / "generate_semantic_bridge" / request.semantic_bridge_job_id / "job.json"
+            if not bridge_path.exists():
+                raise ValueError(f"Semantic bridge job '{request.semantic_bridge_job_id}' not found.")
+            bridge_resp = SemanticBridgeJobResponse.model_validate(read_json(bridge_path, {}))
         box = PipelineBox()
         box.set_artifact("execute_onboarding.response", onboarding_resp)
         box.set_artifact("generate_semantic_bridge.response", bridge_resp)
@@ -164,6 +168,9 @@ class GenerateKnowledgeBaseJob(PipelineJob):
         return response
 
     def get_job(self, job_id: str) -> GenerateKnowledgeBaseJobResponse | None:
+        data = get_artifact_store().load_by_job_id(job_id)
+        if data is not None:
+            return GenerateKnowledgeBaseJobResponse.model_validate(data)
         path = self.jobs_dir / job_id / "job.json"
         if not path.exists():
             return None

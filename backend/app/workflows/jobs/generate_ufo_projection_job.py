@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from app.core.artifact_store import get_artifact_store
 from app.core.io_utils import ensure_directory, read_json, write_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
@@ -108,8 +109,6 @@ class GenerateUfoProjectionJob(PipelineJob):
             ufo_projection_prolog_content=prolog_content,
             notes=notes,
         )
-        write_json(job_dir / "job.json", response.model_dump(mode="json"))
-
         box.record_stage(
             self.job_name,
             job_id=response.job_id,
@@ -122,11 +121,6 @@ class GenerateUfoProjectionJob(PipelineJob):
         box.set_artifact("generate_ufo_projection.entities", response.entities)
         box.set_artifact("generate_ufo_projection.artifact_directory", response.artifact_directory)
 
-        run_dir = box.require_run_directory()
-        write_json(
-            run_dir / "generate_ufo_projection.result.json",
-            response.model_dump(mode="json"),
-        )
         return box
 
     # ── HTTP-compatible helpers ──────────────────────────────────────────────
@@ -135,15 +129,25 @@ class GenerateUfoProjectionJob(PipelineJob):
         from app.features.execute_onboarding.schemas import OnboardingJobResponse
         from app.features.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
 
-        onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
-        bootstrap_path = ARTIFACTS_DIR / "generate_ontology_bootstrap" / request.ontology_bootstrap_job_id / "job.json"
-        if not onboarding_path.exists():
-            raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
-        if not bootstrap_path.exists():
-            raise ValueError(f"Bootstrap job '{request.ontology_bootstrap_job_id}' not found.")
+        store = get_artifact_store()
 
-        onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path, {}))
-        bootstrap_resp = GenerateOntologyBootstrapJobResponse.model_validate(read_json(bootstrap_path, {}))
+        data = store.load_by_job_id(request.onboarding_job_id)
+        if data is not None:
+            onboarding_resp = OnboardingJobResponse.model_validate(data)
+        else:
+            onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
+            if not onboarding_path.exists():
+                raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
+            onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path, {}))
+
+        data = store.load_by_job_id(request.ontology_bootstrap_job_id)
+        if data is not None:
+            bootstrap_resp = GenerateOntologyBootstrapJobResponse.model_validate(data)
+        else:
+            bootstrap_path = ARTIFACTS_DIR / "generate_ontology_bootstrap" / request.ontology_bootstrap_job_id / "job.json"
+            if not bootstrap_path.exists():
+                raise ValueError(f"Bootstrap job '{request.ontology_bootstrap_job_id}' not found.")
+            bootstrap_resp = GenerateOntologyBootstrapJobResponse.model_validate(read_json(bootstrap_path, {}))
 
         box = PipelineBox()
         box.set_artifact("execute_onboarding.response", onboarding_resp)
@@ -158,6 +162,9 @@ class GenerateUfoProjectionJob(PipelineJob):
         return response
 
     def get_job(self, job_id: str) -> GenerateUfoProjectionJobResponse | None:
+        data = get_artifact_store().load_by_job_id(job_id)
+        if data is not None:
+            return GenerateUfoProjectionJobResponse.model_validate(data)
         path = self.jobs_dir / job_id / "job.json"
         if not path.exists():
             return None

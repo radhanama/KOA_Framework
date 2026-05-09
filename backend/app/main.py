@@ -15,6 +15,7 @@ from project.api.routes.knowledge_base import router as knowledge_base_router
 from project.api.routes.multiple_data_sources import router as multiple_data_sources_router
 from project.api.routes.pipelines import router as pipelines_router
 from project.api.routes.user_information_needs import router as user_information_needs_router
+from app.core.artifact_store import get_artifact_store
 from app.core.config import get_settings
 from app.core.persistence import get_persister
 from app.workflows.pipeline.box import PipelineBox
@@ -25,8 +26,11 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    store = get_artifact_store()
     PipelineBox.add_stage_listener(get_persister().persist)
+    PipelineBox.add_artifact_listener(store.save)
     yield
+    store.close()
     get_persister().close()
 
 
