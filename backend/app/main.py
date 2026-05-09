@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -14,13 +16,24 @@ from project.api.routes.multiple_data_sources import router as multiple_data_sou
 from project.api.routes.pipelines import router as pipelines_router
 from project.api.routes.user_information_needs import router as user_information_needs_router
 from app.core.config import get_settings
+from app.core.persistence import get_persister
+from app.workflows.pipeline.box import PipelineBox
 
 
 settings = get_settings()
 
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    PipelineBox.add_stage_listener(get_persister().persist)
+    yield
+    get_persister().close()
+
+
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
+    lifespan=lifespan,
 )
 
 app.add_middleware(

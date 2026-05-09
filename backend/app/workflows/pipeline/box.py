@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 
 @dataclass(slots=True)
@@ -62,6 +63,15 @@ class PipelineStageState:
 @dataclass(slots=True)
 class PipelineBox:
     """Typed state container shared by v2 pipeline jobs."""
+
+    # Class-level listeners called after every record_stage(). Thread-safe for reads;
+    # register listeners at app startup before handling requests.
+    _stage_listeners: ClassVar[list[Callable[[str, str, Any], None]]] = []
+
+    @classmethod
+    def add_stage_listener(cls, callback: Callable[[str, str, Any], None]) -> None:
+        """Register a listener(job_name, job_id, response) called on every stage completion."""
+        cls._stage_listeners.append(callback)
 
     pipeline_name: str = ""
     run_id: str = ""
@@ -128,6 +138,12 @@ class PipelineBox:
         self.set_ref(ref_name or f"{stage_name}_job_id", job_id)
         if artifact_directory:
             self.metadata[f"{stage_name}_artifact_directory"] = artifact_directory
+
+        for listener in self._stage_listeners:
+            try:
+                listener(stage_name, job_id, response)
+            except Exception:
+                pass
 
     def require_run_directory(self) -> Path:
         if self.run_artifact_dir is None:
