@@ -12,6 +12,7 @@ from app.features.execute_onboarding.semantic_transformation.schemas import Cont
 from app.features.formal_ontology.service import FormalOntologyService
 from app.features.generate_ontology_bootstrap.schemas import (
     GenerateOntologyBootstrapJobResponse,
+    GenerateOntologyBootstrapRequest,
     GoldContractCandidate,
     OntologyBootstrapSummary,
     SelectionStrategy,
@@ -268,7 +269,7 @@ class GenerateOntologyBootstrapJob(PipelineJob):
         summary: OntologyBootstrapSummary,
         allowed_metadata_keys: list[str],
         allowed_fact_types: list[str],
-        canonical_merged_gold_model: dict[str, object],
+        canonical_merged_gold_model: dict[str, Any],
     ) -> str:
         def escape_prolog(value: object) -> str:
             return str(value).replace("\\", "\\\\").replace("'", "\\'")
@@ -378,17 +379,13 @@ class GenerateOntologyBootstrapJob(PipelineJob):
 
     # ── HTTP-compatible helpers ──────────────────────────────────────────────
 
-    def start_job(self, request: "GenerateOntologyBootstrapRequest") -> "GenerateOntologyBootstrapJobResponse":
-        from app.core.io_utils import read_json
+    def start_job(self, request: GenerateOntologyBootstrapRequest) -> GenerateOntologyBootstrapJobResponse:
         from app.features.execute_onboarding.schemas import OnboardingJobResponse
 
-        onboarding_path = (
-            ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
-        )
+        onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
         if not onboarding_path.exists():
             raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
-        onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path))
-
+        onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path, {}))
         box = PipelineBox()
         box.set_artifact("execute_onboarding.response", onboarding_resp)
         box.set_ref("structural_onboarding_job_id", request.onboarding_job_id)
@@ -402,9 +399,8 @@ class GenerateOntologyBootstrapJob(PipelineJob):
             raise ValueError("Job did not produce a GenerateOntologyBootstrapJobResponse.")
         return response
 
-    def get_job(self, job_id: str) -> "GenerateOntologyBootstrapJobResponse | None":
-        from app.core.io_utils import read_json
+    def get_job(self, job_id: str) -> GenerateOntologyBootstrapJobResponse | None:
         path = self.jobs_dir / job_id / "job.json"
         if not path.exists():
             return None
-        return GenerateOntologyBootstrapJobResponse.model_validate(read_json(path))
+        return GenerateOntologyBootstrapJobResponse.model_validate(read_json(path, {}))
