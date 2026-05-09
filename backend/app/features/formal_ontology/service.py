@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from app.core.io_utils import read_json
-from app.core.paths import APP_DIR
 from app.features.formal_ontology.schemas import (
     BaseOntologyDocument,
     BaseOntologyRecord,
@@ -11,7 +10,7 @@ from app.features.formal_ontology.schemas import (
 
 class FormalOntologyService:
     def __init__(self) -> None:
-        self.base_dir = APP_DIR / "formal_ontology" / "base_ontologies"
+        self.base_dir = Path(__file__).resolve().parent / "base_ontologies"
         self.manifest_path = self.base_dir / "manifest.json"
 
     def list_base_ontologies(self) -> FormalOntologyListResponse:

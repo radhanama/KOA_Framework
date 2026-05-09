@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 
-ProviderName = Literal["gemini", "openai", "anthropic"]
+ProviderName = Literal["gemini", "openai", "anthropic", "ollama"]
 
 
 class AppStatus(BaseModel):

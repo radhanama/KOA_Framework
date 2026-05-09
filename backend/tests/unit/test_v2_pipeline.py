@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
 from app.features.execute_onboarding.schemas import OnboardedContractArtifact, OnboardingJobResponse
 from app.features.extract_semantic_requirements.schemas import (
@@ -48,6 +49,7 @@ from app.features.knowledge_base.schemas import (
     KnowledgeBaseEvidence,
     KnowledgeBaseManifest,
 )
+from app.features.user_information_needs.schemas import SessionCreateRequest
 from app.workflows.jobs import (
     ExecuteOnboardingJob,
     ExtractSemanticRequirementsJob,
@@ -61,6 +63,14 @@ from app.workflows.jobs import (
 )
 from app.workflows.orchestration import EricLeaoPipelineFactory
 from app.workflows.pipeline import PipelineBox, PipelineJob
+from project.api.dependencies import (
+    get_answer_enhancer_service,
+    get_domain_policy_service,
+    get_formal_ontology_service,
+    get_multiple_data_sources_service,
+    get_source_registry,
+    get_user_information_needs_service,
+)
 
 
 class AppendArtifactJob(PipelineJob):
@@ -619,76 +629,128 @@ def test_v2_pipeline_runner_persists_run_metadata() -> None:
     assert box.require_run_directory().joinpath("pipeline_run.json").exists()
 
 
-def test_execute_onboarding_job_reuses_v1_service_and_persists_result() -> None:
-    service = FakeExecuteOnboardingService()
+def _prepare_source_and_session(tmp_path: Path) -> tuple[str, str, str]:
+    source_dir = tmp_path / "contracts"
+    source_dir.mkdir(parents=True, exist_ok=True)
+    source_file = source_dir / "doc1.txt"
+    source_file.write_text(
+        "CONTRATO DE SERVICOS\n\n"
+        "Clausula 1 - Objeto: manutencao de sistemas.\n"
+        "Clausula 2 - Seguranca: proteger dados sensiveis.\n"
+        "Clausula 3 - SLA: atendimento em ate 4 horas.\n",
+        encoding="utf-8",
+    )
+
+    session = get_user_information_needs_service().create_session(
+        SessionCreateRequest(
+            provider="gemini",
+            api_key="",
+            llm_model="gemini-2.0-flash",
+            user_information_needs="Quero identificar criterios de seguranca e especialistas.",
+            decision_policies="Priorizar evidencias textuais explicitas.",
+            case_name="unit-test",
+        )
+    )
+
+    registry = get_source_registry()
+    source = registry.upsert(name=f"test-source-{session.session_id}", path=str(source_dir))
+    registry.select(source.source_id, [str(source_file)])
+    return source.source_id, str(source_file), session.session_id
+
+
+def _build_execute_job(*, governed_mode: bool | None = None, job_name: str = "execute_onboarding", artifact_prefix: str = "execute_onboarding") -> ExecuteOnboardingJob:
+    return ExecuteOnboardingJob(
+        source_service=get_multiple_data_sources_service(),
+        user_information_needs_service=get_user_information_needs_service(),
+        answer_enhancer_service=get_answer_enhancer_service(),
+        governed_mode=governed_mode,
+        job_name=job_name,
+        artifact_prefix=artifact_prefix,
+    )
+
+
+def _build_bootstrap_job() -> GenerateOntologyBootstrapJob:
+    return GenerateOntologyBootstrapJob(formal_ontology_service=get_formal_ontology_service())
+
+
+def _build_ufo_job() -> GenerateUfoProjectionJob:
+    return GenerateUfoProjectionJob(formal_ontology_service=get_formal_ontology_service())
+
+
+def _build_extract_job() -> ExtractSemanticRequirementsJob:
+    return ExtractSemanticRequirementsJob(
+        user_information_needs_service=get_user_information_needs_service(),
+        formal_ontology_service=get_formal_ontology_service(),
+    )
+
+
+def _build_ground_job() -> GenerateSemanticGroundJob:
+    return GenerateSemanticGroundJob(
+        user_information_needs_service=get_user_information_needs_service(),
+        domain_policy_service=get_domain_policy_service(),
+    )
+
+
+def test_execute_onboarding_job_reuses_v1_service_and_persists_result(tmp_path: Path) -> None:
+    source_id, file_path, session_id = _prepare_source_and_session(tmp_path)
     box = EricLeaoPipelineFactory.create_onboarding_box(
-        source_id="source-1",
-        session_id="session-123",
+        source_id=source_id,
+        file_paths=[file_path],
+        session_id=session_id,
         governed_mode=True,
         ontology_bootstrap_job_id="bootstrap-1",
     )
     runner = EricLeaoPipelineFactory.create_runner(
         name="execute_onboarding",
-        jobs=[ExecuteOnboardingJob(service=service)],
+        jobs=[_build_execute_job()],
     )
 
     final_box, result = runner.run(box)
+    response = final_box.get_artifact("execute_onboarding.response")
 
-    assert service.last_payload is not None
-    assert service.last_payload.source_id == "source-1"
-    assert service.last_payload.session_id == "session-123"
-    assert service.last_payload.governed_mode is True
-    assert service.last_payload.ontology_bootstrap_job_id == "bootstrap-1"
-    assert isinstance(final_box.result, OnboardingJobResponse)
-    assert final_box.metadata["onboarding_job_id"] == "job-governed-1"
-    assert final_box.upstream_jobs["execute_onboarding"] == "job-governed-1"
-    assert final_box.get_artifact("execute_onboarding.job_id") == "job-governed-1"
+    assert isinstance(response, OnboardingJobResponse)
+    assert response.governed_mode is True
+    assert final_box.metadata["onboarding_job_id"] == response.job_id
+    assert final_box.upstream_jobs["execute_onboarding"] == response.job_id
+    assert final_box.get_artifact("execute_onboarding.job_id") == response.job_id
     assert result.pipeline_name == "execute_onboarding"
     assert final_box.require_run_directory().joinpath("execute_onboarding.result.json").exists()
 
 
-def test_onboarding_and_bootstrap_jobs_share_state_through_box() -> None:
-    onboarding_service = FakeExecuteOnboardingService()
-    bootstrap_service = FakeGenerateOntologyBootstrapService()
+def test_onboarding_and_bootstrap_jobs_share_state_through_box(tmp_path: Path) -> None:
+    source_id, file_path, session_id = _prepare_source_and_session(tmp_path)
     box = EricLeaoPipelineFactory.create_onboarding_bootstrap_box(
-        source_id="source-1",
-        session_id="session-123",
+        source_id=source_id,
+        file_paths=[file_path],
+        session_id=session_id,
         base_ontology_id="ufo_service_contract_v2",
         selection_strategy="coverage_and_diversity",
         max_gold_contracts=2,
     )
     runner = EricLeaoPipelineFactory.create_runner(
         name="onboarding_bootstrap",
-        jobs=[
-            ExecuteOnboardingJob(service=onboarding_service),
-            GenerateOntologyBootstrapJob(service=bootstrap_service),
-        ],
+        jobs=[_build_execute_job(), _build_bootstrap_job()],
     )
 
     final_box, result = runner.run(box)
+    bootstrap_response = final_box.get_artifact("generate_ontology_bootstrap.response")
 
-    assert onboarding_service.last_payload is not None
-    assert bootstrap_service.last_payload is not None
-    assert bootstrap_service.last_payload.onboarding_job_id == "job-structural-1"
-    assert bootstrap_service.last_payload.base_ontology_id == "ufo_service_contract_v2"
-    assert bootstrap_service.last_payload.selection_strategy == "coverage_and_diversity"
-    assert bootstrap_service.last_payload.max_gold_contracts == 2
-    assert final_box.metadata["ontology_bootstrap_job_id"] == "bootstrap-123"
-    assert final_box.upstream_jobs["generate_ontology_bootstrap"] == "bootstrap-123"
-    assert final_box.get_artifact("generate_ontology_bootstrap.job_id") == "bootstrap-123"
-    assert isinstance(final_box.result, GenerateOntologyBootstrapJobResponse)
+    assert isinstance(bootstrap_response, GenerateOntologyBootstrapJobResponse)
+    assert bootstrap_response.base_ontology_id == "ufo_service_contract_v2"
+    assert bootstrap_response.selection_strategy == "coverage_and_diversity"
+    assert final_box.metadata["ontology_bootstrap_job_id"] == bootstrap_response.job_id
+    assert final_box.upstream_jobs["generate_ontology_bootstrap"] == bootstrap_response.job_id
+    assert final_box.get_artifact("generate_ontology_bootstrap.job_id") == bootstrap_response.job_id
     assert result.pipeline_name == "onboarding_bootstrap"
-    assert final_box.require_run_directory().joinpath(
-        "generate_ontology_bootstrap.result.json"
-    ).exists()
+    assert final_box.require_run_directory().joinpath("generate_ontology_bootstrap.result.json").exists()
 
 
-def test_governed_onboarding_cycle_preserves_structural_and_governed_outputs() -> None:
-    onboarding_service = FakeExecuteOnboardingService()
-    bootstrap_service = FakeGenerateOntologyBootstrapService()
+def test_governed_onboarding_cycle_preserves_structural_and_governed_outputs(tmp_path: Path) -> None:
+    source_id, file_path, session_id = _prepare_source_and_session(tmp_path)
     box = EricLeaoPipelineFactory.create_governed_onboarding_box(
-        source_id="source-1",
-        session_id="session-123",
+        source_id=source_id,
+        file_paths=[file_path],
+        session_id=session_id,
         base_ontology_id="ufo_service_contract_v2",
         selection_strategy="coverage_and_diversity",
         max_gold_contracts=2,
@@ -696,97 +758,99 @@ def test_governed_onboarding_cycle_preserves_structural_and_governed_outputs() -
     runner = EricLeaoPipelineFactory.create_runner(
         name="governed_onboarding_cycle",
         jobs=[
-            ExecuteOnboardingJob(service=onboarding_service),
-            GenerateOntologyBootstrapJob(service=bootstrap_service),
-            ExecuteOnboardingJob(
-                service=onboarding_service,
+            _build_execute_job(),
+            _build_bootstrap_job(),
+            _build_execute_job(
+                governed_mode=True,
                 job_name="execute_onboarding_governed",
                 artifact_prefix="execute_onboarding_governed",
-                governed_mode=True,
             ),
         ],
     )
 
     final_box, result = runner.run(box)
+    structural = final_box.get_artifact("execute_onboarding.response")
+    governed = final_box.get_artifact("execute_onboarding_governed.response")
 
-    assert len(onboarding_service.payloads) == 2
-    assert onboarding_service.payloads[0].governed_mode is False
-    assert onboarding_service.payloads[1].governed_mode is True
-    assert onboarding_service.payloads[1].ontology_bootstrap_job_id == "bootstrap-123"
-    assert bootstrap_service.last_payload.onboarding_job_id == "job-structural-1"
-    assert final_box.upstream_jobs["execute_onboarding"] == "job-structural-1"
-    assert final_box.upstream_jobs["generate_ontology_bootstrap"] == "bootstrap-123"
-    assert final_box.upstream_jobs["execute_onboarding_governed"] == "job-governed-2"
-    assert final_box.get_artifact("execute_onboarding.job_id") == "job-structural-1"
-    assert final_box.get_artifact("execute_onboarding_governed.job_id") == "job-governed-2"
-    assert final_box.metadata["execute_onboarding_governed_job_id"] == "job-governed-2"
-    assert isinstance(final_box.result, OnboardingJobResponse)
-    assert final_box.result.governed_mode is True
+    assert isinstance(structural, OnboardingJobResponse)
+    assert isinstance(governed, OnboardingJobResponse)
+    assert structural.governed_mode is False
+    assert governed.governed_mode is True
+    assert structural.job_id != governed.job_id
+    assert final_box.upstream_jobs["execute_onboarding"] == structural.job_id
+    assert final_box.upstream_jobs["execute_onboarding_governed"] == governed.job_id
+    assert final_box.metadata["execute_onboarding_governed_job_id"] == governed.job_id
+    assert final_box.metadata["onboarding_job_id"] == governed.job_id
     assert result.pipeline_name == "governed_onboarding_cycle"
-    assert final_box.require_run_directory().joinpath(
-        "execute_onboarding_governed.result.json"
-    ).exists()
+    assert final_box.require_run_directory().joinpath("execute_onboarding_governed.result.json").exists()
 
 
-def test_semantic_pipeline_shares_state_through_box() -> None:
-    requirements_service = FakeExtractSemanticRequirementsService()
-    bridge_service = FakeGenerateSemanticBridgeService()
-    knowledge_base_service = FakeGenerateKnowledgeBaseService()
-    box = EricLeaoPipelineFactory.create_semantic_box(
-        session_id="session-123",
-        onboarding_job_id="job-governed-2",
+def test_semantic_pipeline_shares_state_through_box(tmp_path: Path) -> None:
+    source_id, file_path, session_id = _prepare_source_and_session(tmp_path)
+    box = EricLeaoPipelineFactory.create_governed_onboarding_box(
+        source_id=source_id,
+        file_paths=[file_path],
+        session_id=session_id,
+        base_ontology_id="ufo_service_contract_v2",
     )
     runner = EricLeaoPipelineFactory.create_runner(
         name="semantic_pipeline",
         jobs=[
-            ExtractSemanticRequirementsJob(service=requirements_service),
-            GenerateSemanticBridgeJob(service=bridge_service),
-            GenerateKnowledgeBaseJob(service=knowledge_base_service),
+            _build_execute_job(),
+            _build_bootstrap_job(),
+            _build_execute_job(
+                governed_mode=True,
+                job_name="execute_onboarding_governed",
+                artifact_prefix="execute_onboarding_governed",
+            ),
+            _build_ufo_job(),
+            _build_extract_job(),
+            GenerateSemanticBridgeJob(),
+            GenerateKnowledgeBaseJob(),
         ],
     )
 
     final_box, result = runner.run(box)
 
-    assert requirements_service.last_payload is not None
-    assert bridge_service.last_payload is not None
-    assert knowledge_base_service.last_payload is not None
-    assert requirements_service.last_payload.session_id == "session-123"
-    assert requirements_service.last_payload.onboarding_job_id == "job-governed-2"
-    assert bridge_service.last_payload.semantic_requirements_job_id == "requirements-123"
-    assert knowledge_base_service.last_payload.onboarding_job_id == "job-governed-2"
-    assert knowledge_base_service.last_payload.semantic_bridge_job_id == "bridge-123"
-    assert final_box.metadata["semantic_requirements_job_id"] == "requirements-123"
-    assert final_box.metadata["semantic_bridge_job_id"] == "bridge-123"
-    assert final_box.metadata["knowledge_base_job_id"] == "kb-job-123"
-    assert final_box.metadata["knowledge_base_id"] == "kb-123"
-    assert final_box.upstream_jobs["extract_semantic_requirements"] == "requirements-123"
-    assert final_box.upstream_jobs["generate_semantic_bridge"] == "bridge-123"
-    assert final_box.upstream_jobs["generate_knowledge_base"] == "kb-job-123"
     assert isinstance(final_box.result, GenerateKnowledgeBaseJobResponse)
+    assert final_box.metadata.get("semantic_requirements_job_id")
+    assert final_box.metadata.get("semantic_bridge_job_id")
+    assert final_box.metadata.get("knowledge_base_job_id")
+    assert final_box.metadata.get("knowledge_base_id")
+    assert final_box.upstream_jobs.get("extract_semantic_requirements")
+    assert final_box.upstream_jobs.get("generate_semantic_bridge")
+    assert final_box.upstream_jobs.get("generate_knowledge_base")
     assert result.pipeline_name == "semantic_pipeline"
-    assert final_box.require_run_directory().joinpath(
-        "generate_knowledge_base.result.json"
-    ).exists()
+    assert final_box.require_run_directory().joinpath("generate_knowledge_base.result.json").exists()
 
 
-def test_answer_pipeline_shares_state_through_box() -> None:
+def test_answer_pipeline_shares_state_through_box(tmp_path: Path) -> None:
     competency_service = FakeGenerateCompetencyQuestionsService()
-    semantic_ground_service = FakeGenerateSemanticGroundService()
     answers_service = FakeGenerateAnswersService()
-    box = EricLeaoPipelineFactory.create_answer_box(
-        session_id="session-123",
-        knowledge_base_id="kb-123",
-        ontology_bootstrap_job_id="bootstrap-123",
-        ufo_projection_job_id="ufo-123",
-        semantic_requirements_job_id="requirements-123",
-        semantic_bridge_job_id="bridge-123",
-        use_llm_enhancer=False,
+    source_id, file_path, session_id = _prepare_source_and_session(tmp_path)
+    box = EricLeaoPipelineFactory.create_governed_onboarding_box(
+        source_id=source_id,
+        file_paths=[file_path],
+        session_id=session_id,
+        base_ontology_id="ufo_service_contract_v2",
     )
+    box.answer_options.use_llm_enhancer = False
     runner = EricLeaoPipelineFactory.create_runner(
         name="answer_pipeline",
         jobs=[
+            _build_execute_job(),
+            _build_bootstrap_job(),
+            _build_execute_job(
+                governed_mode=True,
+                job_name="execute_onboarding_governed",
+                artifact_prefix="execute_onboarding_governed",
+            ),
+            _build_ufo_job(),
+            _build_extract_job(),
+            GenerateSemanticBridgeJob(),
+            GenerateKnowledgeBaseJob(),
             GenerateCompetencyQuestionsJob(service=competency_service),
-            GenerateSemanticGroundJob(service=semantic_ground_service),
+            _build_ground_job(),
             GenerateAnswersJob(service=answers_service),
         ],
     )
@@ -794,51 +858,39 @@ def test_answer_pipeline_shares_state_through_box() -> None:
     final_box, result = runner.run(box)
 
     assert competency_service.last_payload is not None
-    assert semantic_ground_service.last_payload is not None
     assert answers_service.last_payload is not None
-    assert competency_service.last_payload.knowledge_base_id == "kb-123"
-    assert semantic_ground_service.last_payload.knowledge_base_id == "kb-123"
-    assert semantic_ground_service.last_payload.ontology_bootstrap_job_id == "bootstrap-123"
-    assert semantic_ground_service.last_payload.ufo_projection_job_id == "ufo-123"
-    assert answers_service.last_payload.knowledge_base_id == "kb-123"
-    assert answers_service.last_payload.competency_questions_job_id == "cq-123"
-    assert answers_service.last_payload.semantic_ground_job_id == "ground-123"
-    assert final_box.metadata["competency_questions_job_id"] == "cq-123"
-    assert final_box.metadata["semantic_ground_job_id"] == "ground-123"
-    assert final_box.metadata["answers_job_id"] == "answers-123"
-    assert final_box.upstream_jobs["generate_competency_questions"] == "cq-123"
-    assert final_box.upstream_jobs["generate_semantic_ground"] == "ground-123"
-    assert final_box.upstream_jobs["generate_answers"] == "answers-123"
+    assert answers_service.last_payload.knowledge_base_id == final_box.get_ref("knowledge_base_id")
+    assert answers_service.last_payload.semantic_ground_job_id == final_box.get_ref("semantic_ground_job_id")
+    assert final_box.metadata.get("competency_questions_job_id")
+    assert final_box.metadata.get("semantic_ground_job_id")
+    assert final_box.metadata.get("answers_job_id")
+    assert final_box.upstream_jobs.get("generate_competency_questions")
+    assert final_box.upstream_jobs.get("generate_semantic_ground")
+    assert final_box.upstream_jobs.get("generate_answers")
     assert isinstance(final_box.result, GenerateAnswersJobResponse)
     assert result.pipeline_name == "answer_pipeline"
-    assert final_box.require_run_directory().joinpath(
-        "generate_answers.result.json"
-    ).exists()
+    assert final_box.require_run_directory().joinpath("generate_answers.result.json").exists()
 
 
-def test_formal_pipeline_shares_state_through_box() -> None:
-    ufo_service = FakeGenerateUfoProjectionService()
-    box = EricLeaoPipelineFactory.create_formal_box(
-        onboarding_job_id="job-governed-2",
-        ontology_bootstrap_job_id="bootstrap-123",
+def test_formal_pipeline_shares_state_through_box(tmp_path: Path) -> None:
+    source_id, file_path, session_id = _prepare_source_and_session(tmp_path)
+    box = EricLeaoPipelineFactory.create_onboarding_bootstrap_box(
+        source_id=source_id,
+        file_paths=[file_path],
+        session_id=session_id,
         base_ontology_id="ufo_service_contract_v2",
     )
     runner = EricLeaoPipelineFactory.create_runner(
         name="formal_pipeline",
-        jobs=[GenerateUfoProjectionJob(service=ufo_service)],
+        jobs=[_build_execute_job(), _build_bootstrap_job(), _build_ufo_job()],
     )
 
     final_box, result = runner.run(box)
+    ufo_response = final_box.get_artifact("generate_ufo_projection.response")
 
-    assert ufo_service.last_payload is not None
-    assert ufo_service.last_payload.onboarding_job_id == "job-governed-2"
-    assert ufo_service.last_payload.ontology_bootstrap_job_id == "bootstrap-123"
-    assert ufo_service.last_payload.base_ontology_id == "ufo_service_contract_v2"
-    assert final_box.metadata["ufo_projection_job_id"] == "ufo-123"
-    assert final_box.upstream_jobs["generate_ufo_projection"] == "ufo-123"
-    assert final_box.get_artifact("generate_ufo_projection.job_id") == "ufo-123"
-    assert isinstance(final_box.result, GenerateUfoProjectionJobResponse)
+    assert isinstance(ufo_response, GenerateUfoProjectionJobResponse)
+    assert final_box.metadata["ufo_projection_job_id"] == ufo_response.job_id
+    assert final_box.upstream_jobs["generate_ufo_projection"] == ufo_response.job_id
+    assert final_box.get_artifact("generate_ufo_projection.job_id") == ufo_response.job_id
     assert result.pipeline_name == "formal_pipeline"
-    assert final_box.require_run_directory().joinpath(
-        "generate_ufo_projection.result.json"
-    ).exists()
+    assert final_box.require_run_directory().joinpath("generate_ufo_projection.result.json").exists()

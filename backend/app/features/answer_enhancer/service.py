@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from typing import Any
 
@@ -30,6 +31,7 @@ class AnswerEnhancerService:
             "gemini-2.0-flash-lite-001",
         ],
         "anthropic": ["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest", "claude-3-5-haiku-20241022"],
+        "ollama": ["qwen2.5:3b-instruct-q8_0", "qwen2.5:7b-instruct"],
     }
 
     def generate_json(
@@ -63,7 +65,7 @@ class AnswerEnhancerService:
         knowledge_base_context: dict[str, Any],
         competency_questions_context: list[dict[str, Any]],
     ) -> AnswerEnhancementResult:
-        if not api_key.strip():
+        if provider != "ollama" and not api_key.strip():
             artifact = AnswerEnhancerArtifact(
                 job_id=job_id,
                 created_at=datetime.now(timezone.utc),
@@ -229,6 +231,11 @@ class AnswerEnhancerService:
                 prompt=prompt,
                 candidate_models=self._resolve_candidate_models(provider, preferred_model),
             )
+        if provider == "ollama":
+            return self._call_ollama(
+                prompt=prompt,
+                candidate_models=self._resolve_candidate_models(provider, preferred_model),
+            )
         raise ValueError(f"Unsupported provider '{provider}' for answer enhancement.")
 
     def _call_openai(
@@ -340,6 +347,43 @@ class AnswerEnhancerService:
                 f"Model {model} returned HTTP {response.status_code}: {self._truncate_response_text(response.text)}"
             )
         raise ValueError(" ; ".join(errors) if errors else "Anthropic enhancement call failed.")
+
+    def _call_ollama(
+        self,
+        *,
+        prompt: str,
+        candidate_models: list[str],
+    ) -> tuple[str, str]:
+        errors: list[str] = []
+        base_url = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
+        models = candidate_models or [os.getenv("OLLAMA_MODEL", "qwen2.5:3b-instruct-q8_0")]
+        headers = {"Content-Type": "application/json"}
+
+        for model in models:
+            response = httpx.post(
+                f"{base_url}/api/generate",
+                headers=headers,
+                json={
+                    "model": model,
+                    "prompt": prompt,
+                    "stream": False,
+                    "format": "json",
+                    "options": {"temperature": 0.2},
+                },
+                timeout=NO_TIMEOUT,
+            )
+            if response.is_success:
+                payload = response.json()
+                content = str(payload.get("response", "")).strip()
+                if content:
+                    return content, model
+                errors.append(f"Model {model} returned success without usable text output.")
+                continue
+            errors.append(
+                f"Model {model} returned HTTP {response.status_code}: {self._truncate_response_text(response.text)}"
+            )
+
+        raise ValueError(" ; ".join(errors) if errors else "Ollama enhancement call failed.")
 
     def _parse_enriched_answers(
         self,

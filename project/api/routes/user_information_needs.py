@@ -20,6 +20,7 @@ def list_providers() -> list[ProviderOption]:
         ProviderOption(id="gemini", label="Gemini"),
         ProviderOption(id="openai", label="OpenAI"),
         ProviderOption(id="anthropic", label="Anthropic"),
+        ProviderOption(id="ollama", label="Ollama"),
     ]
 
 
