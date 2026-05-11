@@ -1,19 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 
-from project.api.dependencies import get_generate_ufo_projection_job
+from app.features.generate_ufo_projection import service as generate_ufo_projection_service
 from app.features.generate_ufo_projection.schemas import GenerateUfoProjectionJobResponse
-from app.workflows.jobs.generate_ufo_projection_job import GenerateUfoProjectionJob
 
 
 router = APIRouter(prefix="/api/generate_ufo_projection", tags=["generate_ufo_projection"])
 
 
 @router.get("/jobs/{job_id}", response_model=GenerateUfoProjectionJobResponse)
-def get_generate_ufo_projection_job_route(
-    job_id: str,
-    job: GenerateUfoProjectionJob = Depends(get_generate_ufo_projection_job),
-) -> GenerateUfoProjectionJobResponse:
-    result = job.get_job(job_id)
+def get_generate_ufo_projection_job_route(job_id: str) -> GenerateUfoProjectionJobResponse:
+    result = generate_ufo_projection_service.get_job(job_id)
     if result is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -1,8 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 
-from project.api.dependencies import get_generate_semantic_bridge_job
+from app.features.generate_semantic_bridge import service as generate_semantic_bridge_service
 from app.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
-from app.workflows.jobs.generate_semantic_bridge_job import GenerateSemanticBridgeJob
 
 
 router = APIRouter(
@@ -12,11 +11,8 @@ router = APIRouter(
 
 
 @router.get("/jobs/{job_id}", response_model=SemanticBridgeJobResponse)
-def get_semantic_bridge_job(
-    job_id: str,
-    job: GenerateSemanticBridgeJob = Depends(get_generate_semantic_bridge_job),
-) -> SemanticBridgeJobResponse:
-    result = job.get_job(job_id)
+def get_semantic_bridge_job(job_id: str) -> SemanticBridgeJobResponse:
+    result = generate_semantic_bridge_service.get_job(job_id)
     if result is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

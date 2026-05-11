@@ -237,3 +237,48 @@ class GenerateUfoProjectionService:
         for relation in relations:
             counts[relation.relation_type] = counts.get(relation.relation_type, 0) + 1
         return counts
+
+
+# ── Module-level static API ───────────────────────────────────────────────
+
+
+def get_job(job_id: str):
+    """Static get_job: reads generated artifact files."""
+    from datetime import datetime, timezone
+    from app.core.io_utils import ensure_directory, read_json
+    from app.core.paths import ARTIFACTS_DIR
+    from app.features.generate_ufo_projection.schemas import GenerateUfoProjectionJobResponse
+    from app.core.artifact_store import get_artifact_store
+
+    data = get_artifact_store().load_by_job_id(job_id)
+    if data is not None:
+        return GenerateUfoProjectionJobResponse.model_validate(data)
+    jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_ufo_projection")
+    for filename in ("ufo_projection.json", "job.json"):
+        job_file = jobs_dir / job_id / filename
+        payload = read_json(job_file, default=None)
+        if payload is None:
+            continue
+        try:
+            return GenerateUfoProjectionJobResponse.model_validate(payload)
+        except Exception:
+            return GenerateUfoProjectionJobResponse(
+                job_id=payload.get("job_id", job_id),
+                status="completed",
+                base_ontology_id=payload.get("base_ontology_id", ""),
+                onboarding_job_id=payload.get("onboarding_job_id", ""),
+                ontology_bootstrap_job_id=payload.get("ontology_bootstrap_job_id", ""),
+                created_at=datetime.now(timezone.utc),
+                completed_at=datetime.now(timezone.utc),
+                artifact_directory=str(job_file.parent),
+                ufo_projection_path=str(job_file),
+                ufo_projection_prolog_path=str(job_file.parent / "ufo_projection.pl"),
+                mapping_report_path=str(job_file.parent / "ufo_mapping_report.json"),
+                entity_count=len(payload.get("entities", [])),
+                entities=payload.get("entities", []),
+                relations=payload.get("relations", []),
+                mapping_report=payload.get("mapping_report", {}),
+                ufo_projection_prolog_content=payload.get("prolog_content", ""),
+                notes=payload.get("notes", []),
+            )
+    return None

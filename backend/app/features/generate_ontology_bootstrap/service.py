@@ -235,3 +235,58 @@ class GenerateOntologyBootstrapService:
     def _normalize_phrase(self, value: str) -> str:
         cleaned = str(value).strip().lower().replace("__", "_")
         return cleaned.strip("_")
+
+
+# ── Module-level static API ───────────────────────────────────────────────
+
+
+def get_job(job_id: str):
+    """Static get_job: reads generated artifact files."""
+    from datetime import datetime, timezone
+    from app.core.io_utils import ensure_directory, read_json
+    from app.core.paths import ARTIFACTS_DIR
+    from app.features.generate_ontology_bootstrap.schemas import (
+        GenerateOntologyBootstrapJobResponse,
+        OntologyBootstrapSummary,
+    )
+    from app.core.artifact_store import get_artifact_store
+
+    data = get_artifact_store().load_by_job_id(job_id)
+    if data is not None:
+        return GenerateOntologyBootstrapJobResponse.model_validate(data)
+    jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_ontology_bootstrap")
+    job_file = jobs_dir / job_id / "ontology_bootstrap.json"
+    if not job_file.exists():
+        return None
+    payload = read_json(job_file, default={})
+    selection_report_file = job_file.parent / "bootstrap_selection_report.json"
+    selection_report = read_json(selection_report_file, default={})
+    summary_data = payload.get("summary", {})
+    base_ontology = payload.get("base_ontology", {})
+    return GenerateOntologyBootstrapJobResponse(
+        job_id=summary_data.get("job_id", job_id),
+        status="completed",
+        base_ontology_id=base_ontology.get("base_ontology_id", summary_data.get("base_ontology_id", "")),
+        onboarding_job_id=summary_data.get("onboarding_job_id", ""),
+        selected_gold_contract_ids=payload.get("selected_gold_contract_ids", []),
+        created_at=datetime.now(timezone.utc),
+        completed_at=datetime.now(timezone.utc),
+        artifact_directory=str(job_file.parent),
+        ontology_bootstrap_path=str(job_file),
+        ontology_bootstrap_prolog_path=str(job_file.parent / "ontology_bootstrap.pl"),
+        selection_report_path=str(selection_report_file),
+        selection_strategy=summary_data.get("selection_strategy", "coverage_and_diversity"),
+        base_ontology_name=base_ontology.get("name", base_ontology.get("base_ontology_id", "")),
+        candidates=payload.get("selected_candidates", []),
+        frozen_tbox_predicates=payload.get("frozen_tbox_predicates", []),
+        ontology_bootstrap_payload=payload,
+        ontology_bootstrap_prolog_content="",
+        summary=OntologyBootstrapSummary(
+            bootstrap_id=summary_data.get("bootstrap_id", job_id),
+            base_ontology_id=base_ontology.get("base_ontology_id", ""),
+            selected_gold_contract_ids=payload.get("selected_gold_contract_ids", []),
+            allowed_metadata_keys=payload.get("allowed_metadata_keys", []),
+            allowed_fact_types=payload.get("allowed_fact_types", []),
+        ),
+        notes=payload.get("notes", []),
+    )

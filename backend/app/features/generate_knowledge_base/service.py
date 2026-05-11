@@ -244,3 +244,40 @@ class GenerateKnowledgeBaseService:
         normalized_value = unicodedata.normalize("NFKD", value)
         ascii_like = "".join(character for character in normalized_value if not unicodedata.combining(character))
         return "".join(character.lower() if character.isalnum() else " " for character in ascii_like)
+
+
+def get_job(job_id: str):
+    from datetime import datetime, timezone
+    from app.core.artifact_store import get_artifact_store
+    from app.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
+    from app.features.knowledge_base.schemas import KnowledgeBaseManifest
+
+    data = get_artifact_store().load_by_job_id(job_id)
+    if data is not None:
+        return GenerateKnowledgeBaseJobResponse.model_validate(data)
+    # KB artifact lives at artifacts/knowledge_base/<job_id>/knowledge_base.json
+    kb_file = ARTIFACTS_DIR / "knowledge_base" / job_id / "knowledge_base.json"
+    payload = read_json(kb_file, default=None)
+    if payload is None:
+        return None
+    manifest_data = payload.get("manifest", {})
+    return GenerateKnowledgeBaseJobResponse(
+        job_id=manifest_data.get("knowledge_base_id", job_id),
+        status="completed",
+        onboarding_job_id=manifest_data.get("onboarding_job_id", ""),
+        semantic_bridge_job_id=manifest_data.get("semantic_bridge_job_id", ""),
+        semantic_requirements_job_id=manifest_data.get("semantic_requirements_job_id", ""),
+        created_at=datetime.now(timezone.utc),
+        completed_at=datetime.now(timezone.utc),
+        artifact_directory=str(kb_file.parent),
+        knowledge_base_id=manifest_data.get("knowledge_base_id", job_id),
+        knowledge_base_path=str(kb_file),
+        contract_count=len(payload.get("contracts", [])),
+        criterion_count=len(payload.get("criteria", [])),
+        evidence_count=len(payload.get("evidences", [])),
+        manifest=KnowledgeBaseManifest.model_validate(manifest_data),
+        contracts=payload.get("contracts", []),
+        criteria=payload.get("criteria", []),
+        evidences=payload.get("evidences", []),
+        notes=payload.get("notes", []),
+    )

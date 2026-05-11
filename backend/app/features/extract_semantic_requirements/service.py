@@ -43,3 +43,12 @@ class ExtractSemanticRequirementsService:
                         formal_context_summary=payload.get("formal_context_summary", {}),
                     )
         return None
+
+
+# ── Module-level static API ───────────────────────────────────────────────
+
+
+def get_job(job_id: str):
+    """Static get_job shim used by the KOA pipeline jobs."""
+    from app.factories import get_extract_semantic_requirements_service
+    return get_extract_semantic_requirements_service().get_job(job_id)

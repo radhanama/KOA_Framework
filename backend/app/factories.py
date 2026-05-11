@@ -153,6 +153,12 @@ def get_v2_answer_pipeline_service() -> V2AnswerPipelineService:
 # ---------------------------------------------------------------------------
 
 @lru_cache
+def get_generate_knowledge_base_service():
+    from app.features.generate_knowledge_base.service import GenerateKnowledgeBaseService
+    return GenerateKnowledgeBaseService()
+
+
+@lru_cache
 def get_extract_semantic_requirements_service():
     from app.features.extract_semantic_requirements.service import ExtractSemanticRequirementsService
     return ExtractSemanticRequirementsService()

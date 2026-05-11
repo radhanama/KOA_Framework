@@ -415,3 +415,8 @@ class GenerateSemanticGroundService:
         normalized_value = unicodedata.normalize("NFKD", value)
         ascii_like = "".join(character for character in normalized_value if not unicodedata.combining(character))
         return "".join(character.lower() if character.isalnum() else " " for character in ascii_like)
+
+
+def get_job(job_id: str):
+    from app.factories import get_generate_semantic_ground_service
+    return get_generate_semantic_ground_service().get_job(job_id)

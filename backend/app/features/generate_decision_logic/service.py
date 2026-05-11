@@ -18,10 +18,37 @@ def get_job(job_id: str) -> GenerateDecisionLogicJobResponse | None:
     data = get_artifact_store().load_by_job_id(job_id)
     if data is not None:
         return GenerateDecisionLogicJobResponse.model_validate(data)
-    payload = read_json(JOBS_DIR / job_id / "job.json", default=None)
-    if payload is None:
-        return None
-    return GenerateDecisionLogicJobResponse.model_validate(payload)
+    for filename in ("decision_logic.json", "job.json"):
+        payload = read_json(JOBS_DIR / job_id / filename, default=None)
+        if payload is None:
+            continue
+        try:
+            return GenerateDecisionLogicJobResponse.model_validate(payload)
+        except Exception:
+            from datetime import datetime, timezone
+            return GenerateDecisionLogicJobResponse(
+                job_id=payload.get("job_id", job_id),
+                status="completed",
+                session_id=payload.get("session_id", ""),
+                user_intent_job_id=payload.get("user_intent_job_id", ""),
+                base_ontology_id=payload.get("base_ontology_id"),
+                created_at=datetime.now(timezone.utc),
+                completed_at=datetime.now(timezone.utc),
+                artifact_directory=str((JOBS_DIR / job_id).resolve()),
+                decision_logic_path=str(JOBS_DIR / job_id / "decision_logic.json"),
+                concept_count=len(payload.get("concepts", [])),
+                criterion_count=len(payload.get("decision_criteria", [])),
+                rule_count=len(payload.get("decision_rules", [])),
+                decision_logic_summary="",
+                concepts=payload.get("concepts", []),
+                entities=payload.get("entities", []),
+                relations=payload.get("relations", []),
+                constraints=payload.get("constraints", []),
+                decision_criteria=payload.get("decision_criteria", []),
+                decision_rules=payload.get("decision_rules", []),
+                notes=payload.get("notes", []),
+            )
+    return None
 
 
 def build_rules(

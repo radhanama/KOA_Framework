@@ -36,3 +36,8 @@ class GenerateSemanticBridgeService:
                         heuristic_notes=payload.get("heuristic_notes", []),
                     )
         return None
+
+
+def get_job(job_id: str):
+    from app.factories import get_generate_semantic_bridge_service
+    return get_generate_semantic_bridge_service().get_job(job_id)

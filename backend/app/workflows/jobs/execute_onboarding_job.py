@@ -289,6 +289,9 @@ class ExecuteOnboardingJob(PipelineJob):
         if self.artifact_prefix == "execute_onboarding_governed":
             box.set_ref("governed_onboarding_job_id", response.job_id)
             box.set_ref("onboarding_job_id", response.job_id)
+        # Persist a flat job.json so GET endpoints can rebuild the response
+        # without depending on the artifact_store backing.
+        write_json(job_dir / "job.json", response.model_dump(mode="json"))
         box.set_artifact(f"{self.artifact_prefix}.response", response)
         box.set_artifact(f"{self.artifact_prefix}.job_id", response.job_id)
         box.set_artifact(f"{self.artifact_prefix}.contracts", response.contracts)

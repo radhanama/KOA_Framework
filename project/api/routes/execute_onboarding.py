@@ -1,23 +1,19 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 
-from project.api.dependencies import get_execute_onboarding_job
+from app.features.execute_onboarding import service as execute_onboarding_service
 from app.features.execute_onboarding.schemas import (
     OnboardingContractDetailResponse,
     OnboardingJobResponse,
 )
 from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.workflows.jobs.execute_onboarding_job import ExecuteOnboardingJob
 
 
 router = APIRouter(prefix="/api/execute_onboarding", tags=["execute_onboarding"])
 
 
 @router.get("/jobs/{job_id}", response_model=OnboardingJobResponse)
-def get_onboarding_job(
-    job_id: str,
-    job: ExecuteOnboardingJob = Depends(get_execute_onboarding_job),
-) -> OnboardingJobResponse:
-    result = job.get_job(job_id)
+def get_onboarding_job(job_id: str) -> OnboardingJobResponse:
+    result = execute_onboarding_service.get_job(job_id)
     if result is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -27,12 +23,8 @@ def get_onboarding_job(
 
 
 @router.get("/jobs/{job_id}/contracts/{contract_id}", response_model=ContractModelArtifact)
-def get_onboarding_contract(
-    job_id: str,
-    contract_id: str,
-    job: ExecuteOnboardingJob = Depends(get_execute_onboarding_job),
-) -> ContractModelArtifact:
-    contract = job.get_contract(job_id, contract_id)
+def get_onboarding_contract(job_id: str, contract_id: str) -> ContractModelArtifact:
+    contract = execute_onboarding_service.get_contract(job_id, contract_id)
     if contract is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -45,12 +37,9 @@ def get_onboarding_contract(
     "/jobs/{job_id}/contracts/{contract_id}/detail",
     response_model=OnboardingContractDetailResponse,
 )
-def get_onboarding_contract_detail(
-    job_id: str,
-    contract_id: str,
-    job: ExecuteOnboardingJob = Depends(get_execute_onboarding_job),
-) -> OnboardingContractDetailResponse:
-    detail = job.get_contract_detail(job_id, contract_id)
+def get_onboarding_contract_detail(job_id: str, contract_id: str) -> OnboardingContractDetailResponse:
+    from app.factories import get_execute_onboarding_job
+    detail = get_execute_onboarding_job().get_contract_detail(job_id, contract_id)
     if detail is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -20,10 +20,31 @@ def get_job(job_id: str) -> ClarificationCycleJobResponse | None:
     data = get_artifact_store().load_by_job_id(job_id)
     if data is not None:
         return ClarificationCycleJobResponse.model_validate(data)
-    payload = read_json(JOBS_DIR / job_id / "job.json", default=None)
-    if payload is None:
-        return None
-    return ClarificationCycleJobResponse.model_validate(payload)
+    for filename in ("clarification_cycle.json", "job.json"):
+        job_file = JOBS_DIR / job_id / filename
+        payload = read_json(job_file, default=None)
+        if payload is None:
+            continue
+        try:
+            return ClarificationCycleJobResponse.model_validate(payload)
+        except Exception:
+            from datetime import datetime, timezone
+            return ClarificationCycleJobResponse(
+                job_id=payload.get("job_id", job_id),
+                status="completed",
+                session_id=payload.get("session_id", ""),
+                semantic_requirements_job_id=payload.get("semantic_requirements_job_id", ""),
+                semantic_ground_job_id=payload.get("semantic_ground_job_id", ""),
+                created_at=datetime.now(timezone.utc),
+                completed_at=datetime.now(timezone.utc),
+                artifact_directory=str(job_file.parent),
+                clarification_cycle_path=str(job_file),
+                prompt_count=len(payload.get("prompts", [])),
+                resolved_prompt_count=sum(1 for p in payload.get("prompts", []) if p.get("status") == "resolved"),
+                prompts=payload.get("prompts", []),
+                notes=payload.get("notes", []),
+            )
+    return None
 
 
 def to_prompt(

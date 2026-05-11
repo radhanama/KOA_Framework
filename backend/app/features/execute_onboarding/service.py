@@ -704,3 +704,13 @@ class ExecuteOnboardingService:
 
 
 
+
+
+def get_job(job_id: str):
+    from app.factories import get_execute_onboarding_service
+    return get_execute_onboarding_service().get_job(job_id)
+
+
+def get_contract(job_id: str, contract_id: str):
+    from app.factories import get_execute_onboarding_service
+    return get_execute_onboarding_service().get_contract(job_id, contract_id)
