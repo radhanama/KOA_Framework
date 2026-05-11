@@ -17,6 +17,7 @@ from app.features.generate_semantic_ground.schemas import (
     SemanticGroundLink,
 )
 from app.features.generate_semantic_ground.service import GenerateSemanticGroundService
+from app.features.knowledge_base.schemas import KnowledgeBaseDocument
 from app.features.user_information_needs.service import UserInformationNeedsService
 from app.workflows.pipeline import PipelineBox, PipelineJob
 
@@ -245,34 +246,71 @@ class GenerateSemanticGroundJob(PipelineJob):
         from app.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
         from app.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
 
+        def _load_json_artifact(base_dir: Path, job_id: str, preferred_names: tuple[str, ...]) -> dict | None:
+            data = get_artifact_store().load_by_job_id(job_id)
+            if data is not None:
+                return data
+            job_dir = base_dir / job_id
+            for filename in preferred_names:
+                candidate = job_dir / filename
+                if candidate.exists():
+                    return read_json(candidate, {})
+            return None
+
         store = get_artifact_store()
 
-        data = store.load_by_job_id(request.semantic_requirements_job_id)
+        data = _load_json_artifact(
+            ARTIFACTS_DIR / "extract_semantic_requirements",
+            request.semantic_requirements_job_id,
+            ("semantic_requirements.json", "job.json"),
+        )
         if data is not None:
             sem_resp = SemanticRequirementsJobResponse.model_validate(data)
         else:
-            sem_path = ARTIFACTS_DIR / "extract_semantic_requirements" / request.semantic_requirements_job_id / "job.json"
-            if not sem_path.exists():
-                raise ValueError(f"Semantic requirements job '{request.semantic_requirements_job_id}' not found.")
-            sem_resp = SemanticRequirementsJobResponse.model_validate(read_json(sem_path, {}))
+            raise ValueError(f"Semantic requirements job '{request.semantic_requirements_job_id}' not found.")
 
-        data = store.load_by_job_id(request.semantic_bridge_job_id)
+        data = _load_json_artifact(
+            ARTIFACTS_DIR / "generate_semantic_bridge",
+            request.semantic_bridge_job_id,
+            ("semantic_bridge.json", "job.json"),
+        )
         if data is not None:
             bridge_resp = SemanticBridgeJobResponse.model_validate(data)
         else:
-            bridge_path = ARTIFACTS_DIR / "generate_semantic_bridge" / request.semantic_bridge_job_id / "job.json"
-            if not bridge_path.exists():
-                raise ValueError(f"Semantic bridge job '{request.semantic_bridge_job_id}' not found.")
-            bridge_resp = SemanticBridgeJobResponse.model_validate(read_json(bridge_path, {}))
+            raise ValueError(f"Semantic bridge job '{request.semantic_bridge_job_id}' not found.")
 
-        data = store.load_by_job_id(request.knowledge_base_id)
+        data = _load_json_artifact(
+            ARTIFACTS_DIR / "generate_knowledge_base",
+            request.knowledge_base_id,
+            ("job.json",),
+        )
         if data is not None:
             kb_resp = GenerateKnowledgeBaseJobResponse.model_validate(data)
         else:
-            kb_path = ARTIFACTS_DIR / "generate_knowledge_base" / request.knowledge_base_id / "job.json"
+            kb_path = ARTIFACTS_DIR / "knowledge_base" / request.knowledge_base_id / "knowledge_base.json"
             if not kb_path.exists():
                 raise ValueError(f"Knowledge base '{request.knowledge_base_id}' not found.")
-            kb_resp = GenerateKnowledgeBaseJobResponse.model_validate(read_json(kb_path, {}))
+            kb_doc = KnowledgeBaseDocument.model_validate(read_json(kb_path, {}))
+            kb_resp = GenerateKnowledgeBaseJobResponse(
+                job_id=request.knowledge_base_id,
+                status="completed",
+                onboarding_job_id=kb_doc.manifest.onboarding_job_id,
+                semantic_bridge_job_id=kb_doc.manifest.semantic_bridge_job_id,
+                semantic_requirements_job_id=kb_doc.manifest.semantic_requirements_job_id,
+                created_at=kb_doc.manifest.created_at,
+                completed_at=kb_doc.manifest.created_at,
+                artifact_directory=kb_doc.manifest.artifact_directory,
+                knowledge_base_id=kb_doc.manifest.knowledge_base_id,
+                knowledge_base_path=kb_doc.manifest.knowledge_base_path,
+                contract_count=kb_doc.manifest.contract_count,
+                criterion_count=kb_doc.manifest.criterion_count,
+                evidence_count=kb_doc.manifest.evidence_count,
+                manifest=kb_doc.manifest,
+                contracts=kb_doc.contracts,
+                criteria=kb_doc.criteria,
+                evidences=kb_doc.evidences,
+                notes=kb_doc.notes,
+            )
         box = PipelineBox()
         box.session_id = request.session_id
         box.set_artifact("extract_semantic_requirements.response", sem_resp)
@@ -293,7 +331,8 @@ class GenerateSemanticGroundJob(PipelineJob):
         data = get_artifact_store().load_by_job_id(job_id)
         if data is not None:
             return GenerateSemanticGroundJobResponse.model_validate(data)
-        path = self.jobs_dir / job_id / "job.json"
-        if not path.exists():
-            return None
-        return GenerateSemanticGroundJobResponse.model_validate(read_json(path, {}))
+        for filename in ("semantic_ground.json", "job.json"):
+            path = self.jobs_dir / job_id / filename
+            if path.exists():
+                return GenerateSemanticGroundJobResponse.model_validate(read_json(path, {}))
+        return None

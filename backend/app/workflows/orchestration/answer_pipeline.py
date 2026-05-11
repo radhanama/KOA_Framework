@@ -1,10 +1,6 @@
 from __future__ import annotations
 
-from app.features.domain_policy.service import DomainPolicyService
 from app.features.generate_answers.schemas import GenerateAnswersJobResponse
-from app.features.generate_answers.service import GenerateAnswersService
-from app.features.generate_competency_questions.service import GenerateCompetencyQuestionsService
-from app.features.user_information_needs.service import UserInformationNeedsService
 from app.workflows.jobs import (
     GenerateAnswersJob,
     GenerateCompetencyQuestionsJob,
@@ -17,17 +13,8 @@ from app.workflows.pipeline import PipelineBox, PipelineRunResult
 class V2AnswerPipelineService:
     """Executes competency questions, semantic ground, and answers generation."""
 
-    def __init__(
-        self,
-        generate_competency_questions_service: GenerateCompetencyQuestionsService,
-        generate_answers_service: GenerateAnswersService,
-        user_information_needs_service: UserInformationNeedsService,
-        domain_policy_service: DomainPolicyService,
-    ) -> None:
-        self.generate_competency_questions_service = generate_competency_questions_service
-        self.generate_answers_service = generate_answers_service
-        self.user_information_needs_service = user_information_needs_service
-        self.domain_policy_service = domain_policy_service
+    def __init__(self) -> None:  # noqa: D401 - empty by design
+        """No dependencies — services are accessed through static factories."""
 
     def run(self, box: PipelineBox) -> tuple[PipelineBox, PipelineRunResult]:
         runner = EricLeaoPipelineFactory.create_runner(

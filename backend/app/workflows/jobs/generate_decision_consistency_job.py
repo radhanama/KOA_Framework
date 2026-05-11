@@ -12,10 +12,14 @@ from app.features.generate_decision_consistency.schemas import (
     GenerateDecisionConsistencyJobResponse,
     GenerateDecisionConsistencyRequest,
 )
-from app.features.generate_decision_consistency.service import GenerateDecisionConsistencyService
+from app.features.generate_decision_consistency import service as generate_decision_consistency_service
 from app.features.generate_decision_explanations.schemas import GenerateDecisionExplanationsJobResponse
+from app.features.generate_decision_explanations import service as generate_decision_explanations_service
 from app.features.generate_decision_list.schemas import GenerateDecisionListJobResponse
+from app.features.generate_decision_list import service as generate_decision_list_service
 from app.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
+from app.features.generate_semantic_ground import service as generate_semantic_ground_service
+from app.features.extract_user_intent import service as extract_user_intent_service
 from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
@@ -23,11 +27,6 @@ class GenerateDecisionConsistencyJob(PipelineJob):
     def __init__(self) -> None:
         super().__init__("generate_decision_consistency")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_decision_consistency")
-
-    @property
-    def service(self) -> GenerateDecisionConsistencyService:
-        from app.factories import get_generate_decision_consistency_service
-        return get_generate_decision_consistency_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(
@@ -144,7 +143,7 @@ class GenerateDecisionConsistencyJob(PipelineJob):
         else:
             overall_status = "partially_consistent"
 
-        koa_result_summary = self.service._build_summary(
+        koa_result_summary = generate_decision_consistency_service.build_summary(
             recommended_item=recommended_item,
             recommended_consistency=recommended_consistency,
             semantic_ground_job=semantic_ground_job,
@@ -228,7 +227,7 @@ class GenerateDecisionConsistencyJob(PipelineJob):
         if data is not None:
             intent_resp = GenerateUserIntentJobResponse.model_validate(data)
         else:
-            intent_resp = self.service.extract_user_intent_service.get_job(request.user_intent_job_id)
+            intent_resp = extract_user_intent_service.get_job(request.user_intent_job_id)
             if intent_resp is None:
                 raise ValueError(f"User intent job '{request.user_intent_job_id}' was not found.")
 
@@ -236,7 +235,7 @@ class GenerateDecisionConsistencyJob(PipelineJob):
         if data is not None:
             list_resp = GenerateDecisionListJobResponse.model_validate(data)
         else:
-            list_resp = self.service.generate_decision_list_service.get_job(request.decision_list_job_id)
+            list_resp = generate_decision_list_service.get_job(request.decision_list_job_id)
             if list_resp is None:
                 raise ValueError(f"Decision list job '{request.decision_list_job_id}' was not found.")
 
@@ -244,7 +243,7 @@ class GenerateDecisionConsistencyJob(PipelineJob):
         if data is not None:
             explanations_resp = GenerateDecisionExplanationsJobResponse.model_validate(data)
         else:
-            explanations_resp = self.service.generate_decision_explanations_service.get_job(
+            explanations_resp = generate_decision_explanations_service.get_job(
                 request.decision_explanations_job_id
             )
             if explanations_resp is None:
@@ -254,7 +253,7 @@ class GenerateDecisionConsistencyJob(PipelineJob):
         if data is not None:
             ground_resp = GenerateSemanticGroundJobResponse.model_validate(data)
         else:
-            ground_resp = self.service.generate_semantic_ground_service.get_job(request.semantic_ground_job_id)
+            ground_resp = generate_semantic_ground_service.get_job(request.semantic_ground_job_id)
             if ground_resp is None:
                 raise ValueError(f"Semantic ground job '{request.semantic_ground_job_id}' was not found.")
 

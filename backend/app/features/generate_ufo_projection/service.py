@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from app.core.io_utils import ensure_directory, read_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
@@ -20,10 +22,34 @@ class GenerateUfoProjectionService:
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_ufo_projection")
 
     def get_job(self, job_id: str) -> GenerateUfoProjectionJobResponse | None:
-        payload = read_json(self.jobs_dir / job_id / "job.json", default=None)
-        if payload is None:
-            return None
-        return GenerateUfoProjectionJobResponse.model_validate(payload)
+        for filename in ("ufo_projection.json", "job.json"):
+            job_file = self.jobs_dir / job_id / filename
+            payload = read_json(job_file, default=None)
+            if payload is None:
+                continue
+            try:
+                return GenerateUfoProjectionJobResponse.model_validate(payload)
+            except Exception:
+                return GenerateUfoProjectionJobResponse(
+                    job_id=payload.get("job_id", job_id),
+                    status="completed",
+                    onboarding_job_id=payload["onboarding_job_id"],
+                    ontology_bootstrap_job_id=payload["ontology_bootstrap_job_id"],
+                    base_ontology_id=payload.get("base_ontology_id", "ufo_service_contract_v2"),
+                    created_at=datetime.now(timezone.utc),
+                    completed_at=datetime.now(timezone.utc),
+                    artifact_directory=str(job_file.parent),
+                    ufo_projection_path=str(job_file),
+                    ufo_projection_prolog_path=str(job_file.parent / "ufo_projection.pl"),
+                    mapping_report_path=str(job_file.parent / "ufo_mapping_report.json"),
+                    entity_count=len(payload.get("entities", [])),
+                    entities=payload.get("entities", []),
+                    relations=payload.get("relations", []),
+                    mapping_report=payload.get("mapping_report", payload),
+                    ufo_projection_prolog_content=payload.get("ufo_projection_prolog_content", ""),
+                    notes=payload.get("notes", []),
+                )
+        return None
 
     def project_contract(
         self,

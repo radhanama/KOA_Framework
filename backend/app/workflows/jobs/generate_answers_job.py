@@ -12,19 +12,32 @@ from app.features.generate_answers.schemas import (
     GenerateAnswersJobResponse,
     GenerateAnswersRequest,
 )
-from app.features.generate_answers.service import GenerateAnswersService
+from app.features.generate_answers import service as generate_answers_service
+from app.features.generate_competency_questions import service as generate_competency_questions_service
+from app.features.generate_semantic_bridge import service as generate_semantic_bridge_service
+from app.features.generate_semantic_ground import service as generate_semantic_ground_service
 from app.workflows.pipeline import PipelineBox, PipelineJob
+
+
+def _knowledge_base():
+    from app.factories import get_knowledge_base_service
+    return get_knowledge_base_service()
+
+
+def _user_info():
+    from app.factories import get_user_information_needs_service
+    return get_user_information_needs_service()
+
+
+def _answer_enhancer():
+    from app.factories import get_answer_enhancer_service
+    return get_answer_enhancer_service()
 
 
 class GenerateAnswersJob(PipelineJob):
     def __init__(self) -> None:
         super().__init__("generate_answers")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_answers")
-
-    @property
-    def service(self) -> GenerateAnswersService:
-        from app.factories import get_generate_answers_service
-        return get_generate_answers_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(
@@ -53,35 +66,35 @@ class GenerateAnswersJob(PipelineJob):
             else None
         )
 
-        knowledge_base = self.service.knowledge_base_service.get_knowledge_base(knowledge_base_id)
+        knowledge_base = _knowledge_base().get_knowledge_base(knowledge_base_id)
         if knowledge_base is None:
             raise ValueError(f"Knowledge base '{knowledge_base_id}' was not found.")
         manifest = knowledge_base.manifest
 
-        competency_job = self.service.competency_questions_service.get_job(competency_questions_job_id)
+        competency_job = generate_competency_questions_service.get_job(competency_questions_job_id)
         if competency_job is None:
             raise ValueError(
                 f"Competency questions job '{competency_questions_job_id}' was not found."
             )
 
-        session = self.service.user_information_needs_service.get_session(session_id)
+        session = _user_info().get_session(session_id)
         if session is None:
             raise ValueError(f"Session '{session_id}' was not found.")
 
-        internal_session = self.service.user_information_needs_service.get_internal_session(session_id)
-        bridge_job = self.service.generate_semantic_bridge_service.get_job(manifest.semantic_bridge_job_id)
+        internal_session = _user_info().get_internal_session(session_id)
+        bridge_job = generate_semantic_bridge_service.get_job(manifest.semantic_bridge_job_id)
         if bridge_job is None:
             raise ValueError(
                 f"Semantic bridge job '{manifest.semantic_bridge_job_id}' was not found."
             )
 
         semantic_ground_job = (
-            self.service.generate_semantic_ground_service.get_job(semantic_ground_job_id)
+            generate_semantic_ground_service.get_job(semantic_ground_job_id)
             if semantic_ground_job_id
             else None
         )
 
-        answers = self.service._build_answers(
+        answers = generate_answers_service.build_answers(
             questions=competency_job.questions,
             knowledge_base=knowledge_base,
             onboarding_job_id=manifest.onboarding_job_id,
@@ -112,7 +125,7 @@ class GenerateAnswersJob(PipelineJob):
         llm_notes: list[str] = []
 
         if llm_enhancement_requested:
-            enhancement_result = self.service.answer_enhancer_service.enrich_answers(
+            enhancement_result = _answer_enhancer().enrich_answers(
                 job_id=job_id,
                 output_path=enhancement_artifact_path,
                 answers_job_id=job_id,
@@ -127,7 +140,7 @@ class GenerateAnswersJob(PipelineJob):
                     "case_name": session.case_name,
                     "user_information_needs": session.user_information_needs,
                 },
-                answers=[self.service._serialize_answer_for_enhancer(answer) for answer in answers],
+                answers=[generate_answers_service.serialize_answer_for_enhancer(answer) for answer in answers],
                 bridge_context={
                     "criteria": [
                         {

@@ -12,22 +12,29 @@ from app.features.epistemic_clarification_cycle.schemas import (
     ClarificationCycleRequest,
     ClarificationPrompt,
 )
-from app.features.epistemic_clarification_cycle.service import EpistemicClarificationCycleService
+from app.features.epistemic_clarification_cycle import service as epistemic_clarification_cycle_service
+from app.features.extract_semantic_requirements import service as extract_semantic_requirements_service
+from app.features.generate_semantic_ground import service as generate_semantic_ground_service
 from app.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
 from app.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
 from app.features.user_information_needs.schemas import ClarificationCommitmentCreateRequest
 from app.workflows.pipeline import PipelineBox, PipelineJob
 
 
+def _user_info():
+    from app.factories import get_user_information_needs_service
+    return get_user_information_needs_service()
+
+
+def _domain_policy():
+    from app.factories import get_domain_policy_service
+    return get_domain_policy_service()
+
+
 class EpistemicClarificationCycleJob(PipelineJob):
     def __init__(self) -> None:
         super().__init__("epistemic_clarification_cycle")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "epistemic_clarification_cycle")
-
-    @property
-    def service(self) -> EpistemicClarificationCycleService:
-        from app.factories import get_epistemic_clarification_cycle_service
-        return get_epistemic_clarification_cycle_service()
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(
@@ -39,7 +46,7 @@ class EpistemicClarificationCycleJob(PipelineJob):
     def execute(self, box: PipelineBox) -> PipelineBox:
         session_id = box.session_id or ""
 
-        session = self.service.user_information_needs_service.get_internal_session(session_id)
+        session = _user_info().get_internal_session(session_id)
         if session is None:
             raise ValueError(f"Session '{session_id}' was not found.")
 
@@ -61,12 +68,12 @@ class EpistemicClarificationCycleJob(PipelineJob):
         for ambiguity in requirements_payload.get("ambiguities", []):
             question = str(ambiguity.get("question", "")).strip()
             commitment = commitments_by_question.get(question)
-            llm_resolution = self.service._attempt_llm_ambiguity_resolution(
+            llm_resolution = epistemic_clarification_cycle_service.attempt_llm_ambiguity_resolution(
                 session=session,
                 ambiguity=ambiguity,
             )
             if llm_resolution is not None and commitment is None:
-                session_state = self.service.user_information_needs_service.save_clarification_commitment(
+                session_state = _user_info().save_clarification_commitment(
                     ClarificationCommitmentCreateRequest(
                         session_id=session.session_id,
                         category=str(ambiguity.get("category", "semantic_ambiguity")),
@@ -102,7 +109,7 @@ class EpistemicClarificationCycleJob(PipelineJob):
                 )
                 commitments_by_question[question] = commitment
 
-            prompt = self.service._to_prompt(
+            prompt = epistemic_clarification_cycle_service.to_prompt(
                 ambiguity,
                 source_stage="semantic_unpacking",
                 commitments_by_question=commitments_by_question,
@@ -116,7 +123,7 @@ class EpistemicClarificationCycleJob(PipelineJob):
             prompts.append(prompt)
 
         for ambiguity in ground_job.ambiguities:
-            prompt = self.service._to_prompt(
+            prompt = epistemic_clarification_cycle_service.to_prompt(
                 ambiguity.model_dump(mode="json"),
                 source_stage=ambiguity.source_stage,
                 commitments_by_question=commitments_by_question,
@@ -131,7 +138,7 @@ class EpistemicClarificationCycleJob(PipelineJob):
             if any(existing.question == gap.suggested_question for existing in prompts):
                 continue
             resolution = (
-                self.service.domain_policy_service.build_resolution(
+                _domain_policy().build_resolution(
                     policy_key=gap.policy_key or "ad_hoc_resolution",
                     selected_option=gap.recommended_option or (gap.suggested_options[0] if gap.suggested_options else "review_required"),
                     affected_stages=gap.affected_stages,
@@ -142,14 +149,14 @@ class EpistemicClarificationCycleJob(PipelineJob):
                 else None
             )
             commitment = commitments_by_question.get(gap.suggested_question)
-            llm_resolution = self.service._attempt_llm_resolution(
+            llm_resolution = epistemic_clarification_cycle_service.attempt_llm_resolution(
                 session=session,
                 gap=gap,
                 resolution=resolution,
             )
             if llm_resolution is not None:
                 if commitment is None:
-                    session_state = self.service.user_information_needs_service.save_clarification_commitment(
+                    session_state = _user_info().save_clarification_commitment(
                         ClarificationCommitmentCreateRequest(
                             session_id=session.session_id,
                             category=gap.gap_type,
@@ -274,7 +281,7 @@ class EpistemicClarificationCycleJob(PipelineJob):
         if data is not None:
             req_resp = SemanticRequirementsJobResponse.model_validate(data)
         else:
-            req_resp = self.service.extract_semantic_requirements_service.get_job(
+            req_resp = extract_semantic_requirements_service.get_job(
                 request.semantic_requirements_job_id
             )
             if req_resp is None:
@@ -284,7 +291,7 @@ class EpistemicClarificationCycleJob(PipelineJob):
         if data is not None:
             ground_resp = GenerateSemanticGroundJobResponse.model_validate(data)
         else:
-            ground_resp = self.service.generate_semantic_ground_service.get_job(
+            ground_resp = generate_semantic_ground_service.get_job(
                 request.semantic_ground_job_id
             )
             if ground_resp is None:

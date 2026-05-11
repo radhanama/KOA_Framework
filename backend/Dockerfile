@@ -4,8 +4,6 @@ WORKDIR /app
 
 COPY backend/pyproject.toml ./pyproject.toml
 COPY backend/app ./app
-COPY backend/scripts ./scripts
-COPY backend/vendor ./vendor
 COPY project ./project
 
 ENV PYTHONPATH=/app:/app/project

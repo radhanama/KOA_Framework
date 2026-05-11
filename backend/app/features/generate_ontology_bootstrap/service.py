@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from pathlib import Path
 import re
 
@@ -16,10 +18,37 @@ class GenerateOntologyBootstrapService:
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_ontology_bootstrap")
 
     def get_job(self, job_id: str) -> GenerateOntologyBootstrapJobResponse | None:
-        payload = read_json(self.jobs_dir / job_id / "job.json", default=None)
-        if payload is None:
-            return None
-        return GenerateOntologyBootstrapJobResponse.model_validate(payload)
+        for filename in ("ontology_bootstrap.json", "job.json"):
+            job_file = self.jobs_dir / job_id / filename
+            payload = read_json(job_file, default=None)
+            if payload is None:
+                continue
+            try:
+                return GenerateOntologyBootstrapJobResponse.model_validate(payload)
+            except Exception:
+                summary_payload = payload.get("summary", {})
+                return GenerateOntologyBootstrapJobResponse(
+                    job_id=payload.get("job_id", job_id),
+                    status="completed",
+                    onboarding_job_id=payload["onboarding_job_id"],
+                    base_ontology_id=payload["base_ontology_id"],
+                    selected_gold_contract_ids=payload.get("selected_gold_contract_ids", []),
+                    created_at=datetime.now(timezone.utc),
+                    completed_at=datetime.now(timezone.utc),
+                    artifact_directory=str(job_file.parent),
+                    ontology_bootstrap_path=str(job_file),
+                    ontology_bootstrap_prolog_path=str(job_file.parent / "ontology_bootstrap.pl"),
+                    selection_report_path=str(job_file.parent / "bootstrap_selection_report.json"),
+                    selection_strategy=payload.get("selection_strategy", "coverage_and_diversity"),
+                    base_ontology_name=payload.get("base_ontology_name", payload["base_ontology_id"]),
+                    candidates=payload.get("candidates", []),
+                    frozen_tbox_predicates=payload.get("frozen_tbox_predicates", []),
+                    ontology_bootstrap_payload=payload.get("ontology_bootstrap_payload", payload),
+                    ontology_bootstrap_prolog_content=payload.get("ontology_bootstrap_prolog_content", ""),
+                    summary=summary_payload,
+                    notes=payload.get("notes", []),
+                )
+        return None
 
     def _rank_contracts(self, models: list[ContractModelArtifact]) -> list[GoldContractCandidate]:
         scored: list[GoldContractCandidate] = []

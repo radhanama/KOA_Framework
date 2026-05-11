@@ -11,8 +11,14 @@ from app.features.generate_competency_questions.schemas import (
     GenerateCompetencyQuestionsJobResponse,
     GenerateCompetencyQuestionsRequest,
 )
-from app.features.generate_competency_questions.service import GenerateCompetencyQuestionsService
+from app.features.generate_competency_questions import service as generate_competency_questions_service
+from app.features.extract_semantic_requirements import service as extract_semantic_requirements_service
 from app.workflows.pipeline import PipelineBox, PipelineJob
+
+
+def _knowledge_base():
+    from app.factories import get_knowledge_base_service
+    return get_knowledge_base_service()
 
 
 class GenerateCompetencyQuestionsJob(PipelineJob):
@@ -20,22 +26,17 @@ class GenerateCompetencyQuestionsJob(PipelineJob):
         super().__init__("generate_competency_questions")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_competency_questions")
 
-    @property
-    def service(self) -> GenerateCompetencyQuestionsService:
-        from app.factories import get_generate_competency_questions_service
-        return get_generate_competency_questions_service()
-
     def validate(self, box: PipelineBox) -> bool:
         return bool(box.get_ref("knowledge_base_id"))
 
     def execute(self, box: PipelineBox) -> PipelineBox:
         knowledge_base_id = str(box.get_ref("knowledge_base_id", ""))
-        knowledge_base = self.service.knowledge_base_service.get_knowledge_base(knowledge_base_id)
+        knowledge_base = _knowledge_base().get_knowledge_base(knowledge_base_id)
         if knowledge_base is None:
             raise ValueError(f"Knowledge base '{knowledge_base_id}' was not found.")
 
         manifest = knowledge_base.manifest
-        semantic_requirements_job = self.service.extract_semantic_requirements_service.get_job(
+        semantic_requirements_job = extract_semantic_requirements_service.get_job(
             manifest.semantic_requirements_job_id
         )
         if semantic_requirements_job is None:
@@ -51,7 +52,7 @@ class GenerateCompetencyQuestionsJob(PipelineJob):
             for question in semantic_requirements_payload.get("question_frames", [])
         }
 
-        questions = self.service._build_questions(knowledge_base, question_frames)
+        questions = generate_competency_questions_service.build_questions(knowledge_base, question_frames)
         job_id = str(uuid4())
         job_dir = ensure_directory(self.jobs_dir / job_id)
         competency_questions_path = job_dir / "competency_questions.json"

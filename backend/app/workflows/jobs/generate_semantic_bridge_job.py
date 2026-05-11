@@ -147,7 +147,8 @@ class GenerateSemanticBridgeJob(PipelineJob):
         data = get_artifact_store().load_by_job_id(job_id)
         if data is not None:
             return SemanticBridgeJobResponse.model_validate(data)
-        path = self.jobs_dir / job_id / "job.json"
-        if not path.exists():
-            return None
-        return SemanticBridgeJobResponse.model_validate(read_json(path, {}))
+        for filename in ("semantic_bridge.json", "job.json"):
+            path = self.jobs_dir / job_id / filename
+            if path.exists():
+                return SemanticBridgeJobResponse.model_validate(read_json(path, {}))
+        return None

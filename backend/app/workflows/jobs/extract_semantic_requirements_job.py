@@ -6,11 +6,14 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory
+from app.core.io_utils import ensure_directory, read_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.extract_semantic_requirements.exporters.json_exporter import export_semantic_requirements_json
 from app.features.extract_semantic_requirements.extractor import SemanticRequirementsExtractor
-from app.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
+from app.features.extract_semantic_requirements.schemas import (
+    SemanticRequirementsJobResponse,
+    SemanticRequirementsRequest,
+)
 from app.features.extract_semantic_requirements.validator import validate_semantic_requirements_payload
 from app.features.formal_ontology.service import FormalOntologyService
 from app.features.user_information_needs.service import UserInformationNeedsService
@@ -246,7 +249,7 @@ class ExtractSemanticRequirementsJob(PipelineJob):
             onboarding_path = ARTIFACTS_DIR / "execute_onboarding" / request.onboarding_job_id / "job.json"
             if not onboarding_path.exists():
                 raise ValueError(f"Onboarding job '{request.onboarding_job_id}' not found.")
-            onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path))
+            onboarding_resp = OnboardingJobResponse.model_validate(read_json(onboarding_path, {}))
 
         box = PipelineBox()
         box.session_id = request.session_id
@@ -262,8 +265,10 @@ class ExtractSemanticRequirementsJob(PipelineJob):
             else:
                 bp = ARTIFACTS_DIR / "generate_ontology_bootstrap" / request.ontology_bootstrap_job_id / "job.json"
                 if bp.exists():
-                    box.set_artifact("generate_ontology_bootstrap.response",
-                                     GenerateOntologyBootstrapJobResponse.model_validate(read_json(bp)))
+                    box.set_artifact(
+                        "generate_ontology_bootstrap.response",
+                        GenerateOntologyBootstrapJobResponse.model_validate(read_json(bp, {})),
+                    )
                     box.set_ref("ontology_bootstrap_job_id", request.ontology_bootstrap_job_id)
 
         if request.ufo_projection_job_id:
@@ -275,8 +280,10 @@ class ExtractSemanticRequirementsJob(PipelineJob):
             else:
                 up = ARTIFACTS_DIR / "generate_ufo_projection" / request.ufo_projection_job_id / "job.json"
                 if up.exists():
-                    box.set_artifact("generate_ufo_projection.response",
-                                     GenerateUfoProjectionJobResponse.model_validate(read_json(up)))
+                    box.set_artifact(
+                        "generate_ufo_projection.response",
+                        GenerateUfoProjectionJobResponse.model_validate(read_json(up, {})),
+                    )
                     box.set_ref("ufo_projection_job_id", request.ufo_projection_job_id)
 
         self.execute(box)
@@ -285,12 +292,12 @@ class ExtractSemanticRequirementsJob(PipelineJob):
             raise ValueError("Job did not produce a SemanticRequirementsJobResponse.")
         return response
 
-    def get_job(self, job_id: str) -> "SemanticRequirementsJobResponse | None":
-        from app.core.io_utils import read_json
+    def get_job(self, job_id: str) -> SemanticRequirementsJobResponse | None:
         data = get_artifact_store().load_by_job_id(job_id)
         if data is not None:
             return SemanticRequirementsJobResponse.model_validate(data)
-        path = self.jobs_dir / job_id / "job.json"
-        if not path.exists():
-            return None
-        return SemanticRequirementsJobResponse.model_validate(read_json(path, {}))
+        for filename in ("semantic_requirements.json", "job.json"):
+            path = self.jobs_dir / job_id / filename
+            if path.exists():
+                return SemanticRequirementsJobResponse.model_validate(read_json(path, {}))
+        return None

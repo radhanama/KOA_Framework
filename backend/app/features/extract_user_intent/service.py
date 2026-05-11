@@ -5,10 +5,13 @@ No state, no class. The job calls these functions directly. Anything stateful
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from app.core.artifact_store import get_artifact_store
 from app.core.io_utils import ensure_directory, read_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
+from app.features.extract_user_intent.schemas import UserIntentArtifact
 from app.workflows.koa.service_helpers import normalize_text
 
 
@@ -19,10 +22,32 @@ def get_job(job_id: str) -> GenerateUserIntentJobResponse | None:
     data = get_artifact_store().load_by_job_id(job_id)
     if data is not None:
         return GenerateUserIntentJobResponse.model_validate(data)
-    payload = read_json(JOBS_DIR / job_id / "job.json", default=None)
-    if payload is None:
-        return None
-    return GenerateUserIntentJobResponse.model_validate(payload)
+    for filename in ("user_intent.json", "job.json"):
+        job_file = JOBS_DIR / job_id / filename
+        payload = read_json(job_file, default=None)
+        if payload is None:
+            continue
+        try:
+            return GenerateUserIntentJobResponse.model_validate(payload)
+        except Exception:
+            artifact = UserIntentArtifact.model_validate(payload["user_intent"])
+            return GenerateUserIntentJobResponse(
+                job_id=payload.get("job_id", job_id),
+                status="completed",
+                session_id=payload["session_id"],
+                source_id=payload.get("source_id"),
+                base_ontology_id=payload.get("base_ontology_id"),
+                created_at=datetime.now(timezone.utc),
+                completed_at=datetime.now(timezone.utc),
+                artifact_directory=str(job_file.parent),
+                user_intent_path=str(job_file),
+                information_count=len(artifact.user_informations),
+                question_count=len(artifact.explicit_questions),
+                focus_count=len(artifact.focus_concept_ids),
+                user_intent=artifact,
+                notes=payload.get("notes", []),
+            )
+    return None
 
 
 def classify_information_kind(item: str) -> str:

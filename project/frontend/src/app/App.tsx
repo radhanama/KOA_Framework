@@ -99,10 +99,11 @@ type StepDefinition = {
   automated: boolean;
 };
 
-const PROVIDER_MODEL_OPTIONS: Record<"openai" | "gemini" | "anthropic", string[]> = {
+const PROVIDER_MODEL_OPTIONS: Record<"openai" | "gemini" | "anthropic" | "ollama", string[]> = {
   openai: ["gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano"],
   gemini: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
   anthropic: ["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest", "claude-3-5-haiku-20241022"],
+  ollama: [],
 };
 
 const STEPS: StepDefinition[] = [
@@ -272,7 +273,7 @@ export function App() {
   const [ontologies, setOntologies] = useState<FormalOntologyListResponse["ontologies"]>([]);
   const [baseOntologyId, setBaseOntologyId] = useState("ufo_service_contract_v2");
   const [baseOntologyDocument, setBaseOntologyDocument] = useState<BaseOntologyDocument | null>(null);
-  const [provider, setProvider] = useState<"openai" | "gemini" | "anthropic">("openai");
+  const [provider, setProvider] = useState<"openai" | "gemini" | "anthropic" | "ollama">("openai");
   const [llmModel, setLlmModel] = useState("gpt-5.4");
   const [apiKey, setApiKey] = useState("");
   const [allowUserClarifications, setAllowUserClarifications] = useState(true);
@@ -847,7 +848,7 @@ export function App() {
                   <div className="form-grid">
                     <label className="field">
                       <span className="field-label">Provider</span>
-                      <select className="select" value={provider} onChange={(event) => setProvider(event.target.value as "openai" | "gemini" | "anthropic")}>
+                      <select className="select" value={provider} onChange={(event) => setProvider(event.target.value as "openai" | "gemini" | "anthropic" | "ollama")}>
                         {providers.map((item) => (
                           <option key={item.id} value={item.id}>{item.label}</option>
                         ))}
@@ -855,16 +856,22 @@ export function App() {
                     </label>
                     <label className="field">
                       <span className="field-label">Model</span>
-                      <select className="select" value={llmModel} onChange={(event) => setLlmModel(event.target.value)}>
-                        {PROVIDER_MODEL_OPTIONS[provider].map((model) => (
-                          <option key={model} value={model}>{model}</option>
-                        ))}
-                      </select>
+                      {((PROVIDER_MODEL_OPTIONS[provider] ?? [])?.length ?? 0) > 0 ? (
+                        <select className="select" value={llmModel} onChange={(event) => setLlmModel(event.target.value)}>
+                          {(PROVIDER_MODEL_OPTIONS[provider] ?? []).map((model) => (
+                            <option key={model} value={model}>{model}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input className="input" type="text" value={llmModel} onChange={(event) => setLlmModel(event.target.value)} placeholder={provider === "ollama" ? "Local Ollama (models managed externally)" : "Model"} />
+                      )}
                     </label>
-                    <label className="field">
-                      <span className="field-label">API key</span>
-                      <input className="input" type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Used in LLM-assisted onboarding and Q&A" />
-                    </label>
+                    {provider !== "ollama" ? (
+                      <label className="field">
+                        <span className="field-label">API key</span>
+                        <input className="input" type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Used in LLM-assisted onboarding and Q&A" />
+                      </label>
+                    ) : null}
                     <label className="field">
                       <span className="field-label">Ask the user when needed</span>
                       <div className="checkbox-row">

@@ -1,6 +1,8 @@
 """Static helpers for the generate_decision_list feature."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from app.core.artifact_store import get_artifact_store
 from app.core.io_utils import ensure_directory, read_json
 from app.core.paths import ARTIFACTS_DIR
@@ -18,10 +20,35 @@ def get_job(job_id: str) -> GenerateDecisionListJobResponse | None:
     data = get_artifact_store().load_by_job_id(job_id)
     if data is not None:
         return GenerateDecisionListJobResponse.model_validate(data)
-    payload = read_json(JOBS_DIR / job_id / "job.json", default=None)
-    if payload is None:
-        return None
-    return GenerateDecisionListJobResponse.model_validate(payload)
+    for filename in ("decision_list.json", "ordered_decision_list.json", "job.json"):
+        job_file = JOBS_DIR / job_id / filename
+        payload = read_json(job_file, default=None)
+        if payload is None:
+            continue
+        try:
+            return GenerateDecisionListJobResponse.model_validate(payload)
+        except Exception:
+            return GenerateDecisionListJobResponse(
+                job_id=payload.get("job_id", job_id),
+                status="completed",
+                session_id=payload["session_id"],
+                user_intent_job_id=payload.get("user_intent_job_id", ""),
+                decision_logic_job_id=payload.get("decision_logic_job_id", ""),
+                data_source_analysis_job_id=payload.get("data_source_analysis_job_id", ""),
+                semantic_ground_job_id=payload.get("semantic_ground_job_id", ""),
+                answers_job_id=payload.get("answers_job_id", ""),
+                created_at=datetime.now(timezone.utc),
+                completed_at=datetime.now(timezone.utc),
+                artifact_directory=str(job_file.parent),
+                decision_list_path=str(job_file.parent / "decision_list.json"),
+                ordered_decision_list_path=str(job_file.parent / "ordered_decision_list.json"),
+                item_count=len(payload.get("decision_list", [])),
+                recommended_decision_item_id=payload.get("recommended_decision_item_id"),
+                decision_list=payload.get("decision_list", []),
+                ordered_decision_item_ids=payload.get("ordered_decision_item_ids", []),
+                notes=payload.get("notes", []),
+            )
+    return None
 
 
 def collect_signal_state(*, answers, signal_aliases, link_by_criterion):

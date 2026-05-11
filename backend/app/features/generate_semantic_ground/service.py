@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import unicodedata
 
 from app.core.io_utils import ensure_directory, read_json
@@ -16,12 +17,44 @@ class GenerateSemanticGroundService:
         self.domain_policy_service = domain_policy_service
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_semantic_ground")
 
-
     def get_job(self, job_id: str) -> GenerateSemanticGroundJobResponse | None:
-        payload = read_json(self.jobs_dir / job_id / "job.json", default=None)
-        if payload is None:
-            return None
-        return GenerateSemanticGroundJobResponse.model_validate(payload)
+        for filename in ("semantic_ground.json", "job.json"):
+            job_file = self.jobs_dir / job_id / filename
+            payload = read_json(job_file, default=None)
+            if payload is None:
+                continue
+            try:
+                return GenerateSemanticGroundJobResponse.model_validate(payload)
+            except Exception:
+                report_file = job_file.parent / "semantic_ground_report.json"
+                report = read_json(report_file, default={})
+                return GenerateSemanticGroundJobResponse(
+                    job_id=payload.get("job_id", job_id),
+                    status="completed",
+                    session_id=report.get("session_id", payload.get("session_id", "")),
+                    semantic_requirements_job_id=report.get("semantic_requirements_job_id", payload.get("semantic_requirements_job_id", "")),
+                    semantic_bridge_job_id=report.get("semantic_bridge_job_id", payload.get("semantic_bridge_job_id", "")),
+                    knowledge_base_id=report.get("knowledge_base_id", payload.get("knowledge_base_id", "")),
+                    ontology_bootstrap_job_id=report.get("bootstrap_job_id", payload.get("bootstrap_job_id", "")),
+                    ufo_projection_job_id=report.get("ufo_projection_job_id", payload.get("ufo_projection_job_id", "")),
+                    created_at=datetime.now(timezone.utc),
+                    completed_at=datetime.now(timezone.utc),
+                    artifact_directory=str(job_file.parent),
+                    semantic_ground_path=str(job_file),
+                    semantic_ground_prolog_path=str(job_file.parent / "semantic_ground.pl"),
+                    semantic_ground_report_path=str(report_file),
+                    link_count=len(payload.get("links", [])),
+                    links=payload.get("links", []),
+                    condition_assessments=payload.get("condition_assessments", []),
+                    gaps=payload.get("gaps", []),
+                    ambiguities=payload.get("ambiguities", []),
+                    policy_snapshot=payload.get("policy_snapshot", {}),
+                    closure_status=report.get("closure_status", "open"),
+                    semantic_ground_report=report,
+                    semantic_ground_prolog_content=(job_file.parent / "semantic_ground.pl").read_text(encoding="utf-8") if (job_file.parent / "semantic_ground.pl").exists() else "",
+                    notes=payload.get("notes", []),
+                )
+        return None
 
     def assess_condition(
         self,
