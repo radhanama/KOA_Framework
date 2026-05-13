@@ -58,10 +58,14 @@ class GenerateUfoProjectionService:
         entities: list[UfoProjectionEntity] = []
         relations: list[UfoProjectionRelation] = []
         contract_relator_id = f"{model.contract_id}:contract_relator"
-        bndes_agent_id = f"{model.contract_id}:bndes_agent"
+        customer_agent_id = f"{model.contract_id}:customer_agent"
         provider_agent_id = f"{model.contract_id}:provider_agent"
-        bndes_role_id = f"{model.contract_id}:customer_role"
+        customer_role_id = f"{model.contract_id}:customer_role"
         provider_role_id = f"{model.contract_id}:provider_role"
+        # ``customer_label`` defaults to a generic placeholder — projects can
+        # provide a domain-specific label by subclassing or by passing it via
+        # the Box (the framework reads it where available).
+        customer_label = getattr(self, "customer_label", None) or "Customer organization"
 
         entities.extend(
             [
@@ -72,10 +76,10 @@ class GenerateUfoProjectionService:
                     attributes={"metadata_keys": list(model.metadata.keys()), "clause_count": len(model.clauses)},
                 ),
                 UfoProjectionEntity(
-                    entity_id=bndes_agent_id,
+                    entity_id=customer_agent_id,
                     entity_type="agent",
                     source_contract_id=model.contract_id,
-                    attributes={"label": "BNDES"},
+                    attributes={"label": customer_label},
                 ),
                 UfoProjectionEntity(
                     entity_id=provider_agent_id,
@@ -84,7 +88,7 @@ class GenerateUfoProjectionService:
                     attributes={"label": "Provider or contractor"},
                 ),
                 UfoProjectionEntity(
-                    entity_id=bndes_role_id,
+                    entity_id=customer_role_id,
                     entity_type="organizational_role",
                     source_contract_id=model.contract_id,
                     attributes={"label": "contracting_authority"},
@@ -99,9 +103,9 @@ class GenerateUfoProjectionService:
         )
         relations.extend(
             [
-                self.make_relation("bears_role", bndes_agent_id, bndes_role_id, model.contract_id),
+                self.make_relation("bears_role", customer_agent_id, customer_role_id, model.contract_id),
                 self.make_relation("bears_role", provider_agent_id, provider_role_id, model.contract_id),
-                self.make_relation("participates_in", bndes_role_id, contract_relator_id, model.contract_id),
+                self.make_relation("participates_in", customer_role_id, contract_relator_id, model.contract_id),
                 self.make_relation("participates_in", provider_role_id, contract_relator_id, model.contract_id),
             ]
         )
@@ -129,7 +133,7 @@ class GenerateUfoProjectionService:
             )
             derived_entities, derived_relations = self.derive_clause_ufo_entities(
                 model.contract_id, clause.clause_id, clause.title, clause.text,
-                legal_moment_id, bndes_role_id, provider_role_id,
+                legal_moment_id, customer_role_id, provider_role_id,
             )
             entities.extend(derived_entities)
             relations.extend(derived_relations)
@@ -143,7 +147,7 @@ class GenerateUfoProjectionService:
         title: str,
         text: str,
         legal_moment_id: str,
-        bndes_role_id: str,
+        customer_role_id: str,
         provider_role_id: str,
     ) -> tuple[list[UfoProjectionEntity], list[UfoProjectionRelation]]:
         title_lower = title.lower()
@@ -174,13 +178,13 @@ class GenerateUfoProjectionService:
             add_entity("service_commitment", title, provider_role_id, "assumes_commitment")
         if any(token in title_lower for token in ("confid", "sigilo", "lgpd", "dados")):
             add_entity("duty", title, provider_role_id, "bears_duty")
-            add_entity("protected_asset", "Protected information asset", bndes_role_id, "protects_asset")
+            add_entity("protected_asset", "Protected information asset", customer_role_id, "protects_asset")
         if any(token in title_lower for token in ("audit", "inspection", "fiscaliza", "verific")):
-            add_entity("right", title, bndes_role_id, "holds_right")
+            add_entity("right", title, customer_role_id, "holds_right")
         if any(token in title_lower for token in ("subcontrat", "cess", "succession", "transfer")):
             add_entity("permission", title, provider_role_id, "holds_permission")
         if any(token in title_lower for token in ("termination", "extinc", "rescis")):
-            add_entity("power", title, bndes_role_id, "holds_power")
+            add_entity("power", title, customer_role_id, "holds_power")
         if any(token in text_lower for token in ("must", "shall", "dever", "obrig")) and not any(
             entity.entity_type == "duty" for entity in entities
         ):

@@ -23,8 +23,21 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 class ExtractSemanticRequirementsJob(PipelineJob):
     def __init__(self) -> None:
         super().__init__("extract_semantic_requirements")
-        self.extractor = SemanticRequirementsExtractor()
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "extract_semantic_requirements")
+
+    def _build_extractor(self, box: PipelineBox) -> SemanticRequirementsExtractor:
+        """Build the extractor with case-specific heuristics from the Box.
+
+        Projects populate ``box.artifacts['heuristic_concepts']`` with a tuple
+        of ``HeuristicConcept`` before this job runs. When the artifact is
+        missing the framework runs with no heuristics (purely generic).
+        """
+        heuristics = box.artifacts.get("heuristic_concepts") or ()
+        return SemanticRequirementsExtractor(
+            heuristic_concepts=tuple(heuristics),
+            case_corpus_label=box.artifacts.get("case_corpus_label") or "Case corpus",
+            case_customer_label=box.artifacts.get("case_customer_label"),
+        )
 
     @property
     def user_information_needs_service(self) -> UserInformationNeedsService:
@@ -67,9 +80,9 @@ class ExtractSemanticRequirementsJob(PipelineJob):
             conditions,
             ambiguities,
             generic_notes,
-            bndes_specific_notes,
+            case_specific_notes,
             heuristic_notes,
-        ) = self.extractor.extract(
+        ) = self._build_extractor(box).extract(
             session_text=session.user_information_needs,
             contract_models=contract_models,
             formal_context=formal_context,
@@ -110,7 +123,7 @@ class ExtractSemanticRequirementsJob(PipelineJob):
             "ambiguities": [ambiguity.model_dump(mode="json") for ambiguity in ambiguities],
             "question_frames": [question.model_dump(mode="json") for question in questions],
             "generic_notes": generic_notes,
-            "bndes_specific_notes": bndes_specific_notes,
+            "case_specific_notes": case_specific_notes,
             "heuristic_notes": heuristic_notes,
             "formal_context_summary": formal_context.get("summary", {}),
             "contracts": [contract["contract_id"] for contract in contract_models],
@@ -142,7 +155,7 @@ class ExtractSemanticRequirementsJob(PipelineJob):
             ambiguities=ambiguities,
             question_frames=questions,
             generic_notes=generic_notes,
-            bndes_specific_notes=bndes_specific_notes,
+            case_specific_notes=case_specific_notes,
             heuristic_notes=heuristic_notes,
             formal_context_summary=formal_context.get("summary", {}),
         )

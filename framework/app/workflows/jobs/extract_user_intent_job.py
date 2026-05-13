@@ -43,10 +43,13 @@ class ExtractUserIntentJob(PipelineJob):
             raise ValueError(f"Session '{session_id}' was not found.")
 
         session_text = session.user_information_needs
-        explicit_questions = extract_explicit_questions(session_text)
+        heuristic_concepts = tuple(box.artifacts.get("heuristic_concepts") or ())
+        explicit_questions = extract_explicit_questions(
+            session_text, fallback_concepts=heuristic_concepts
+        )
         information_items = extract_information_items(session_text, explicit_questions)
         decision_policy_items = extract_user_intent_service.extract_policy_items(session.decision_policies)
-        focus_concepts = build_focus_concepts(session_text)
+        focus_concepts = build_focus_concepts(session_text, candidate_concepts=heuristic_concepts)
 
         user_information_artifacts = [
             *[
@@ -96,9 +99,17 @@ class ExtractUserIntentJob(PipelineJob):
             explicit_questions=explicit_questions,
             focus_concept_ids=[concept.concept_id for concept in focus_concepts],
             decision_dimensions=decision_dimensions,
-            primary_decision_goal=build_primary_decision_goal(session_text),
-            decision_scope="Analise contratual BNDES com evidencia rastreavel, grounding formal e saida orientada a decisao.",
-            decision_subject=session.case_name or "contratos enviados",
+            primary_decision_goal=(
+                box.artifacts.get("primary_decision_goal")
+                or build_primary_decision_goal(session_text)
+            ),
+            decision_scope=(
+                box.artifacts.get("decision_scope")
+                or "Analise do caso com evidencia rastreavel, grounding formal e saida orientada a decisao."
+            ),
+            decision_subject=session.case_name or (
+                box.artifacts.get("case_corpus_label") or "fontes do caso"
+            ),
             requested_outputs=["decision_list", "alternative_explanations", "consistency_status"],
             assumptions=assumptions,
             success_criteria=[

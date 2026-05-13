@@ -32,7 +32,7 @@ class GenerateSemanticBridgeService:
                         mappings=payload.get("mappings", []),
                         conditions=payload.get("conditions", []),
                         generic_notes=payload.get("generic_notes", []),
-                        bndes_specific_notes=payload.get("bndes_specific_notes", []),
+                        case_specific_notes=payload.get("case_specific_notes", []),
                         heuristic_notes=payload.get("heuristic_notes", []),
                     )
         return None

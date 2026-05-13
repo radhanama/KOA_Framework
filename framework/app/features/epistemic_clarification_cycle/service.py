@@ -148,7 +148,7 @@ def attempt_llm_ambiguity_resolution(*, session, ambiguity: dict) -> dict | None
     prompt = json.dumps(
         {
             "instruction": (
-                "Voce esta resolvendo uma ambiguidade semantica em um framework de analise contratual. "
+                "Voce esta resolvendo uma ambiguidade semantica em um framework de analise do caso. "
                 "Escolha uma opcao apenas se ela estiver fortemente apoiada pela descricao da ambiguidade "
                 "e pelo contexto do caso. Se a opcao significar perguntar ao humano, ou se faltar contexto, "
                 "retorne confidence abaixo de 0.8. Retorne JSON estrito com selected_option, confidence e rationale. "

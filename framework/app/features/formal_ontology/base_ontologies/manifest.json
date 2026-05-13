@@ -7,7 +7,7 @@
       "description": "Base fixed ontology for service contracts copied from the v0 assets into the v1 runtime.",
       "path": "UFO_Service_Contract_Ontology.pl",
       "format": "prolog",
-      "created_from": "v0/bndes/onboarding/modelos/UFO_Service_Contract_Ontology.pl",
+      "created_from": "v0/case_models/UFO_Service_Contract_Ontology.pl",
       "notes": [
         "Copied into the v1 project to avoid any runtime dependency on the v0 workspace."
       ]
@@ -19,9 +19,9 @@
       "description": "Refined fixed service contract ontology copied from the v0 assets into the v1 runtime.",
       "path": "UFO_Service_Contract_Ontology_v2.pl",
       "format": "prolog",
-      "created_from": "v0/bndes/onboarding/modelos/UFO_Service_Contract_Ontology_v2.pl",
+      "created_from": "v0/case_models/UFO_Service_Contract_Ontology_v2.pl",
       "notes": [
-        "Preferred base ontology for the formal BNDES flow."
+        "Preferred base ontology for the formal service-contract flow."
       ]
     }
   ]

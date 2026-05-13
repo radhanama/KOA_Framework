@@ -116,7 +116,7 @@ class AnalyzeDataSourcesJob(PipelineJob):
         required_data_sources: list[DataSourceRequirementArtifact] = [
             DataSourceRequirementArtifact(
                 requirement_id="required_contract_corpus",
-                label="Corpus contratual principal",
+                label="Corpus principal do caso",
                 category="required",
                 status="available" if selected_files else "missing",
                 coverage_tags=["contracts", "evidence"],

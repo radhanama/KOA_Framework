@@ -1,4 +1,5 @@
-from app.shared.cases.bndes.semantic_bridge_heuristics import BNDES_BRIDGE_HEURISTICS
+from dataclasses import dataclass
+
 from app.features.generate_semantic_bridge.schemas import (
     SemanticBridgeCondition,
     SemanticBridgeCriterion,
@@ -7,153 +8,65 @@ from app.features.generate_semantic_bridge.schemas import (
 )
 
 
+@dataclass(frozen=True)
+class BridgeHeuristic:
+    """Schema for case-specific bridge heuristics. Projects build instances
+    of this type and inject them into ``SemanticRulesBuilder``.
+    """
+    concept_id: str
+    topic_tags: tuple[str, ...]
+    action_tags: tuple[str, ...]
+    aliases: tuple[str, ...]
+
+
 class SemanticRulesBuilder:
-    GENERIC_EVIDENCE_TERMS = {
-        "present",
-        "criterion",
-        "framework",
-        "contract",
-        "contracts",
-        "service",
-        "services",
-        "information",
-        "security",
-        "bndes",
-        "case",
-        "assessment",
-        "question",
-        "does",
-        "which",
-        "what",
-        "should",
-        "allow",
-        "grant",
-        "provide",
-        "support",
-        "access",
-        "data",
-        "system",
-        "resources",
-        "contractual",
-        "contract",
-        "contracts",
-        "servico",
-        "servicos",
-        "contrato",
-        "contratos",
-        "contratacao",
-        "prestador",
-        "banco",
-        "bndes",
-        "havera",
-        "envolve",
-        "parte",
-        "partes",
-        "direito",
-        "recursos",
-        "contratada",
-        "contratado",
-        "contratante",
-        "obrigacoes",
-        "obrigacao",
-        "disposicoes",
-        "finais",
-        "manter",
-        "tratar",
-        "algum",
-        "alguma",
-        "para",
-        "com",
-        "sem",
-        "por",
-        "que",
-        "como",
-        "sera",
-        "serao",
-        "pode",
-        "podem",
-        "ter",
-        "tera",
-        "previsao",
-        "contratual",
-        "execucao",
-        "prestado",
-        "pretende",
-        "envolva",
-        "evidencia",
-        "evidencias",
-        "evidence",
-        "deve",
-        "devem",
-        "indicar",
-        "confirmar",
-        "artefato",
-        "artefatos",
-        "fundamentado",
-        "fundamentados",
-    }
-    CONDITION_TERM_MAP = {
-        "requires_sensitive_information_evidence": [
-            "confidentiality",
-            "confidential",
-            "personal data",
-            "sensitive data",
-            "lgpd",
-            "sigilo",
-            "confidencialidade",
-            "dados pessoais",
-            "dados sensiveis",
-            "informacao sigilosa",
-            "informacoes sigilosas",
-        ],
-        "requires_privileged_access_evidence": [
-            "administrator",
-            "administrative access",
-            "privileged access",
-            "vpn",
-            "remote access",
-            "credential",
-            "acesso administrativo",
-            "acesso privilegiado",
-            "credencial",
-            "perfil administrador",
-            "acesso remoto",
-        ],
-        "requires_audit_right": [
-            "audit",
-            "inspection",
-            "verification",
-            "oversight",
-            "fiscalizacao",
-            "auditoria",
-            "inspecao",
-            "verificacao",
-            "direito de auditoria",
-        ],
-        "requires_subcontracting_rule": [
-            "subcontracting",
-            "subcontractor",
-            "assignment",
-            "cession",
-            "cessao",
-            "subcontratacao",
-            "subcontratar",
-            "subcontratado",
-            "transferencia",
-        ],
-        "requires_critical_process_support": [
-            "critical service",
-            "core system",
-            "production environment",
-            "continuity",
-            "mission critical",
-            "processo critico",
-            "servico critico",
-            "sistema principal",
-            "ambiente de producao",
-            "continuidade",
-        ],
-    }
+    """Builds semantic rules from criteria + case-injected bridge heuristics.
+
+    Heuristics are passed via ``__init__`` (or empty by default) — the
+    framework owns no case-specific knowledge.
+    """
+
+    # Generic stopwords — only language structure, NOT any domain vocabulary.
+    # Projects can extend via ``box.artifacts['evidence_stopwords']``.
+    GENERIC_EVIDENCE_TERMS: frozenset[str] = frozenset({
+        # English structure
+        "does", "which", "what", "should", "allow", "grant", "provide", "support",
+        # Portuguese structure / connectors
+        "para", "com", "sem", "por", "que", "como",
+        "sera", "serao", "pode", "podem", "ter", "tera",
+        "havera", "manter", "tratar", "algum", "alguma",
+        "deve", "devem", "indicar", "confirmar",
+        "envolve", "envolva", "pretende",
+        # Evidence wrapping vocabulary used by the framework itself
+        "evidence", "evidencia", "evidencias",
+        "criterion", "framework", "case", "assessment", "question",
+        "artefato", "artefatos", "fundamentado", "fundamentados",
+    })
+
+    # Condition-term vocabulary is case-specific and now comes from the Box
+    # (``box.artifacts['condition_term_map']``). Default empty so the
+    # framework owns no domain vocabulary.
+    CONDITION_TERM_MAP: dict[str, list[str]] = {}
+
+    def __init__(
+        self,
+        bridge_heuristics: tuple[BridgeHeuristic, ...] = (),
+        *,
+        condition_term_map: dict[str, list[str]] | None = None,
+        extra_evidence_stopwords: frozenset[str] | set[str] | None = None,
+        excluded_entity_ids: frozenset[str] | set[str] | None = None,
+    ) -> None:
+        self.bridge_heuristics = bridge_heuristics
+        self.condition_term_map = dict(condition_term_map or self.CONDITION_TERM_MAP)
+        base_stopwords = frozenset(self.GENERIC_EVIDENCE_TERMS)
+        self.evidence_stopwords: frozenset[str] = (
+            base_stopwords | frozenset(extra_evidence_stopwords)
+            if extra_evidence_stopwords
+            else base_stopwords
+        )
+        # Entity ids that should NOT contribute to "formal target" detection
+        # (typically generic corpus/provider stand-ins). Projects override.
+        self.excluded_entity_ids: frozenset[str] = frozenset(excluded_entity_ids or ())
 
     def build(
         self,
@@ -187,10 +100,10 @@ class SemanticRulesBuilder:
                 or [
                     entity_id
                     for entity_id in criterion.target_entity_ids
-                    if entity_id.startswith("entity_") and entity_id not in {"entity_bndes", "entity_contract_corpus", "entity_provider"}
+                    if entity_id.startswith("entity_") and entity_id not in self.excluded_entity_ids
                 ]
             )
-            for heuristic in BNDES_BRIDGE_HEURISTICS:
+            for heuristic in self.bridge_heuristics:
                 if heuristic.concept_id in criterion.target_concepts:
                     topic_tags.extend(heuristic.topic_tags)
                     action_tags.extend(heuristic.action_tags)
@@ -252,7 +165,7 @@ class SemanticRulesBuilder:
                         *question_terms,
                         *self._extract_question_terms(condition.get("truth_requirement", "")),
                         *self._extract_question_terms(condition.get("evidence_requirement", "")),
-                        *self.CONDITION_TERM_MAP.get(condition.get("predicate", ""), []),
+                        *self.condition_term_map.get(condition.get("predicate", ""), []),
                         *[
                             term
                             for term in (
@@ -278,7 +191,7 @@ class SemanticRulesBuilder:
                         evidence_terms=[
                             term
                             for term in evidence_terms
-                            if len(term) >= 4 and term.lower() not in self.GENERIC_EVIDENCE_TERMS
+                            if len(term) >= 4 and term.lower() not in self.evidence_stopwords
                         ][:20],
                     )
                 )
@@ -297,7 +210,7 @@ class SemanticRulesBuilder:
         terms: list[str] = []
         for token in normalized.split():
             token = token.strip()
-            if len(token) < 4 or token in self.GENERIC_EVIDENCE_TERMS:
+            if len(token) < 4 or token in self.evidence_stopwords:
                 continue
             if token not in terms:
                 terms.append(token)

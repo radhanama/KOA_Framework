@@ -2,11 +2,23 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from dataclasses import dataclass
 
-from app.shared.cases.bndes.semantic_requirements_heuristics import (
-    BNDES_HEURISTIC_CONCEPTS,
-    HeuristicConcept,
-)
+
+@dataclass(frozen=True)
+class HeuristicConcept:
+    """Schema for domain-specific heuristic concepts injected by projects.
+
+    The framework defines the shape; projects construct instances with their
+    own keywords/labels and pass them via constructor or the pipeline Box.
+    """
+
+    concept_id: str
+    label: str
+    description: str
+    keywords: tuple[str, ...]
+    default_questions: tuple[str, ...]
+    intent: str
 
 
 def normalize_text(value: str) -> str:
@@ -17,7 +29,13 @@ def normalize_text(value: str) -> str:
     return ascii_like.lower()
 
 
-def extract_explicit_questions(text: str, max_questions: int = 24) -> list[str]:
+def extract_explicit_questions(
+    text: str,
+    max_questions: int = 24,
+    fallback_concepts: tuple[HeuristicConcept, ...] = (),
+) -> list[str]:
+    """Pull explicit ``?``-terminated questions; if none, fall back to a
+    project-supplied concepts list (defaults to empty → no fallback)."""
     questions: list[str] = []
     seen: set[str] = set()
 
@@ -25,21 +43,19 @@ def extract_explicit_questions(text: str, max_questions: int = 24) -> list[str]:
         normalized = re.sub(r"\s+", " ", candidate).strip(" -:\t")
         if not normalized:
             return
-        if not normalized.endswith("?"):
-            normalized = f"{normalized}?"
-        if len(normalized.split()) < 4:
+        normalized = normalized.rstrip("?").strip()
+        if not normalized:
             return
-        lowered = normalized.lower()
-        if lowered in seen:
+        key = normalize_text(normalized)
+        if key in seen:
             return
-        seen.add(lowered)
-        questions.append(normalized)
+        seen.add(key)
+        questions.append(f"{normalized}?")
 
     for raw_line in text.splitlines():
         line = re.sub(r"\s+", " ", raw_line).strip()
         if not line or "?" not in line:
             continue
-        line = re.sub(r"^[\-\u2022\*\d\.\)\(]+\s*", "", line)
         for chunk in line.split("?"):
             chunk = chunk.strip(" -:\t")
             if not chunk:
@@ -51,13 +67,10 @@ def extract_explicit_questions(text: str, max_questions: int = 24) -> list[str]:
     if questions:
         return questions
 
-    fallback_candidates = [
-        concept.default_questions[0]
-        for concept in BNDES_HEURISTIC_CONCEPTS
-        if concept.default_questions
-    ]
-    for candidate in fallback_candidates:
-        add_question(candidate)
+    for concept in fallback_concepts:
+        if not concept.default_questions:
+            continue
+        add_question(concept.default_questions[0])
         if len(questions) >= max_questions:
             break
     return questions
@@ -75,7 +88,7 @@ def extract_information_items(
         line = re.sub(r"\s+", " ", raw_line).strip()
         if not line:
             continue
-        line = re.sub(r"^[\-\u2022\*\d\.\)\(]+\s*", "", line)
+        line = re.sub(r"^[\-•\*\d\.\)\(]+\s*", "", line)
         if not line or "?" in line:
             continue
         key = normalize_text(line).strip(" .;:")
@@ -104,10 +117,18 @@ def extract_information_items(
     return items
 
 
-def build_focus_concepts(text: str) -> list[HeuristicConcept]:
+def build_focus_concepts(
+    text: str,
+    candidate_concepts: tuple[HeuristicConcept, ...] = (),
+) -> list[HeuristicConcept]:
+    """Filter ``candidate_concepts`` to those whose keywords appear in ``text``.
+
+    Projects supply the candidates (e.g. case heuristics from the Box); the
+    framework just performs the matching.
+    """
     lowered = normalize_text(text)
     matched: list[HeuristicConcept] = []
-    for concept in BNDES_HEURISTIC_CONCEPTS:
+    for concept in candidate_concepts:
         if any(normalize_text(keyword) in lowered for keyword in concept.keywords):
             matched.append(concept)
     return matched
@@ -124,94 +145,48 @@ def question_to_concepts(question: str, concepts: list[HeuristicConcept]) -> lis
 
 
 def build_primary_decision_goal(text: str) -> str:
+    """Best-effort generic goal statement based on free-text tokens.
+
+    Projects with case-specific phrasing override by setting the goal on the
+    Box (``box.artifacts['primary_decision_goal']``) before this helper runs.
+    """
     lowered = normalize_text(text)
     if any(token in lowered for token in ("criticidade", "criticality", "classificacao", "classificar", "matriz")):
-        return "Classificar o caso contratual em alternativas explicitas de criticidade e justificar a escolha."
+        return "Classificar o caso em alternativas explicitas e justificar a escolha."
     if any(token in lowered for token in ("risco", "risk", "avaliacao", "assessment")):
-        return "Avaliar o caso contratual com criterios semanticos explicitos e evidencias rastreaveis."
-    return "Construir uma decisao justificavel a partir das fontes contratuais e do user need."
+        return "Avaliar o caso com criterios semanticos explicitos e evidencias rastreaveis."
+    return "Construir uma decisao justificavel a partir das fontes do caso e do user need."
 
 
+# Generic condition spec — a default that doesn't bake in any case vocabulary.
+# Projects layer their own (concept_id → (condition_id, evidence_kind, primary
+# requirement, fallback rationale)) mapping and pass it via the parameter.
 def build_condition_spec(
     concept_id: str,
     label: str,
+    condition_map: dict[str, tuple[str, str, str, str]] | None = None,
 ) -> tuple[str, str, str, str]:
-    mapping = {
-        "sensitive_information": (
-            "requires_sensitive_information_evidence",
-            "present",
-            "Pelo menos uma evidencia deve indicar dados pessoais, sigilo, confidencialidade ou informacao sensivel.",
-            "A prova deve mencionar confidencialidade, sigilo, dados pessoais, LGPD ou termos equivalentes.",
-        ),
-        "administrative_access": (
-            "requires_privileged_access_evidence",
-            "present",
-            "Pelo menos uma evidencia deve indicar acesso administrativo, privilegiado ou elevado a recursos de TI.",
-            "A prova deve mencionar administrador, acesso privilegiado, perfil elevado, VPN administrativa ou poderes equivalentes.",
-        ),
-        "subcontracting": (
-            "requires_subcontracting_rule",
-            "present",
-            "Pelo menos uma evidencia deve mostrar se subcontratacao, cessao ou transferencia de execucao e permitida, vedada ou condicionada.",
-            "A prova deve mencionar subcontratacao, cessao, transferencia, sucessao ou clausulas equivalentes.",
-        ),
-        "audit_rights": (
-            "requires_audit_right",
-            "present",
-            "Pelo menos uma evidencia deve indicar auditoria, fiscalizacao, inspecao ou verificacao pelo BNDES.",
-            "A prova deve mencionar auditoria, fiscalizacao, inspecao, verificacao ou direito equivalente de controle.",
-        ),
-        "critical_process": (
-            "requires_critical_process_support",
-            "present",
-            "Pelo menos uma evidencia deve indicar suporte a processo critico, sistema principal ou servico essencial.",
-            "A prova deve mencionar servico critico, sistema principal, continuidade, producao ou dependencia operacional relevante.",
-        ),
-    }
-    return mapping.get(
-        concept_id,
-        (
-            f"requires_{concept_id}",
-            "present",
-            f"Pelo menos uma evidencia deve apoiar explicitamente {label.lower()}.",
-            f"A prova deve ser especifica o bastante para demonstrar {label.lower()}.",
-        ),
+    """Return (condition_id, evidence_kind, primary_requirement, rationale).
+
+    ``condition_map`` is project-supplied. When omitted the framework falls
+    back to a generic template built from ``concept_id``/``label``.
+    """
+    if condition_map and concept_id in condition_map:
+        return condition_map[concept_id]
+    return (
+        f"requires_{concept_id}",
+        "present",
+        f"Pelo menos uma evidencia deve apoiar explicitamente {label.lower()}.",
+        f"A prova deve ser especifica o bastante para demonstrar {label.lower()}.",
     )
 
 
 def infer_question_intent(question: str) -> str:
     lowered = normalize_text(question)
-    if any(
-        token in lowered
-        for token in (
-            "critical",
-            "criticidade",
-            "risco",
-            "risk",
-            "sensivel",
-            "sensitive",
-            "sigilo",
-            "confidencial",
-            "acesso",
-            "access",
-            "lgpd",
-            "dados pessoais",
-        )
-    ):
-        return "information_security"
-    if any(
-        token in lowered
-        for token in (
-            "pagamento",
-            "preco",
-            "preco",
-            "garantia",
-            "multa",
-            "payment",
-            "price",
-            "guarantee",
-            "penalty",
-        )
-    ):
-        return "contractual_control"
-    return "case_assessment"
+    if any(token in lowered for token in ("quais", "which", "list", "lista")):
+        return "list"
+    if any(token in lowered for token in ("quanto", "how many", "quantos")):
+        return "count"
+    if any(token in lowered for token in ("por que", "why", "explique", "justifique")):
+        return "explanation"
+    return "assessment"

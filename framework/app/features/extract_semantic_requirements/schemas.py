@@ -100,6 +100,6 @@ class SemanticRequirementsJobResponse(BaseModel):
     ambiguities: list[SemanticNeedAmbiguity] = Field(default_factory=list)
     question_frames: list[SemanticRequirementQuestion] = Field(default_factory=list)
     generic_notes: list[str] = Field(default_factory=list)
-    bndes_specific_notes: list[str] = Field(default_factory=list)
+    case_specific_notes: list[str] = Field(default_factory=list)
     heuristic_notes: list[str] = Field(default_factory=list)
     formal_context_summary: dict[str, Any] = Field(default_factory=dict)

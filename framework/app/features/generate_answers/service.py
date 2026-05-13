@@ -25,35 +25,18 @@ from app.features.generate_answers.schemas import (
 JOBS_DIR = ensure_directory(ARTIFACTS_DIR / "generate_answers")
 
 
+# The framework no longer ships a domain-specific preset question set —
+# projects supply theirs via the pipeline Box (``box.artifacts['comparative_qa_preset']``)
+# or directly when invoking ``run_comparative_question_set``. The default
+# below is an empty preset, so the framework remains case-agnostic.
 COMPARATIVE_QA_PRESET = PresetQuestionSetArtifact(
-    set_id="information_vs_knowledge_bndes",
+    set_id="generic_information_vs_knowledge",
     title="Information vs knowledge comparison",
     description=(
-        "Final questions designed to contrast a retrieval-only answer against the full "
-        "semantic framework for the BNDES contract case."
+        "Project-supplied questions contrasting a retrieval-only answer "
+        "against the full semantic framework."
     ),
-    questions=[
-        "Which contracts have high cybersecurity criticality?",
-        "Which contracts involve privileged or administrative access to BNDES systems?",
-        "Which contracts most strongly indicate access to sensitive or confidential information?",
-        "Which contracts combine LGPD-related duties with operational service obligations?",
-        "Which contracts allow subcontracting and why does that matter for cybersecurity risk?",
-        "Which contracts provide explicit audit or inspection rights to BNDES?",
-        "Which contracts support critical business or infrastructure operations?",
-        "Which contracts create the strongest confidentiality obligations for the contractor?",
-        "Which contracts present the highest combination of access, critical service support, and data exposure?",
-        "Which contracts most clearly justify enhanced third-party risk review?",
-        "Which contracts mention both penalties and service-level enforcement mechanisms?",
-        "Which contracts indicate duties to protect personal data or regulated information?",
-        "Which contracts suggest continuity or long-term technical support obligations that increase dependency risk?",
-        "Which contracts most likely involve external personnel operating inside BNDES environments?",
-        "Which contracts should be prioritized if we want to review cybersecurity clauses first?",
-        "Which contracts show evidence of privileged support, maintenance, or administrative intervention?",
-        "Which contracts create the strongest case for classifying the supplier as operationally critical?",
-        "Which contracts are the best candidates for a high-criticality classification even if the text does not say that phrase explicitly?",
-        "Which contracts expose the biggest uncertainty because the relevant cybersecurity criteria must be constructed rather than directly retrieved?",
-        "Which contracts best illustrate the difference between retrieving clauses and constructing a grounded criticality judgment?",
-    ],
+    questions=[],
 )
 
 
@@ -98,7 +81,7 @@ def get_job(job_id: str) -> GenerateAnswersJobResponse | None:
                 llm_model=payload.get("llm_model"),
                 answers=payload.get("answers", []),
                 generic_notes=payload.get("generic_notes", []),
-                bndes_specific_notes=payload.get("bndes_specific_notes", []),
+                case_specific_notes=payload.get("case_specific_notes", []),
                 heuristic_notes=payload.get("heuristic_notes", []),
                 llm_notes=payload.get("llm_notes", []),
             )
@@ -369,7 +352,7 @@ def build_answers(
                 f"para responder à pergunta sobre {question.intent.lower()}."
             )
             rationale = (
-                f"A resposta usa a base de conhecimento gerada anteriormente e reutiliza cláusulas já vinculadas "
+                f"A resposta usa a base de conhecimento gerada anteriormente e reutiliza trechos já vinculados "
                 f"ao critério {question.criterion_id}."
             )
             if ground_links:
@@ -379,11 +362,11 @@ def build_answers(
                 )
         elif fallback_hits:
             answer_summary = (
-                f"{len(fallback_hits)} trecho(s) de cláusula foram recuperados diretamente dos artefatos de onboarding em "
+                f"{len(fallback_hits)} trecho(s) foram recuperados diretamente dos artefatos de onboarding em "
                 f"{len(contracts)} contrato(s), embora a KB ainda não tenha fundamentado este critério."
             )
             rationale = (
-                "A KB semântica não reteve evidência suficiente para este critério; por isso, a resposta usou como fallback as cláusulas contratuais mais fortes recuperadas diretamente do onboarding."
+                "A KB semântica não reteve evidência suficiente para este critério; por isso, a resposta usou como fallback os trechos mais fortes recuperadas diretamente do onboarding."
             )
             if ground_links:
                 rationale = (

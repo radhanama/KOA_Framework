@@ -21,9 +21,18 @@ from app.workflows.pipeline import PipelineBox, PipelineJob
 class GenerateKnowledgeBaseJob(PipelineJob):
     def __init__(self) -> None:
         super().__init__("generate_knowledge_base")
-        self.domain = GenerateKnowledgeBaseService()
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_knowledge_base")
         self.knowledge_bases_dir = ensure_directory(ARTIFACTS_DIR / "knowledge_base")
+
+    def _build_domain(self, box: PipelineBox) -> GenerateKnowledgeBaseService:
+        """Build the service with case-specific stopwords and clause markers
+        from the Box. Empty defaults → framework remains domain-agnostic."""
+        extra_terms = box.artifacts.get("generic_terms")
+        clause_markers = box.artifacts.get("clause_title_markers")
+        return GenerateKnowledgeBaseService(
+            extra_generic_terms=frozenset(extra_terms) if extra_terms else None,
+            clause_title_markers=tuple(clause_markers) if clause_markers else None,
+        )
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(
@@ -43,9 +52,10 @@ class GenerateKnowledgeBaseJob(PipelineJob):
         if semantic_bridge_job is None:
             raise ValueError("generate_semantic_bridge.response not found in box.")
 
-        contracts = self.domain.onboarding_adapter.load_contracts(onboarding_job)
-        criteria = self.domain.semantic_bridge_adapter.load_criteria(semantic_bridge_job)
-        evidences = self.domain.build_evidences(onboarding_job=onboarding_job, criteria=criteria)
+        domain = self._build_domain(box)
+        contracts = domain.onboarding_adapter.load_contracts(onboarding_job)
+        criteria = domain.semantic_bridge_adapter.load_criteria(semantic_bridge_job)
+        evidences = domain.build_evidences(onboarding_job=onboarding_job, criteria=criteria)
 
         criteria_by_id = {criterion.criterion_id: criterion for criterion in criteria}
         contracts_by_id = {contract.contract_id: contract for contract in contracts}
@@ -81,8 +91,8 @@ class GenerateKnowledgeBaseJob(PipelineJob):
             criterion_count=len(criteria),
             evidence_count=len(evidences),
             adapter_ids=[
-                self.domain.onboarding_adapter.adapter_id,
-                self.domain.semantic_bridge_adapter.adapter_id,
+                domain.onboarding_adapter.adapter_id,
+                domain.semantic_bridge_adapter.adapter_id,
             ],
             artifact_directory=str(knowledge_base_dir),
             knowledge_base_path=str(knowledge_base_path),

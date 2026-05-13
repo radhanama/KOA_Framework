@@ -1,7 +1,24 @@
 import re
 import unicodedata
 
-from app.shared.cases.bndes.semantic_requirements_heuristics import BNDES_HEURISTIC_CONCEPTS
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class HeuristicConcept:
+    """Schema for domain-specific heuristic concepts injected by projects."""
+
+    concept_id: str
+    label: str
+    description: str
+    keywords: tuple[str, ...]
+    default_questions: tuple[str, ...]
+    intent: str
+
+
+# Framework default — empty. Projects pass their concepts to the extractor
+# explicitly (via constructor) or through the Box at job runtime.
+HEURISTIC_CONCEPTS: tuple[HeuristicConcept, ...] = ()
 from app.core.text_utils import slugify
 from app.features.extract_semantic_requirements.schemas import (
     SemanticNeedAmbiguity,
@@ -16,6 +33,22 @@ from app.features.extract_semantic_requirements.schemas import (
 class SemanticRequirementsExtractor:
     MAX_EXPLICIT_QUESTIONS = 18
     MAX_QUESTION_LENGTH = 220
+
+    def __init__(
+        self,
+        heuristic_concepts: tuple[HeuristicConcept, ...] = (),
+        *,
+        case_corpus_label: str = "Case corpus",
+        case_customer_label: str | None = None,
+    ) -> None:
+        """Domain heuristics + display labels are injected by the caller.
+
+        The framework is case-agnostic — projects pass their own concepts
+        and labels via constructor or via the pipeline Box.
+        """
+        self.heuristic_concepts = heuristic_concepts
+        self.case_corpus_label = case_corpus_label
+        self.case_customer_label = case_customer_label
 
     def extract(
         self,
@@ -56,8 +89,8 @@ class SemanticRequirementsExtractor:
             "A etapa de requisitos agora recebe o user need, os contratos e o contexto formal ja gerado.",
             "As perguntas sao ligadas a condicoes avaliaveis; perguntas sem alvo seguro viram ambiguidade em vez de serem encaixadas a forca.",
         ]
-        bndes_specific_notes = [
-            "Os hotspots BNDES sao usados como vocabulario de dominio, nao como prova conclusiva.",
+        case_specific_notes = [
+            "Heuristicas de dominio injetadas pelo projeto sao usadas como vocabulario, nao como prova conclusiva.",
         ]
         heuristic_notes = [
             "Heuristicas permanecem como fallback/hotspot, mas a origem dos conceitos agora distingue user need, contratos e artefatos formais.",
@@ -78,7 +111,7 @@ class SemanticRequirementsExtractor:
 
         contract_entity = SemanticNeedEntity(
             entity_id="entity_contract_corpus",
-            label="Corpus contratual do BNDES",
+            label=self.case_corpus_label,
             entity_type="contract_corpus",
             source="system",
             confidence=1.0,
@@ -87,7 +120,7 @@ class SemanticRequirementsExtractor:
         )
         entities.append(contract_entity)
 
-        for concept in BNDES_HEURISTIC_CONCEPTS:
+        for concept in self.heuristic_concepts:
             session_matches = [
                 keyword
                 for keyword in concept.keywords
@@ -143,7 +176,7 @@ class SemanticRequirementsExtractor:
                     target_entity_id=entity_id,
                     source=concept_source,
                     confidence=confidence,
-                    rationale=f"A necessidade ou os contratos enviados mencionam indicadores de {concept.label.lower()}.",
+                    rationale=f"A necessidade ou as fontes enviadas mencionam indicadores de {concept.label.lower()}.",
                 )
             )
             condition = self._build_condition_for_concept(
@@ -167,7 +200,9 @@ class SemanticRequirementsExtractor:
                     )
                 )
 
-        if self._mentions_contract_relationship(session_text, combined_text_lower):
+        if self.case_customer_label and self._mentions_contract_relationship(
+            session_text, combined_text_lower
+        ):
             provider_entity = SemanticNeedEntity(
                 entity_id="entity_provider",
                 label="Prestador de serviço ou contratado",
@@ -177,25 +212,29 @@ class SemanticRequirementsExtractor:
                 qualifiers=["counterparty"],
                 mentions=["contratado", "prestador", "fornecedor"],
             )
-            bndes_entity = SemanticNeedEntity(
-                entity_id="entity_bndes",
-                label="BNDES",
+            customer_slug = self.case_customer_label.lower().replace(" ", "_")
+            customer_entity = SemanticNeedEntity(
+                entity_id=f"entity_customer_{customer_slug}",
+                label=self.case_customer_label,
                 entity_type="organization",
                 source="semantic_requirements",
                 confidence=0.9,
                 qualifiers=["contracting_authority"],
-                mentions=["bndes"],
+                mentions=[self.case_customer_label.lower()],
             )
-            entities.extend([provider_entity, bndes_entity])
+            entities.extend([provider_entity, customer_entity])
             relations.append(
                 SemanticNeedRelation(
-                    relation_id="rel_provider_serves_bndes",
+                    relation_id=f"rel_provider_serves_{customer_slug}",
                     relation_type="provides_service_to",
                     source_entity_id=provider_entity.entity_id,
-                    target_entity_id=bndes_entity.entity_id,
+                    target_entity_id=customer_entity.entity_id,
                     source="semantic_requirements",
                     confidence=0.74,
-                    rationale="O caso contratual do BNDES pressupõe um prestador, contratado ou fornecedor entregando serviços ou bens ao BNDES.",
+                    rationale=(
+                        f"O caso de {self.case_customer_label} pressupõe um prestador, "
+                        f"contratado ou fornecedor entregando serviços ou bens a {self.case_customer_label}."
+                    ),
                 )
             )
 
@@ -252,7 +291,7 @@ class SemanticRequirementsExtractor:
             conditions,
             ambiguities,
             generic_notes,
-            bndes_specific_notes,
+            case_specific_notes,
             heuristic_notes,
         )
 
@@ -322,7 +361,7 @@ class SemanticRequirementsExtractor:
             "sensitive_information": (
                 "requires_sensitive_information_evidence",
                 "present",
-                "Ao menos uma cláusula, fato ou evidência deve indicar tratamento de informação confidencial, pessoal ou restrita.",
+                "Ao menos uma fato ou evidência deve indicar tratamento de informação confidencial, pessoal ou restrita.",
                 "A evidência deve mencionar confidencialidade, sigilo, dados pessoais ou obrigações de LGPD.",
             ),
             "administrative_access": (
@@ -335,13 +374,13 @@ class SemanticRequirementsExtractor:
                 "requires_subcontracting_rule",
                 "present",
                 "Ao menos um artefato fundamentado deve confirmar se subcontratação, cessão ou transferência de execução é permitida, proibida ou condicionada.",
-                "A evidência deve mencionar subcontratação, cessão, transferência, sucessão ou cláusulas equivalentes.",
+                "A evidência deve mencionar subcontratação, cessão, transferência, sucessão ou termos equivalentes.",
             ),
             "audit_rights": (
                 "requires_audit_right",
                 "present",
                 "Ao menos um artefato fundamentado deve indicar direitos de auditoria, inspeção, verificação ou fiscalização.",
-                "A evidência deve mencionar auditoria, inspeção, fiscalização ou verificação pelo BNDES.",
+                "A evidência deve mencionar auditoria, inspeção, fiscalização ou verificação pelo cliente.",
             ),
             "critical_process": (
                 "requires_critical_process_support",
@@ -420,14 +459,14 @@ class SemanticRequirementsExtractor:
         if questions:
             return questions
 
-        fallback_candidates = [
-            "Quais contratos têm alta criticidade cibernética?",
-            "Quais contratos envolvem informação sensível ou dados pessoais?",
-            "Quais contratos envolvem acesso privilegiado ou administrativo a recursos de TI do BNDES?",
-            "Quais contratos apoiam sistemas principais ou processos críticos?",
-        ]
-        for candidate in fallback_candidates:
-            add_question(candidate)
+        # Fallback questions come from project-supplied heuristic concepts'
+        # ``default_questions``. With no heuristics, no fallback is emitted —
+        # the framework remains case-agnostic.
+        for concept in self.heuristic_concepts:
+            for candidate in concept.default_questions:
+                add_question(candidate)
+                if len(questions) >= self.MAX_EXPLICIT_QUESTIONS:
+                    return questions
         return questions[: self.MAX_EXPLICIT_QUESTIONS]
 
     def _concepts_from_conditions(
@@ -535,7 +574,7 @@ class SemanticRequirementsExtractor:
 
     def _concept_terms(self, concept: SemanticRequirementConcept) -> list[str]:
         heuristic = next(
-            (item for item in BNDES_HEURISTIC_CONCEPTS if item.concept_id == concept.concept_id),
+            (item for item in self.heuristic_concepts if item.concept_id == concept.concept_id),
             None,
         )
         core_values = [

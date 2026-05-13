@@ -186,10 +186,10 @@ class GenerateAnswersJob(PipelineJob):
 
         generic_notes = [
             "As respostas são geradas a partir das perguntas de competência persistidas, das evidências da base de conhecimento e da sessão atual de necessidades informacionais.",
-            "O fluxo é genérico como framework porque depende dos artefatos upstream, não de uma estrutura fixa exclusiva do caso BNDES.",
+            "O fluxo é genérico como framework porque depende dos artefatos upstream, não de uma estrutura fixa exclusiva de um caso especifico.",
         ]
-        bndes_specific_notes = [
-            "Os resumos enfatizam preocupações contratuais recorrentes do BNDES, como auditoria, LGPD, penalidades e serviços críticos.",
+        case_specific_notes = [
+            "Os resumos enfatizam preocupações relevantes ao caso (definidas via heuristicas do projeto).",
         ]
         heuristic_notes = [
             "O status da resposta e o alinhamento com a necessidade do usuário são calculados heuristicamente a partir da contagem de evidências e da sobreposição de termos.",
@@ -219,7 +219,7 @@ class GenerateAnswersJob(PipelineJob):
             "ufo_projection_job_id": ufo_projection_job_id,
             "semantic_ground_job_id": semantic_ground_job_id,
             "generic_notes": generic_notes,
-            "bndes_specific_notes": bndes_specific_notes,
+            "case_specific_notes": case_specific_notes,
             "heuristic_notes": heuristic_notes,
             "llm_notes": llm_notes,
         }
@@ -253,7 +253,7 @@ class GenerateAnswersJob(PipelineJob):
             llm_model=llm_model,
             answers=answers,
             generic_notes=generic_notes,
-            bndes_specific_notes=bndes_specific_notes,
+            case_specific_notes=case_specific_notes,
             heuristic_notes=heuristic_notes,
             llm_notes=llm_notes,
         )

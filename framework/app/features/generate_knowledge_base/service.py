@@ -14,86 +14,45 @@ from app.features.knowledge_base.schemas import KnowledgeBaseEvidence
 
 
 class GenerateKnowledgeBaseService:
-    GENERIC_TERMS = {
-        "criterion",
-        "information",
-        "security",
-        "contract",
-        "contracts",
-        "service",
-        "services",
-        "support",
-        "data",
-        "access",
-        "critical",
-        "process",
-        "allow",
-        "grant",
-        "provide",
-        "system",
-        "resources",
-        "question",
-        "assessment",
-        "case",
-        "framework",
-        "bndes",
-        "needs",
-        "user",
-        "semantic",
-        "contrato",
-        "contratos",
-        "contratada",
-        "contratado",
-        "contratante",
-        "servico",
-        "servicos",
-        "prestador",
-        "fornecedor",
-        "banco",
-        "obrigacoes",
-        "obrigacao",
-        "disposicoes",
-        "finais",
-        "penalidades",
-        "gestao",
-        "execucao",
-        "fornecimento",
-        "manter",
-        "tratar",
-        "verificar",
-        "acesso",
-        "dados",
-        "algum",
-        "alguma",
-        "para",
-        "como",
-        "havera",
-        "tera",
-        "previsao",
-        "contratual",
-        "prestado",
-        "pretende",
-        "envolva",
-    }
-    GENERIC_CLAUSE_TITLE_MARKERS = (
-        "vigencia",
-        "pagamento",
-        "equilibrio",
-        "economico",
-        "financeiro",
-        "preco",
-        "preÃ§os",
-        "reajuste",
-        "obrigacoes",
-        "disposicoes finais",
-        "penalidades",
-    )
+    # Generic English/Portuguese stopwords — only language structure or KB
+    # framework vocabulary. Domain-specific terms (e.g. "contrato", "BNDES")
+    # MUST come from the project via ``box.artifacts['generic_terms']``.
+    GENERIC_TERMS: frozenset[str] = frozenset({
+        # framework vocabulary
+        "criterion", "framework", "case", "assessment", "question",
+        "needs", "user", "semantic",
+        # english structural
+        "allow", "grant", "provide", "support",
+        # portuguese structural
+        "manter", "tratar", "verificar",
+        "algum", "alguma", "para", "como", "havera", "tera", "previsao",
+        "envolva", "pretende",
+    })
 
-    def __init__(self) -> None:
+    # Clause-title markers default empty — project supplies via Box if
+    # ``box.artifacts['clause_title_markers']`` is set.
+    GENERIC_CLAUSE_TITLE_MARKERS: tuple[str, ...] = ()
+
+    def __init__(
+        self,
+        *,
+        extra_generic_terms: frozenset[str] | set[str] | None = None,
+        clause_title_markers: tuple[str, ...] | None = None,
+    ) -> None:
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_knowledge_base")
         self.knowledge_bases_dir = ensure_directory(ARTIFACTS_DIR / "knowledge_base")
         self.onboarding_adapter = OnboardingKnowledgeBaseAdapter()
         self.semantic_bridge_adapter = SemanticBridgeKnowledgeBaseAdapter()
+        # Instance-level overrides built from class defaults + project data.
+        base_terms = frozenset(self.GENERIC_TERMS)
+        self.generic_terms: frozenset[str] = (
+            base_terms | frozenset(extra_generic_terms)
+            if extra_generic_terms
+            else base_terms
+        )
+        self.clause_title_markers: tuple[str, ...] = tuple(
+            clause_title_markers if clause_title_markers is not None else self.GENERIC_CLAUSE_TITLE_MARKERS
+        )
 
     def get_job(self, job_id: str) -> GenerateKnowledgeBaseJobResponse | None:
         job_file = self.jobs_dir / job_id / "job.json"
@@ -201,7 +160,7 @@ class GenerateKnowledgeBaseService:
                 if term in normalized_title:
                     score += 0.3
 
-        generic_title = any(marker in normalized_title for marker in self.GENERIC_CLAUSE_TITLE_MARKERS)
+        generic_title = any(marker in normalized_title for marker in self.clause_title_markers)
         if generic_title and not strong_hit and score < 3.0:
             score -= 1.2
 
@@ -224,7 +183,7 @@ class GenerateKnowledgeBaseService:
         for value in values:
             for token in value.replace("/", " ").replace("-", " ").split():
                 normalized = self._normalize(token).strip()
-                if len(normalized) < 4 or normalized in self.GENERIC_TERMS:
+                if len(normalized) < 4 or normalized in self.generic_terms:
                     continue
                 if normalized not in normalized_terms:
                     normalized_terms.append(normalized)

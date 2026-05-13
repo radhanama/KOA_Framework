@@ -40,5 +40,5 @@ class GenerateCompetencyQuestionsJobResponse(BaseModel):
     question_count: int
     questions: list[CompetencyQuestionArtifact] = Field(default_factory=list)
     generic_notes: list[str] = Field(default_factory=list)
-    bndes_specific_notes: list[str] = Field(default_factory=list)
+    case_specific_notes: list[str] = Field(default_factory=list)
     heuristic_notes: list[str] = Field(default_factory=list)

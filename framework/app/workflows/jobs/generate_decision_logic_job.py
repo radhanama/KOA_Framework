@@ -49,7 +49,17 @@ class GenerateDecisionLogicJob(PipelineJob):
         if intent_job is None:
             raise ValueError("extract_user_intent.response not found in box.")
 
-        focus_concepts = build_focus_concepts(session.user_information_needs)
+        # Case-specific data is read from the Box. Defaults keep the
+        # framework agnostic when no project populates these artifacts.
+        heuristic_concepts = box.artifacts.get("heuristic_concepts") or ()
+        condition_map = box.artifacts.get("condition_map") or None
+        case_corpus_label = box.artifacts.get("case_corpus_label") or "Case corpus"
+        case_customer_label = box.artifacts.get("case_customer_label")
+
+        focus_concepts = build_focus_concepts(
+            session.user_information_needs,
+            candidate_concepts=tuple(heuristic_concepts),
+        )
         concepts = [
             DecisionLogicConceptArtifact(
                 concept_id=concept.concept_id,
@@ -64,36 +74,44 @@ class GenerateDecisionLogicJob(PipelineJob):
 
         entities = [
             DecisionLogicEntityArtifact(
-                entity_id="entity_contract_corpus",
-                label="Corpus contratual",
-                entity_type="contract_corpus",
+                entity_id="entity_corpus",
+                label=case_corpus_label,
+                entity_type="case_corpus",
                 source="uploaded_sources",
-                mentions=["contratos enviados"],
-            ),
-            DecisionLogicEntityArtifact(
-                entity_id="entity_bndes",
-                label="BNDES",
-                entity_type="organization",
-                source="domain_case",
-                mentions=["bndes"],
-            ),
-            DecisionLogicEntityArtifact(
-                entity_id="entity_provider",
-                label="Prestador ou contratado",
-                entity_type="party",
-                source="domain_case",
-                mentions=["contratado", "prestador", "fornecedor"],
+                mentions=["case sources"],
             ),
         ]
-        relations = [
-            DecisionLogicRelationArtifact(
-                relation_id="rel_provider_serves_bndes",
-                relation_type="provides_service_to",
-                source_entity_id="entity_provider",
-                target_entity_id="entity_bndes",
-                rationale="A logica decisoria do caso assume um prestador que entrega servicos ou bens ao BNDES.",
+        relations: list[DecisionLogicRelationArtifact] = []
+        if case_customer_label:
+            customer_slug = case_customer_label.lower().replace(" ", "_")
+            entities.extend([
+                DecisionLogicEntityArtifact(
+                    entity_id=f"entity_customer_{customer_slug}",
+                    label=case_customer_label,
+                    entity_type="organization",
+                    source="domain_case",
+                    mentions=[case_customer_label.lower()],
+                ),
+                DecisionLogicEntityArtifact(
+                    entity_id="entity_provider",
+                    label="Prestador ou contratado",
+                    entity_type="party",
+                    source="domain_case",
+                    mentions=["contratado", "prestador", "fornecedor"],
+                ),
+            ])
+            relations.append(
+                DecisionLogicRelationArtifact(
+                    relation_id=f"rel_provider_serves_{customer_slug}",
+                    relation_type="provides_service_to",
+                    source_entity_id="entity_provider",
+                    target_entity_id=f"entity_customer_{customer_slug}",
+                    rationale=(
+                        f"A logica decisoria do caso assume um prestador que "
+                        f"entrega servicos ou bens a {case_customer_label}."
+                    ),
+                )
             )
-        ]
         constraints: list[DecisionLogicConstraintArtifact] = []
         for concept in focus_concepts:
             entity_id = f"entity_{concept.concept_id}"
@@ -109,16 +127,17 @@ class GenerateDecisionLogicJob(PipelineJob):
             )
             relations.append(
                 DecisionLogicRelationArtifact(
-                    relation_id=f"rel_contract_to_{concept.concept_id}",
+                    relation_id=f"rel_corpus_to_{concept.concept_id}",
                     relation_type="may_involve",
-                    source_entity_id="entity_contract_corpus",
+                    source_entity_id="entity_corpus",
                     target_entity_id=entity_id,
-                    rationale=f"A decisao precisa verificar se o corpus contratual envolve {concept.label.lower()}.",
+                    rationale=f"A decisao precisa verificar se o corpus do caso envolve {concept.label.lower()}.",
                 )
             )
             predicate, expected_value, truth_requirement, evidence_requirement = build_condition_spec(
                 concept.concept_id,
                 concept.label,
+                condition_map=condition_map,
             )
             constraints.append(
                 DecisionLogicConstraintArtifact(

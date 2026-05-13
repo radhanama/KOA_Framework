@@ -62,8 +62,8 @@ class GenerateCompetencyQuestionsJob(PipelineJob):
             "Competency questions are derived from the knowledge base criteria and semantic requirements question frames.",
             "The generation is framework-generic and depends on persisted artifacts from earlier phases.",
         ]
-        bndes_specific_notes = [
-            "Question wording preserves BNDES-oriented concerns such as audit rights, penalties, data protection and critical services.",
+        case_specific_notes = [
+            "Question wording preserves project-defined domain concerns supplied via the pipeline Box.",
         ]
         heuristic_notes = [
             "Questions are mapped heuristically from criterion labels, intents and question frames.",
@@ -77,7 +77,7 @@ class GenerateCompetencyQuestionsJob(PipelineJob):
             "semantic_bridge_job_id": manifest.semantic_bridge_job_id,
             "questions": [question.model_dump(mode="json") for question in questions],
             "generic_notes": generic_notes,
-            "bndes_specific_notes": bndes_specific_notes,
+            "case_specific_notes": case_specific_notes,
             "heuristic_notes": heuristic_notes,
         }
         write_json(competency_questions_path, artifact_payload)
@@ -96,7 +96,7 @@ class GenerateCompetencyQuestionsJob(PipelineJob):
             question_count=len(questions),
             questions=questions,
             generic_notes=generic_notes,
-            bndes_specific_notes=bndes_specific_notes,
+            case_specific_notes=case_specific_notes,
             heuristic_notes=heuristic_notes,
         )
         box.record_stage(

@@ -22,8 +22,32 @@ class GenerateSemanticBridgeJob(PipelineJob):
     def __init__(self) -> None:
         super().__init__("generate_semantic_bridge")
         self.criteria_builder = CriteriaModelBuilder()
-        self.rules_builder = SemanticRulesBuilder()
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_semantic_bridge")
+
+    def _build_rules_builder(self, box: PipelineBox) -> SemanticRulesBuilder:
+        """Build the rules builder with all case-specific data from the Box.
+
+        Projects can populate:
+          * ``bridge_heuristics``: tuple of ``BridgeHeuristic``
+          * ``condition_term_map``: dict mapping ``predicate`` → terms
+          * ``evidence_stopwords``: extra stopwords merged with framework defaults
+          * ``excluded_entity_ids``: entity ids ignored as "formal targets"
+        Empty by default keeps the framework domain-agnostic.
+        """
+        heuristics = box.artifacts.get("bridge_heuristics") or ()
+        condition_term_map = box.artifacts.get("condition_term_map") or None
+        evidence_stopwords = box.artifacts.get("evidence_stopwords") or None
+        excluded_entity_ids = box.artifacts.get("excluded_entity_ids") or None
+        return SemanticRulesBuilder(
+            bridge_heuristics=tuple(heuristics),
+            condition_term_map=dict(condition_term_map) if condition_term_map else None,
+            extra_evidence_stopwords=(
+                frozenset(evidence_stopwords) if evidence_stopwords else None
+            ),
+            excluded_entity_ids=(
+                frozenset(excluded_entity_ids) if excluded_entity_ids else None
+            ),
+        )
 
     def validate(self, box: PipelineBox) -> bool:
         return bool(box.get_ref("semantic_requirements_job_id"))
@@ -47,7 +71,7 @@ class GenerateSemanticBridgeJob(PipelineJob):
             relations=relations,
             conditions=conditions,
         )
-        signatures, mappings, bridge_conditions = self.rules_builder.build(
+        signatures, mappings, bridge_conditions = self._build_rules_builder(box).build(
             criteria=criteria,
             concepts=concepts,
             entities=entities,
@@ -63,8 +87,8 @@ class GenerateSemanticBridgeJob(PipelineJob):
         generic_notes = [
             "O bridge e gerado a partir dos requisitos semanticos enriquecidos por user need, ontologia, bootstrap e projecao UFO.",
         ]
-        bndes_specific_notes = [
-            "Hotspots BNDES entram como vocabulario de dominio e fallback, nao como prova conclusiva.",
+        case_specific_notes = [
+            "Hotspots de dominio (injetados pelo projeto) entram como vocabulario e fallback, nao como prova conclusiva.",
         ]
         heuristic_notes = [
             "As assinaturas ainda usam aliases e termos auxiliares, mas cada criterio preserva seus conceitos e condicoes alvo explicitamente.",
@@ -79,7 +103,7 @@ class GenerateSemanticBridgeJob(PipelineJob):
             "mappings": [mapping.model_dump(mode="json") for mapping in mappings],
             "conditions": [condition.model_dump(mode="json") for condition in bridge_conditions],
             "generic_notes": generic_notes,
-            "bndes_specific_notes": bndes_specific_notes,
+            "case_specific_notes": case_specific_notes,
             "heuristic_notes": heuristic_notes,
         }
         errors = validate_semantic_bridge_payload(payload_dict)
@@ -103,7 +127,7 @@ class GenerateSemanticBridgeJob(PipelineJob):
             mappings=mappings,
             conditions=bridge_conditions,
             generic_notes=generic_notes,
-            bndes_specific_notes=bndes_specific_notes,
+            case_specific_notes=case_specific_notes,
             heuristic_notes=heuristic_notes,
         )
         box.record_stage(

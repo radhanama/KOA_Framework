@@ -266,7 +266,7 @@ class FakeExtractSemanticRequirementsService:
                 )
             ],
             generic_notes=["Requirements extracted."],
-            bndes_specific_notes=["BNDES heuristics applied."],
+            case_specific_notes=["BNDES heuristics applied."],
             heuristic_notes=["Heuristic extraction."],
         )
 
@@ -329,7 +329,7 @@ class FakeGenerateSemanticBridgeService:
                 )
             ],
             generic_notes=["Bridge generated."],
-            bndes_specific_notes=["BNDES bridge heuristics applied."],
+            case_specific_notes=["BNDES bridge heuristics applied."],
             heuristic_notes=["Heuristic bridge generation."],
         )
 
@@ -446,7 +446,7 @@ class FakeGenerateCompetencyQuestionsService:
                 )
             ],
             generic_notes=["Competency questions generated."],
-            bndes_specific_notes=["BNDES wording preserved."],
+            case_specific_notes=["BNDES wording preserved."],
             heuristic_notes=["Heuristic generation."],
         )
 
@@ -561,7 +561,7 @@ class FakeGenerateAnswersService:
                 )
             ],
             generic_notes=["Answers generated."],
-            bndes_specific_notes=["BNDES answer heuristics applied."],
+            case_specific_notes=["BNDES answer heuristics applied."],
             heuristic_notes=["Heuristic answer ranking."],
             llm_notes=[],
         )

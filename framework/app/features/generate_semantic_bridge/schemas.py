@@ -67,5 +67,5 @@ class SemanticBridgeJobResponse(BaseModel):
     mappings: list[SemanticBridgeMapping] = Field(default_factory=list)
     conditions: list[SemanticBridgeCondition] = Field(default_factory=list)
     generic_notes: list[str] = Field(default_factory=list)
-    bndes_specific_notes: list[str] = Field(default_factory=list)
+    case_specific_notes: list[str] = Field(default_factory=list)
     heuristic_notes: list[str] = Field(default_factory=list)

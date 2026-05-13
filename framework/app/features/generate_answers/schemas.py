@@ -76,7 +76,7 @@ class GenerateAnswersJobResponse(BaseModel):
     llm_model: str | None = None
     answers: list[GeneratedAnswerArtifact] = Field(default_factory=list)
     generic_notes: list[str] = Field(default_factory=list)
-    bndes_specific_notes: list[str] = Field(default_factory=list)
+    case_specific_notes: list[str] = Field(default_factory=list)
     heuristic_notes: list[str] = Field(default_factory=list)
     llm_notes: list[str] = Field(default_factory=list)
 
