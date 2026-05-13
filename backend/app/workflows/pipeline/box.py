@@ -93,6 +93,15 @@ class PipelineBox:
     llm_model: str | None = None
     has_api_key: bool = False
 
+    # Optional legacy/instance-specific fields used by quempuc enrichment jobs.
+    # These were the v1 Box surface (output_dir, llm_model_name, etc.) — kept
+    # here so domain jobs don't need a separate compatibility class.
+    output_dir: str | None = None
+    input_dir: str | None = None
+    llm_model_name: str | None = None
+    language: str = "pt"
+    domain: str = ""
+
     refs: PipelineReferences = field(default_factory=PipelineReferences)
     onboarding_options: OnboardingOptions = field(default_factory=OnboardingOptions)
     bootstrap_options: BootstrapOptions = field(default_factory=BootstrapOptions)

@@ -16,9 +16,13 @@ class PipelineJob(ABC):
         elif not self.job_name:
             self.job_name = self.__class__.__name__
 
-    @abstractmethod
     def validate(self, box: PipelineBox) -> bool:
-        """Return True when the job has enough input to execute."""
+        """Return True when the job has enough input to execute.
+
+        Default: permissive (always True). Subclasses override when they need
+        to gate execution on the presence of specific artifacts.
+        """
+        return True
 
     @abstractmethod
     def execute(self, box: PipelineBox) -> PipelineBox:
