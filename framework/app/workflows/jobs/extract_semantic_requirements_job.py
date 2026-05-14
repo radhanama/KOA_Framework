@@ -67,7 +67,7 @@ class ExtractSemanticRequirementsJob(PipelineJob):
             raise ValueError("No onboarding response found in box.")
 
         contract_models = [
-            json.loads(Path(contract.contract_model_path).read_text(encoding="utf-8"))
+            read_json(Path(contract.contract_model_path), default={})
             for contract in onboarding_job.contracts
         ]
         formal_context = self._build_formal_context(box, onboarding_job)

@@ -69,6 +69,10 @@ class PipelineBox:
     _stage_listeners: ClassVar[list[Callable[[str, str, Any], None]]] = []
     # Called on every set_artifact(key, value) as listener(run_id, key, value).
     _artifact_listeners: ClassVar[list[Callable[[str, str, Any], None]]] = []
+    # Hooks called once at the end of ``__post_init__`` so projects can
+    # inject case-specific defaults (heuristics, condition maps, labels…)
+    # into ``artifacts`` without modifying framework code.
+    _post_init_hooks: ClassVar[list[Callable[["PipelineBox"], None]]] = []
 
     @classmethod
     def add_stage_listener(cls, callback: Callable[[str, str, Any], None]) -> None:
@@ -79,6 +83,16 @@ class PipelineBox:
     def add_artifact_listener(cls, callback: Callable[[str, str, Any], None]) -> None:
         """Register a listener(run_id, artifact_key, value) called on every set_artifact."""
         cls._artifact_listeners.append(callback)
+
+    @classmethod
+    def add_post_init_hook(cls, callback: Callable[["PipelineBox"], None]) -> None:
+        """Register a hook(box) run once after each ``PipelineBox`` is built.
+
+        Projects use this to populate the Box with case-specific defaults
+        (e.g. ``heuristic_concepts``, ``condition_map``, customer label)
+        without the framework knowing about any particular case.
+        """
+        cls._post_init_hooks.append(callback)
 
     pipeline_name: str = ""
     run_id: str = ""
@@ -115,6 +129,14 @@ class PipelineBox:
     result: Any = None
     # Per-instance listeners called on every record_stage(). Use add_instance_stage_listener.
     instance_stage_listeners: list[Callable[[str, str, Any], None]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        """Invoke registered post-init hooks so projects can wire defaults."""
+        for hook in PipelineBox._post_init_hooks:
+            try:
+                hook(self)
+            except Exception:
+                pass
 
     def add_instance_stage_listener(self, callback: Callable[[str, str, Any], None]) -> None:
         """Register a listener(stage_name, job_id, response) for THIS box only."""

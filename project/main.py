@@ -1,3 +1,9 @@
+"""FastAPI entrypoint for the BNDES KOA project.
+
+Lives in the project layer (not the framework) — wires project-specific
+routes, BNDES case data, and the framework's lifespan hooks (artifact
+store, persister, stage listeners) into a runnable FastAPI app.
+"""
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -25,20 +31,27 @@ from project.api.routes.koa_pipeline import router as koa_pipeline_router
 from project.api.routes.multiple_data_sources import router as multiple_data_sources_router
 from project.api.routes.pipelines import router as pipelines_router
 from project.api.routes.user_information_needs import router as user_information_needs_router
+
 from app.core.artifact_store import get_artifact_store
 from app.core.config import get_settings
 from app.core.persistence import get_persister
 from app.workflows.pipeline.box import PipelineBox
+
+from app.shared.cases.bndes.box_setup import populate_box_with_bndes_case
 
 
 settings = get_settings()
 
 
 @asynccontextmanager
-async def lifespan(application: FastAPI):
+async def lifespan(application: FastAPI):  # noqa: ARG001 - FastAPI contract
     store = get_artifact_store()
     PipelineBox.add_stage_listener(get_persister().persist)
     PipelineBox.add_artifact_listener(store.save)
+    # Install BNDES case-specific defaults into every Box built during this
+    # process. Other instances install their own hook (e.g. QuemPUC uses an
+    # explicit setup job instead of a class-level hook).
+    PipelineBox.add_post_init_hook(populate_box_with_bndes_case)
     yield
     store.close()
     get_persister().close()

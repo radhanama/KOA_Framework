@@ -38,37 +38,38 @@ class ExecuteOnboardingService:
 
 
     def get_job(self, job_id: str) -> OnboardingJobResponse | None:
-        job_file = self.jobs_dir / job_id / "job.json"
-        if not job_file.exists():
+        from app.core.io_utils import read_json
+        payload = read_json(self.jobs_dir / job_id / "job.json", default=None)
+        if not payload:
             return None
-        return OnboardingJobResponse.model_validate(json.loads(job_file.read_text(encoding="utf-8")))
+        return OnboardingJobResponse.model_validate(payload)
 
     def get_contract(self, job_id: str, contract_id: str) -> ContractModelArtifact | None:
-        contract_file = self.jobs_dir / job_id / "contracts" / f"{contract_id}.json"
-        if not contract_file.exists():
+        from app.core.io_utils import read_json
+        payload = read_json(self.jobs_dir / job_id / "contracts" / f"{contract_id}.json", default=None)
+        if not payload:
             return None
-        return ContractModelArtifact.model_validate(
-            json.loads(contract_file.read_text(encoding="utf-8"))
-        )
+        return ContractModelArtifact.model_validate(payload)
 
     def get_contract_detail(
         self, job_id: str, contract_id: str
     ) -> OnboardingContractDetailResponse | None:
+        from app.core.io_utils import read_json
         job = self.get_job(job_id)
         contract = self.get_contract(job_id, contract_id)
         if job is None or contract is None:
             return None
-        source_links_file = self.jobs_dir / job_id / "source_links" / f"{contract_id}.json"
-        trust_report_file = self.jobs_dir / job_id / "trust_reports" / f"{contract_id}.json"
+        source_links_payload = read_json(
+            self.jobs_dir / job_id / "source_links" / f"{contract_id}.json", default=None
+        )
+        trust_report_payload = read_json(
+            self.jobs_dir / job_id / "trust_reports" / f"{contract_id}.json", default=None
+        )
         prolog_file = self.jobs_dir / job_id / "contracts_prolog" / f"{contract_id}.pl"
-        if not source_links_file.exists() or not trust_report_file.exists():
+        if not source_links_payload or not trust_report_payload:
             return None
-        source_links = SourceLinksArtifact.model_validate(
-            json.loads(source_links_file.read_text(encoding="utf-8"))
-        )
-        trust_report = TrustSupportArtifact.model_validate(
-            json.loads(trust_report_file.read_text(encoding="utf-8"))
-        )
+        source_links = SourceLinksArtifact.model_validate(source_links_payload)
+        trust_report = TrustSupportArtifact.model_validate(trust_report_payload)
         return OnboardingContractDetailResponse(
             contract=contract,
             source_links=source_links,
@@ -135,10 +136,9 @@ class ExecuteOnboardingService:
     def _load_bootstrap_payload(self, bootstrap_job_id: str | None) -> dict:
         if not bootstrap_job_id:
             return {}
+        from app.core.io_utils import read_json
         bootstrap_path = ARTIFACTS_DIR / "generate_ontology_bootstrap" / bootstrap_job_id / "ontology_bootstrap.json"
-        if not bootstrap_path.exists():
-            return {}
-        return json.loads(bootstrap_path.read_text(encoding="utf-8"))
+        return read_json(bootstrap_path, default={}) or {}
 
     def _build_alignment_issues(
         self,

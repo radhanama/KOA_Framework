@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
-$env:PYTHONPATH = "$PSScriptRoot;$PSScriptRoot\\backend"
-Set-Location ".\\backend"
-uvicorn app.main:app --host 0.0.0.0 --port 8001
+# framework hosts the ``app`` package; project hosts ``project`` + ``main``.
+$env:PYTHONPATH = "$PSScriptRoot\\framework;$PSScriptRoot"
+uvicorn project.main:app --host 0.0.0.0 --port 8001
