@@ -15,6 +15,7 @@ from app.workflows.pipeline.box import (
 )
 from app.workflows.pipeline.document_source import DocumentSource
 from app.workflows.pipeline.job import PipelineJob
+from app.workflows.pipeline.metadata import JobMetadata, JobRole
 from app.workflows.pipeline.pipeline import Pipeline
 from app.workflows.pipeline.prompt_cache import PromptCache
 from app.workflows.pipeline.runner import PipelineRunContext, PipelineRunner, PipelineRunResult
@@ -29,6 +30,8 @@ __all__ = [
     "Box",
     "DocumentSource",
     "Job",
+    "JobMetadata",
+    "JobRole",
     "OnboardingOptions",
     "Pipeline",
     "PipelineBox",

@@ -18,7 +18,7 @@ from uuid import uuid4
 from pydantic import BaseModel, Field
 
 from app.workflows.orchestration.koa_pipeline import V2KoaPipelineService
-from app.workflows.pipeline import PipelineBox
+from app.workflows.pipeline import JobMetadata, PipelineBox
 from app.workflows.pipeline.runner import PipelineRunContext
 
 
@@ -56,6 +56,14 @@ class KoaStageState(BaseModel):
 class KoaRunStateResponse(BaseModel):
     run_id: str
     status: KoaRunStatus
+    pipeline_name: str = "koa"
+    pipeline_schedule: list[JobMetadata] = Field(
+        default_factory=list,
+        description=(
+            "Ordered job metadata for this run — the single source of truth "
+            "the frontend uses to render the stepper, labels, and roles."
+        ),
+    )
     current_stage: str | None = None
     paused_reason: str | None = None
     error_message: str | None = None
@@ -131,6 +139,8 @@ class _KoaRunRecord:
     request: KoaRunRequest
     box: PipelineBox
     stage_names: list[str]
+    pipeline_name: str = "koa"
+    pipeline_schedule: list[JobMetadata] = field(default_factory=list)
     status: KoaRunStatus = "pending"
     current_stage: str | None = None
     paused_reason: str | None = None
@@ -174,6 +184,8 @@ def _build_response(record: _KoaRunRecord) -> KoaRunStateResponse:
     return KoaRunStateResponse(
         run_id=record.run_id,
         status=record.status,
+        pipeline_name=record.pipeline_name,
+        pipeline_schedule=list(record.pipeline_schedule),
         current_stage=record.current_stage,
         paused_reason=record.paused_reason,
         error_message=record.error_message,
@@ -226,18 +238,43 @@ class KoaFullPipelineService:
         from app.workflows.orchestration.koa_pipeline import _build_jobs
         return [job.job_name for job in _build_jobs()]
 
+    def _schedule(self) -> list[JobMetadata]:
+        return self._pipeline.schedule()
+
     # ── Public API ────────────────────────────────────────────────────────
 
     def start(self, request: KoaRunRequest) -> KoaRunStateResponse:
+        schedule = self._schedule()
         record = _KoaRunRecord(
             run_id=str(uuid4()),
             request=request,
             box=_build_initial_box(request),
-            stage_names=self._stages(),
+            stage_names=[meta.slug for meta in schedule],
+            pipeline_name=self._pipeline.PIPELINE_NAME,
+            pipeline_schedule=schedule,
         )
         self.store.put(record)
+        self._persist_schedule(record)
         threading.Thread(target=self._execute_initial, args=(record,), daemon=True).start()
         return _build_response(record)
+
+    def _persist_schedule(self, record: _KoaRunRecord) -> None:
+        """Snapshot the per-run pipeline schedule into the artifact store.
+
+        Stored as a single artifact under the conventional key
+        ``__pipeline_schedule__`` so the frontend can fetch it for any run
+        without re-deriving from the live pipeline (which may change).
+        """
+        from app.core.artifact_store import get_artifact_store
+
+        get_artifact_store().save(
+            record.run_id,
+            "__pipeline_schedule__",
+            {
+                "pipeline_name": record.pipeline_name,
+                "jobs": [meta.model_dump(mode="json") for meta in record.pipeline_schedule],
+            },
+        )
 
     def get_run(self, run_id: str) -> KoaRunStateResponse | None:
         record = self.store.get(run_id)

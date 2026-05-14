@@ -585,6 +585,22 @@ export async function runComparativeQuestionSet(
 
 export type KoaRunStatus = "pending" | "running" | "paused" | "completed" | "error";
 export type KoaStageStatus = "pending" | "running" | "completed" | "skipped" | "error";
+export type JobRole = "primary" | "formal" | "interactive";
+
+export interface JobMetadata {
+  slug: string;
+  label: string;
+  summary: string;
+  role: JobRole;
+  view_kind: string;
+  pauses_pipeline: boolean;
+  automated: boolean;
+}
+
+export interface PipelineScheduleResponse {
+  pipeline_name: string;
+  jobs: JobMetadata[];
+}
 
 export interface KoaStageState {
   name: string;
@@ -600,6 +616,8 @@ export interface KoaStageState {
 export interface KoaRunStateResponse {
   run_id: string;
   status: KoaRunStatus;
+  pipeline_name: string;
+  pipeline_schedule: JobMetadata[];
   current_stage: string | null;
   paused_reason: string | null;
   error_message: string | null;
@@ -609,6 +627,17 @@ export interface KoaRunStateResponse {
   stages: KoaStageState[];
   refs: Record<string, string | null>;
   open_clarification_count: number;
+}
+
+export async function getPipelineSchedule(pipelineName: string): Promise<PipelineScheduleResponse> {
+  return requestJson<PipelineScheduleResponse>(
+    V2_API_BASE_URL,
+    `/api/koa/pipelines/${pipelineName}/schedule`,
+  );
+}
+
+export async function getKoaRunSchedule(runId: string): Promise<PipelineScheduleResponse> {
+  return requestJson<PipelineScheduleResponse>(V2_API_BASE_URL, `/api/koa/runs/${runId}/schedule`);
 }
 
 export interface KoaRunRequest {

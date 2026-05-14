@@ -5,6 +5,7 @@ from collections.abc import Callable
 
 from app.workflows.pipeline.box import PipelineBox
 from app.workflows.pipeline.job import PipelineJob
+from app.workflows.pipeline.metadata import JobMetadata
 
 
 logger = logging.getLogger(__name__)
@@ -16,6 +17,15 @@ class Pipeline:
     def __init__(self, jobs: list[PipelineJob], name: str = "pipeline") -> None:
         self.jobs = jobs
         self.name = name
+
+    def schedule(self) -> list[JobMetadata]:
+        """Return the ordered list of job metadata for this pipeline.
+
+        Used by the orchestrator to persist a per-run snapshot and by the
+        ``/schedule`` API the frontend reads to render the stepper. Order
+        matches execution order — the same source of truth.
+        """
+        return [job.metadata() for job in self.jobs]
 
     def run(
         self,

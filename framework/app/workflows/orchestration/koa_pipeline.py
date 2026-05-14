@@ -28,7 +28,7 @@ from app.workflows.jobs.generate_semantic_bridge_job import GenerateSemanticBrid
 from app.workflows.jobs.generate_semantic_ground_job import GenerateSemanticGroundJob
 from app.workflows.jobs.generate_ufo_projection_job import GenerateUfoProjectionJob
 from app.workflows.orchestration.pipeline_factory import EricLeaoPipelineFactory
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 from app.workflows.pipeline.runner import PipelineRunContext, PipelineRunResult
 
 
@@ -96,6 +96,10 @@ class V2KoaPipelineService:
 
     def __init__(self) -> None:  # noqa: D401 - empty by design
         """No dependencies: services are obtained through static factories."""
+
+    def schedule(self) -> list[JobMetadata]:
+        """Ordered metadata for the full KOA pipeline — frontend stepper source."""
+        return [job.metadata() for job in _build_jobs()]
 
     def run(
         self,

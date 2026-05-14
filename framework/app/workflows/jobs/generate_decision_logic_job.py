@@ -24,10 +24,17 @@ from app.workflows.koa.service_helpers import (
     infer_question_intent,
     question_to_concepts,
 )
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateDecisionLogicJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="generate_decision_logic",
+        label="Decision logic",
+        summary="Concepts, entities, criteria, and rules made explicit before ranking.",
+        role="formal",
+    )
+
     def __init__(self) -> None:
         super().__init__("generate_decision_logic")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_decision_logic")

@@ -3,11 +3,18 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateFinalKnowledgeBaseJob(PipelineJob):
     """Compose a final Prolog KB from semantic ground (+ optional extra files)."""
+
+    JOB_METADATA = JobMetadata(
+        slug="generate_final_knowledge_base",
+        label="Final knowledge base",
+        summary="Compose the final Prolog KB from semantic ground and optional extras.",
+        role="formal",
+    )
 
     def __init__(self) -> None:
         super().__init__("generate_final_knowledge_base")

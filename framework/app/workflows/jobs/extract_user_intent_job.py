@@ -20,10 +20,17 @@ from app.workflows.koa.service_helpers import (
     extract_explicit_questions,
     extract_information_items,
 )
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class ExtractUserIntentJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="extract_user_intent",
+        label="User intent",
+        summary="Unpack the user need into a decision-oriented intent artifact.",
+        role="primary",
+    )
+
     def __init__(self) -> None:
         super().__init__("extract_user_intent")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "extract_user_intent")

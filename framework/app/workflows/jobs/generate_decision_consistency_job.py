@@ -20,10 +20,17 @@ from app.features.generate_decision_list import service as generate_decision_lis
 from app.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
 from app.features.generate_semantic_ground import service as generate_semantic_ground_service
 from app.features.extract_user_intent import service as extract_user_intent_service
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateDecisionConsistencyJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="generate_decision_consistency",
+        label="Consistency",
+        summary="Per-item consistency checks and an overall KOA consistency status.",
+        role="formal",
+    )
+
     def __init__(self) -> None:
         super().__init__("generate_decision_consistency")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_decision_consistency")

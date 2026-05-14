@@ -15,10 +15,17 @@ from app.features.generate_semantic_bridge.schemas import (
 )
 from app.features.generate_semantic_bridge.semantic_rules_builder import SemanticRulesBuilder
 from app.features.generate_semantic_bridge.validator import validate_semantic_bridge_payload
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateSemanticBridgeJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="generate_semantic_bridge",
+        label="Semantic bridge",
+        summary="Reusable criteria, signatures, and semantic cues.",
+        role="primary",
+    )
+
     def __init__(self) -> None:
         super().__init__("generate_semantic_bridge")
         self.criteria_builder = CriteriaModelBuilder()

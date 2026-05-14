@@ -17,10 +17,17 @@ from app.features.extract_semantic_requirements.schemas import (
 from app.features.extract_semantic_requirements.validator import validate_semantic_requirements_payload
 from app.features.formal_ontology.service import FormalOntologyService
 from app.features.user_information_needs.service import UserInformationNeedsService
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class ExtractSemanticRequirementsJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="extract_semantic_requirements",
+        label="Requirements",
+        summary="Concepts and question frames extracted from the need and the contracts.",
+        role="primary",
+    )
+
     def __init__(self) -> None:
         super().__init__("extract_semantic_requirements")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "extract_semantic_requirements")

@@ -16,7 +16,7 @@ from app.features.generate_answers import service as generate_answers_service
 from app.features.generate_competency_questions import service as generate_competency_questions_service
 from app.features.generate_semantic_bridge import service as generate_semantic_bridge_service
 from app.features.generate_semantic_ground import service as generate_semantic_ground_service
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 def _knowledge_base():
@@ -35,6 +35,13 @@ def _answer_enhancer():
 
 
 class GenerateAnswersJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="generate_answers",
+        label="Answers",
+        summary="Deterministic framework answers with formal and evidential support.",
+        role="primary",
+    )
+
     def __init__(self) -> None:
         super().__init__("generate_answers")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_answers")

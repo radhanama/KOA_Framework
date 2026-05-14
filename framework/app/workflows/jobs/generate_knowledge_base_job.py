@@ -15,10 +15,17 @@ from app.features.knowledge_base.schemas import (
     KnowledgeBaseDocument,
     KnowledgeBaseManifest,
 )
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateKnowledgeBaseJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="generate_knowledge_base",
+        label="Knowledge base",
+        summary="Contracts, criteria, and evidence consolidated into one KB.",
+        role="primary",
+    )
+
     def __init__(self) -> None:
         super().__init__("generate_knowledge_base")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_knowledge_base")

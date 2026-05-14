@@ -18,10 +18,17 @@ from app.features.generate_ontology_bootstrap.schemas import (
     OntologyBootstrapSummary,
     SelectionStrategy,
 )
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateOntologyBootstrapJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="generate_ontology_bootstrap",
+        label="Ontology bootstrap",
+        summary="Automatic gold selection and case-specific TBox freezing.",
+        role="formal",
+    )
+
     def __init__(self) -> None:
         super().__init__("generate_ontology_bootstrap")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_ontology_bootstrap")

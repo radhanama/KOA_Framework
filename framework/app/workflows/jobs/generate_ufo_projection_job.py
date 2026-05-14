@@ -16,10 +16,17 @@ from app.features.generate_ufo_projection.schemas import (
     UfoProjectionRelation,
 )
 from app.features.generate_ufo_projection.service import GenerateUfoProjectionService
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateUfoProjectionJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="generate_ufo_projection",
+        label="UFO projection",
+        summary="Explicit projection of contracts onto the fixed UFO ontology.",
+        role="formal",
+    )
+
     def __init__(self) -> None:
         super().__init__("generate_ufo_projection")
         self.domain = GenerateUfoProjectionService()

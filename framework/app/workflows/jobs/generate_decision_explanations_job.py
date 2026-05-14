@@ -19,10 +19,17 @@ from app.features.generate_answers import service as generate_answers_service
 from app.features.generate_semantic_ground import service as generate_semantic_ground_service
 from app.features.generate_decision_list.schemas import GenerateDecisionListJobResponse
 from app.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateDecisionExplanationsJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="generate_decision_explanations",
+        label="Alternative explanations",
+        summary="Per-item KOA explanations linking evidence, criteria, grounding, and alternatives.",
+        role="formal",
+    )
+
     def __init__(self) -> None:
         super().__init__("generate_decision_explanations")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_decision_explanations")

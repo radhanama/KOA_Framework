@@ -19,10 +19,17 @@ from app.features.generate_semantic_ground.schemas import (
 from app.features.generate_semantic_ground.service import GenerateSemanticGroundService
 from app.features.knowledge_base.schemas import KnowledgeBaseDocument
 from app.features.user_information_needs.service import UserInformationNeedsService
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateSemanticGroundJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="generate_semantic_ground",
+        label="Semantic ground",
+        summary="Formal grounding connecting bridge, KB, bootstrap, UFO, and evidence.",
+        role="formal",
+    )
+
     def __init__(self) -> None:
         super().__init__("generate_semantic_ground")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_semantic_ground")

@@ -18,7 +18,7 @@ from app.features.generate_semantic_ground import service as generate_semantic_g
 from app.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
 from app.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
 from app.features.user_information_needs.schemas import ClarificationCommitmentCreateRequest
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 def _user_info():
@@ -32,6 +32,16 @@ def _domain_policy():
 
 
 class EpistemicClarificationCycleJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="epistemic_clarification_cycle",
+        label="Clarifications",
+        summary="Human-in-the-loop disambiguation prompts. The pipeline pauses while any prompt is open.",
+        role="interactive",
+        view_kind="generate_semantic_ground",
+        pauses_pipeline=True,
+        automated=False,
+    )
+
     def __init__(self) -> None:
         super().__init__("epistemic_clarification_cycle")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "epistemic_clarification_cycle")

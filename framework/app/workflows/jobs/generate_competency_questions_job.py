@@ -13,7 +13,7 @@ from app.features.generate_competency_questions.schemas import (
 )
 from app.features.generate_competency_questions import service as generate_competency_questions_service
 from app.features.extract_semantic_requirements import service as extract_semantic_requirements_service
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 def _knowledge_base():
@@ -22,6 +22,13 @@ def _knowledge_base():
 
 
 class GenerateCompetencyQuestionsJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="generate_competency_questions",
+        label="Competency questions",
+        summary="Operational questions derived directly from the knowledge base.",
+        role="primary",
+    )
+
     def __init__(self) -> None:
         super().__init__("generate_competency_questions")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_competency_questions")

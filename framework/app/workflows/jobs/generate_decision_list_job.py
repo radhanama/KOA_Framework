@@ -20,10 +20,17 @@ from app.features.generate_decision_logic import service as generate_decision_lo
 from app.features.analyze_data_sources import service as analyze_data_sources_service
 from app.features.generate_decision_logic.schemas import GenerateDecisionLogicJobResponse
 from app.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateDecisionListJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="generate_decision_list",
+        label="Decision list",
+        summary="Explicit decision alternatives and ranking derived from grounded artifacts.",
+        role="formal",
+    )
+
     def __init__(self) -> None:
         super().__init__("generate_decision_list")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "generate_decision_list")

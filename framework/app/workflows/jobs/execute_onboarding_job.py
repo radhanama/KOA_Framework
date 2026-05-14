@@ -24,7 +24,7 @@ from app.features.execute_onboarding.source_linking.service import SourceLinking
 from app.features.execute_onboarding.trust_support.service import TrustSupportService
 from app.features.multiple_data_sources.service import MultipleDataSourcesService
 from app.features.user_information_needs.service import UserInformationNeedsService
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class ExecuteOnboardingJob(PipelineJob):
@@ -38,6 +38,23 @@ class ExecuteOnboardingJob(PipelineJob):
         super().__init__(job_name)
         self.artifact_prefix = artifact_prefix
         self.governed_mode = governed_mode
+
+    def metadata(self) -> JobMetadata:
+        if self.governed_mode:
+            return JobMetadata(
+                slug=self.job_name,
+                label="Governed onboarding",
+                summary="Re-reading with ontology bootstrap, alignment, and LLM disambiguation.",
+                role="formal",
+                view_kind="execute_onboarding_governed",
+            )
+        return JobMetadata(
+            slug=self.job_name,
+            label="Structural onboarding",
+            summary="Document reading, clause extraction, and base artifacts.",
+            role="primary",
+            view_kind="execute_onboarding",
+        )
         self.semantic_transformation = SemanticTransformationService()
         self.source_linking = SourceLinkingService()
         self.trust_support = TrustSupportService()

@@ -18,10 +18,17 @@ from app.features.extract_user_intent import service as extract_user_intent_serv
 from app.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
 from app.features.generate_decision_logic import service as generate_decision_logic_service
 from app.features.generate_decision_logic.schemas import GenerateDecisionLogicJobResponse
-from app.workflows.pipeline import PipelineBox, PipelineJob
+from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class AnalyzeDataSourcesJob(PipelineJob):
+    JOB_METADATA = JobMetadata(
+        slug="analyze_data_sources",
+        label="Data source analysis",
+        summary="Required, missing, and complementary sources identified before grounding.",
+        role="primary",
+    )
+
     def __init__(self) -> None:
         super().__init__("analyze_data_sources")
         self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "analyze_data_sources")
