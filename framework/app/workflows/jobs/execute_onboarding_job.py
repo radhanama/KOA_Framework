@@ -38,6 +38,10 @@ class ExecuteOnboardingJob(PipelineJob):
         super().__init__(job_name)
         self.artifact_prefix = artifact_prefix
         self.governed_mode = governed_mode
+        self.semantic_transformation = SemanticTransformationService()
+        self.source_linking = SourceLinkingService()
+        self.trust_support = TrustSupportService()
+        self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "execute_onboarding")
 
     def metadata(self) -> JobMetadata:
         if self.governed_mode:
@@ -55,10 +59,6 @@ class ExecuteOnboardingJob(PipelineJob):
             role="primary",
             view_kind="execute_onboarding",
         )
-        self.semantic_transformation = SemanticTransformationService()
-        self.source_linking = SourceLinkingService()
-        self.trust_support = TrustSupportService()
-        self.jobs_dir = ensure_directory(ARTIFACTS_DIR / "execute_onboarding")
 
     @property
     def source_service(self) -> MultipleDataSourcesService:
