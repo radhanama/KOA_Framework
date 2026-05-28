@@ -1,11 +1,13 @@
 import json
 import logging
 import os
+import time
 from datetime import datetime, timezone
 from typing import Any
 
 import httpx
 
+from app.features.answer_enhancer import llm_log
 from app.features.answer_enhancer.schemas import (
     AnswerEnhancementResult,
     AnswerEnhancerArtifact,
@@ -213,30 +215,54 @@ class AnswerEnhancerService:
         prompt: str,
         preferred_model: str | None = None,
     ) -> tuple[str, str]:
-        if provider == "openai":
-            return self._call_openai(
-                api_key=api_key,
+        t0 = time.monotonic()
+        try:
+            if provider == "openai":
+                result = self._call_openai(
+                    api_key=api_key,
+                    prompt=prompt,
+                    candidate_models=self._resolve_candidate_models(provider, preferred_model),
+                )
+            elif provider == "gemini":
+                result = self._call_gemini(
+                    api_key=api_key,
+                    prompt=prompt,
+                    candidate_models=self._resolve_candidate_models(provider, preferred_model),
+                )
+            elif provider == "anthropic":
+                result = self._call_anthropic(
+                    api_key=api_key,
+                    prompt=prompt,
+                    candidate_models=self._resolve_candidate_models(provider, preferred_model),
+                )
+            elif provider == "ollama":
+                result = self._call_ollama(
+                    prompt=prompt,
+                    candidate_models=self._resolve_candidate_models(provider, preferred_model),
+                )
+            else:
+                raise ValueError(f"Unsupported provider '{provider}' for answer enhancement.")
+            response_text, model_name = result
+            llm_log.log_call(
+                provider=provider,
+                model=model_name,
                 prompt=prompt,
-                candidate_models=self._resolve_candidate_models(provider, preferred_model),
+                response=response_text,
+                duration_ms=int((time.monotonic() - t0) * 1000),
+                status="ok",
             )
-        if provider == "gemini":
-            return self._call_gemini(
-                api_key=api_key,
+            return result
+        except Exception as exc:
+            llm_log.log_call(
+                provider=provider,
+                model=preferred_model or "",
                 prompt=prompt,
-                candidate_models=self._resolve_candidate_models(provider, preferred_model),
+                response=None,
+                duration_ms=int((time.monotonic() - t0) * 1000),
+                status="error",
+                error=str(exc),
             )
-        if provider == "anthropic":
-            return self._call_anthropic(
-                api_key=api_key,
-                prompt=prompt,
-                candidate_models=self._resolve_candidate_models(provider, preferred_model),
-            )
-        if provider == "ollama":
-            return self._call_ollama(
-                prompt=prompt,
-                candidate_models=self._resolve_candidate_models(provider, preferred_model),
-            )
-        raise ValueError(f"Unsupported provider '{provider}' for answer enhancement.")
+            raise
 
     def _call_openai(
         self,

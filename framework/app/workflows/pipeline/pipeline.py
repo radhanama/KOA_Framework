@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
+from app.features.answer_enhancer import llm_log
 from app.workflows.pipeline.box import PipelineBox
 from app.workflows.pipeline.job import PipelineJob
 from app.workflows.pipeline.metadata import JobMetadata
@@ -51,7 +52,10 @@ class Pipeline:
                         on_job_start(job.job_name)
                     except Exception:
                         pass
+                if box.run_artifact_dir is not None:
+                    llm_log.set_context(box.run_artifact_dir, job.job_name)
                 box = job.execute(box)
+                llm_log.clear_context()
                 if should_continue_after is not None:
                     try:
                         if not should_continue_after(job.job_name, box):
