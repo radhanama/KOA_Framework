@@ -55,7 +55,6 @@ class GenerateSemanticGroundJob(PipelineJob):
             and box.get_ref("semantic_bridge_job_id")
             and box.get_ref("knowledge_base_id")
             and box.get_ref("ontology_bootstrap_job_id")
-            and box.get_ref("ufo_projection_job_id")
         )
 
     def execute(self, box: PipelineBox) -> PipelineBox:

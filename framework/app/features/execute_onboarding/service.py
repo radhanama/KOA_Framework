@@ -8,6 +8,7 @@ from app.features.answer_enhancer.service import AnswerEnhancerService
 from app.core.io_utils import ensure_directory, write_json
 from app.core.paths import ARTIFACTS_DIR
 from app.features.execute_onboarding.schemas import (
+    OnboardingAlignmentIssue,
     OnboardingContractDetailResponse,
     OnboardingJobResponse,
 )
