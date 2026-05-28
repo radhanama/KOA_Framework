@@ -3,22 +3,24 @@ from pathlib import Path
 
 from app.features.execute_onboarding.semantic_transformation.contract_model_builder import ContractModelBuilder
 from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.features.multiple_data_sources.data_source_adapters.pdf_source import PdfSourceAdapter
 from app.features.multiple_data_sources.data_source_adapters.txt_source import TxtSourceAdapter
 
 
 class SemanticTransformationService:
     def __init__(self) -> None:
         self.txt_reader = TxtSourceAdapter()
-        self.pdf_reader = PdfSourceAdapter()
         self.builder = ContractModelBuilder()
+        self._pdf_reader = None  # lazy — pypdf only loaded on first PDF read
 
     def read_text(self, source_path: Path) -> str:
         suffix = source_path.suffix.lower()
         if suffix == ".txt":
             return self._normalize_extracted_text(self.txt_reader.read_text(source_path))
         if suffix == ".pdf":
-            return self._normalize_extracted_text(self.pdf_reader.read_text(source_path))
+            if self._pdf_reader is None:
+                from app.features.multiple_data_sources.data_source_adapters.pdf_source import PdfSourceAdapter
+                self._pdf_reader = PdfSourceAdapter()
+            return self._normalize_extracted_text(self._pdf_reader.read_text(source_path))
         raise ValueError(f"Unsupported source file: {source_path}")
 
     def transform_from_text(self, source_path: Path, text: str) -> ContractModelArtifact:

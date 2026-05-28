@@ -1,7 +1,15 @@
+from __future__ import annotations
+
 from pathlib import Path
+from typing import Protocol, runtime_checkable
 from uuid import uuid4
 
-from fastapi import UploadFile
+
+@runtime_checkable
+class UploadFile(Protocol):
+    filename: str | None
+
+    async def read(self) -> bytes: ...
 
 from app.core.io_utils import ensure_directory
 from app.core.paths import ARTIFACTS_DIR
