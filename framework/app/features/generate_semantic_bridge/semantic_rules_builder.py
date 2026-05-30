@@ -198,6 +198,17 @@ class SemanticRulesBuilder:
 
         return signatures, mappings, bridge_conditions
 
+    # Interrogative/scaffolding words from question templates (e.g.
+    # "Quais métodos são usados em [área]?"). These are not content terms and
+    # pollute the matching topic_tags with noise, so they are dropped.
+    _QUESTION_STOPWORDS = frozenset({
+        "quais", "qual", "quem", "onde", "quando", "como", "porque", "quanto",
+        "quantos", "quantas", "usado", "usados", "usada", "usadas", "usam",
+        "utiliza", "utilizam", "utilizado", "utilizados", "fazem", "faz",
+        "tem", "ter", "sao", "são", "esta", "está", "estao", "estão",
+        "what", "which", "who", "where", "when", "how", "does", "are", "the",
+    })
+
     def _extract_question_terms(self, question_text: str) -> list[str]:
         normalized = (
             question_text.replace("/", " ")
@@ -210,7 +221,14 @@ class SemanticRulesBuilder:
         terms: list[str] = []
         for token in normalized.split():
             token = token.strip()
-            if len(token) < 4 or token in self.evidence_stopwords:
+            # Drop template placeholders like [área], [técnica], [domínio].
+            if "[" in token or "]" in token:
+                continue
+            if (
+                len(token) < 4
+                or token in self.evidence_stopwords
+                or token in self._QUESTION_STOPWORDS
+            ):
                 continue
             if token not in terms:
                 terms.append(token)
