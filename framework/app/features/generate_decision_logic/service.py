@@ -71,7 +71,7 @@ def build_rules(
         for constraint in constraints
     ]
 
-    for item in domain_policy_service.DEFAULT_ITEMS:
+    for item in domain_policy_service.default_items:
         rules.append(
             DecisionRuleArtifact(
                 rule_id=f"policy_{item.policy_key}",
@@ -84,7 +84,7 @@ def build_rules(
         )
 
     threshold_item = next(
-        (item for item in domain_policy_service.DEFAULT_ITEMS if item.policy_key == "criticality_high_threshold"),
+        (item for item in domain_policy_service.default_items if item.policy_key == "criticality_high_threshold"),
         None,
     )
     if threshold_item is not None:
