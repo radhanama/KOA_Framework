@@ -13,6 +13,7 @@ from app.shared.cases.bndes.semantic_bridge_heuristics import (
     BNDES_BRIDGE_HEURISTICS,
 )
 from app.shared.cases.bndes.condition_specs import BNDES_CONDITION_MAP
+from app.shared.cases.bndes.decision_profile import SECURITY_PROFILE
 
 
 # ── Labels and goal text (Portuguese, BNDES-flavoured) ────────────────────
@@ -123,3 +124,7 @@ def populate_box_with_bndes_case(box) -> None:
     box.artifacts.setdefault("evidence_stopwords", BNDES_EVIDENCE_STOPWORDS)
     box.artifacts.setdefault("clause_title_markers", BNDES_CLAUSE_TITLE_MARKERS)
     box.artifacts.setdefault("excluded_entity_ids", BNDES_EXCLUDED_ENTITY_IDS)
+    # Decision axis (KOA Step 7): cybersecurity criticality. The framework's
+    # select_profile() reads this off the Box; without it, it would fall back
+    # to the generic adherence profile.
+    box.artifacts.setdefault("decision_profile", SECURITY_PROFILE)

@@ -68,104 +68,26 @@ class GenerateDecisionListJob(PipelineJob):
             raise ValueError("analyze_data_sources.response not found in box.")
 
         link_by_criterion = {link.criterion_id: link for link in semantic_ground_job.links}
-        signal_aliases = {
-            "hosts_data_or_systems": (
-                "hospeda dados",
-                "hospeda dados ou sistemas",
-                "hosts data or systems",
-            ),
-            "identity_network_security": (
-                "opera identidade",
-                "opera identidade redes seguranca",
-                "identity",
-                "redes",
-                "networks",
-                "seguranca",
-                "security",
-            ),
-            "sensitive_information": (
-                "informacao sensivel",
-                "informacoes sensiveis",
-                "dados pessoais",
-                "sigilosas",
-                "sensitive information",
-                "personal data",
-            ),
-            "privileged_access": (
-                "acesso administrativo",
-                "acesso privilegiado",
-                "administrative access",
-                "privileged access",
-            ),
-            "critical_process": (
-                "processo critico",
-                "sistema principal",
-                "servico essencial",
-                "critical process",
-                "core system",
-                "essential service",
-            ),
-            "only_admin_support": (
-                "apenas suporte administrativo",
-                "only administrative support",
-            ),
-            "subcontracting": (
-                "subcontratar",
-                "subcontratacao",
-                "subcontracting",
-            ),
-            "audit_rights": (
-                "auditoria",
-                "fiscalizacao",
-                "audit",
-                "inspection",
-            ),
-        }
-        signal_state = generate_decision_list_service.collect_signal_state(
-            answers=answers_job.answers,
-            signal_aliases=signal_aliases,
-            link_by_criterion=link_by_criterion,
-        )
+        # The classification axis is domain-specific; the active instance
+        # registers its DecisionProfile on the Box (see profiles.select_profile).
+        # When none is registered, the framework uses a generic adherence axis.
+        from app.features.generate_decision_list.profiles import select_profile
+        profile = select_profile(box)
+
+        signal_state = profile.build_signal_state(answers_job.answers, link_by_criterion)
         threshold = generate_decision_list_service.required_major_factor_count(semantic_ground_job.policy_snapshot)
-        recommended_level = generate_decision_list_service.resolve_recommended_level(signal_state, threshold)
+        recommended_level = profile.resolve_recommended(signal_state, threshold)
         open_gap_ids = sorted({gap.gap_id for gap in semantic_ground_job.gaps})
 
         decision_items = [
             generate_decision_list_service.build_decision_item(
-                decision_level="critical",
-                decision_label="Criticidade critica",
-                support_score=generate_decision_list_service.score_critical(signal_state),
+                decision_level=spec.level,
+                decision_label=spec.label,
+                support_score=spec.scorer(signal_state, threshold, len(open_gap_ids)),
                 signal_state=signal_state,
                 open_gap_ids=open_gap_ids,
-            ),
-            generate_decision_list_service.build_decision_item(
-                decision_level="high",
-                decision_label="Criticidade alta",
-                support_score=generate_decision_list_service.score_high(signal_state, threshold),
-                signal_state=signal_state,
-                open_gap_ids=open_gap_ids,
-            ),
-            generate_decision_list_service.build_decision_item(
-                decision_level="medium",
-                decision_label="Criticidade media",
-                support_score=generate_decision_list_service.score_medium(signal_state),
-                signal_state=signal_state,
-                open_gap_ids=open_gap_ids,
-            ),
-            generate_decision_list_service.build_decision_item(
-                decision_level="low",
-                decision_label="Criticidade baixa",
-                support_score=generate_decision_list_service.score_low(signal_state),
-                signal_state=signal_state,
-                open_gap_ids=open_gap_ids,
-            ),
-            generate_decision_list_service.build_decision_item(
-                decision_level="insufficient",
-                decision_label="Evidencia insuficiente para classificar",
-                support_score=generate_decision_list_service.score_insufficient(signal_state, len(open_gap_ids)),
-                signal_state=signal_state,
-                open_gap_ids=open_gap_ids,
-            ),
+            )
+            for spec in profile.levels
         ]
         decision_items.sort(key=lambda item: item.support_score, reverse=True)
         ordered_items: list[DecisionAlternativeArtifact] = []

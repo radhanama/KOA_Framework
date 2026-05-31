@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import re
 import unicodedata
 
 from app.core.io_utils import ensure_directory, read_json
@@ -10,6 +11,14 @@ from app.features.generate_semantic_ground.schemas import (
     SemanticGroundGap,
     SemanticGroundLink,
 )
+
+
+def _readable_criterion(question: dict, criterion) -> str:
+    """Human-readable criterion text for clarification prompts, with template
+    placeholders like [área]/[técnica] stripped of their brackets."""
+    text = str(question.get("question") or getattr(criterion, "label", "") or criterion.criterion_id).strip()
+    text = re.sub(r"\[(.*?)\]", r"\1", text)   # [área] → área
+    return text.rstrip("?").strip()
 
 
 class GenerateSemanticGroundService:
@@ -326,16 +335,20 @@ class GenerateSemanticGroundService:
                 )
 
         if any(item.status == "missing" for item in assessments) and not evidences:
+            readable = _readable_criterion(question, criterion)
             gaps.append(
                 SemanticGroundGap(
                     gap_id=f"gap:{criterion.criterion_id}:missing_evidence",
                     criterion_id=criterion.criterion_id,
                     gap_type="evidence_gap",
                     severity="medium",
-                    description="A evidência do caso atual é insuficiente para satisfazer as condições semânticas requeridas.",
-                    why_it_blocks_closure="O framework não consegue provar o critério porque as passagens contratuais relevantes não foram encontradas ou não existem no conjunto de fontes atual.",
+                    description=f"Não foi encontrada evidência nas fontes para o critério “{readable}”.",
+                    why_it_blocks_closure="O framework não conseguiu localizar, no conjunto de fontes atual, passagens que sustentem este critério.",
                     needs_user_input=True,
-                    suggested_question=f"Para o critério {criterion.criterion_id}, a ausência de evidência deve ser tratada como resposta negativa ou como lacuna que exige novas fontes?",
+                    suggested_question=(
+                        f"Não encontramos evidência para “{readable}”. "
+                        "Como tratar essa ausência?"
+                    ),
                     suggested_options=["treat_as_negative", "require_additional_sources", "keep_insufficient"],
                     recommended_option="keep_insufficient",
                     expected_after_state="A camada de grounding poderá diferenciar ausência de evidência, resposta negativa e necessidade de novas fontes.",
@@ -344,17 +357,21 @@ class GenerateSemanticGroundService:
             )
 
         if not assessments and conditions_by_id:
+            readable = _readable_criterion(question, criterion)
             gaps.append(
                 SemanticGroundGap(
                     gap_id=f"gap:{criterion.criterion_id}:formalization",
                     criterion_id=criterion.criterion_id,
                     gap_type="formalization_gap",
                     severity="medium",
-                    description="O critério ainda não possui um conjunto de condições formais plenamente avaliável.",
+                    description=f"O critério “{readable}” ainda não tem condições formais avaliáveis.",
                     why_it_blocks_closure="Sem condições explícitas, o framework não consegue provar satisfação ou falha de modo orientado por teoria.",
                     needs_user_input=True,
-                    suggested_question=f"Para o critério {criterion.criterion_id}, qual condição formal deve ser exigida antes de rerodar o grounding?",
-                    suggested_options=["requires_sensitive_information_evidence", "requires_privileged_access_evidence", "requires_critical_process_support", "requires_audit_right", "requires_subcontracting_rule", "keep_formalization_open"],
+                    suggested_question=(
+                        f"O critério “{readable}” não tem uma condição formal definida. "
+                        "Como proceder?"
+                    ),
+                    suggested_options=["require_explicit_evidence", "infer_from_related_evidence", "keep_formalization_open"],
                     recommended_option="keep_formalization_open",
                     expected_after_state="A semantic bridge deverá emitir ou preservar uma condição formal explícita antes de rerodar o grounding.",
                     affected_stages=["semantic_bridge", "semantic_ground"],

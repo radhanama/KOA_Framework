@@ -1,4 +1,5 @@
 ﻿import { useEffect, useMemo, useRef, useState } from "react";
+import { EXAMPLE_CASE_NAME, EXAMPLE_DECISION_POLICIES, EXAMPLE_USER_INFORMATION_NEEDS } from "../lib/koa_examples";
 
 import {
   askAnswersQuestion,
@@ -257,9 +258,9 @@ export function App() {
   const [llmModel, setLlmModel] = useState("gpt-5.4");
   const [apiKey, setApiKey] = useState("");
   const [allowUserClarifications, setAllowUserClarifications] = useState(true);
-  const [caseName, setCaseName] = useState("BNDES end-to-end validation");
-  const [userNeed, setUserNeed] = useState("");
-  const [decisionPolicies, setDecisionPolicies] = useState("");
+  const [caseName, setCaseName] = useState(EXAMPLE_CASE_NAME);
+  const [userNeed, setUserNeed] = useState(EXAMPLE_USER_INFORMATION_NEEDS);
+  const [decisionPolicies, setDecisionPolicies] = useState(EXAMPLE_DECISION_POLICIES);
   const [files, setFiles] = useState<File[]>([]);
   const [dragActive, setDragActive] = useState(false);
   const [pipelineSchedule, setPipelineSchedule] = useState<JobMetadata[]>([]);
@@ -904,7 +905,7 @@ export function App() {
                     </label>
                     <label className="field">
                       <span className="field-label">User information needs</span>
-                      <textarea className="textarea" value={userNeed} onChange={(event) => setUserNeed(event.target.value)} placeholder="Paste the full user need here." />
+                      <textarea className="textarea" value={userNeed} onChange={(event) => setUserNeed(event.target.value)} placeholder={`NECESSIDADE DO USUÁRIO:\nDescreva a decisão que precisa ser tomada (ex: classificar contratos, selecionar fornecedores).\n\nINFORMAÇÕES DO USUÁRIO:\nForneça conceitos, critérios, restrições e definições relevantes para a decisão. Pode incluir normativos, políticas ou texto informal descrevendo o domínio.`} />
                     </label>
                     <label className="field">
                       <span className="field-label">Decision policies (optional)</span>
@@ -912,7 +913,7 @@ export function App() {
                         className="textarea"
                         value={decisionPolicies}
                         onChange={(event) => setDecisionPolicies(event.target.value)}
-                        placeholder="Optional KOA input. Add decision policies, thresholds, or conflict-resolution preferences you want preserved explicitly."
+                        placeholder={`Opcional. Políticas organizacionais que guiam a decisão, ex:\n- Política conservadora: critérios underspecified assumem nível mais crítico\n- Política de priorização: criticidade_alta e crítica têm precedência\n- Política de evidência: inferências indiretas devem ser marcadas como underspecified`}
                       />
                     </label>
                     <div
