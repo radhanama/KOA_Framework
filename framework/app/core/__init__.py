@@ -1,1 +1,1 @@
-"""Core helpers for Eric Leao v2."""
+"""Core helpers for ."""

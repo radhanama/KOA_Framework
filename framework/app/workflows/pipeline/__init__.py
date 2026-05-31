@@ -1,4 +1,4 @@
-"""Generic pipeline primitives for Eric Leao v2.
+"""Generic pipeline primitives for .
 
 Also exports ``Box``/``Job`` as direct aliases for ``PipelineBox``/``PipelineJob``
 so domain code that follows the old short-name convention works without a

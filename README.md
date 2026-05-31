@@ -1,4 +1,4 @@
-# Eric Leao v2
+# 
 
 Esta pasta já contém o backend e o frontend independentes da `v1` em termos de árvore de runtime.
 

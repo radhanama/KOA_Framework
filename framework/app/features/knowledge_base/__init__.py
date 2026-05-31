@@ -1,4 +1,4 @@
-"""Knowledge base contracts for Eric Leao v2."""
+"""Knowledge base contracts for ."""
 
 from app.features.knowledge_base.schemas import (
     KnowledgeBaseContract,
