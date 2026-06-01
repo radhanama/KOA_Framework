@@ -40,6 +40,11 @@ class BootstrapOptions:
     base_ontology_id: str = "ufo_service_contract_v2"
     selection_strategy: str = "coverage_and_diversity"
     max_gold_contracts: int = 3
+    # Max records per production type used for the cheap bootstrap pass.
+    # PrepareKoaSourceJob reads this and populates box.artifacts["bootstrap_file_paths"]
+    # with a stratified sample; ExecuteOnboardingJob uses those paths (non-governed mode).
+    # Set to 0 to use all records for bootstrap (disables sampling).
+    sample_per_tipo: int = 20
 
 
 @dataclass(slots=True)

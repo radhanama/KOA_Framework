@@ -104,6 +104,16 @@ class ExecuteOnboardingJob(PipelineJob):
             if self.governed_mode is not None
             else box.onboarding_options.governed_mode
         )
+
+        # In non-governed (bootstrap) mode, use the stratified sample produced by
+        # PrepareKoaSourceJob when available — avoids running the expensive
+        # initial onboarding on the full corpus.
+        if not effective_governed_mode:
+            bootstrap_paths = box.artifacts.get("bootstrap_file_paths")
+            if bootstrap_paths:
+                file_paths = [p for p in file_paths if p in set(bootstrap_paths)]
+                if not file_paths:
+                    file_paths = list(bootstrap_paths)  # fallback: use sample directly
         use_llm_disambiguation = box.onboarding_options.use_llm_disambiguation
         disambiguation_mode = box.onboarding_options.disambiguation_mode
 
