@@ -51,8 +51,9 @@ class GenerateOntologyBootstrapJob(PipelineJob):
 
         # The base ontology is an optional semantic anchor used by contract-based
         # cases (e.g. BNDES). Case-agnostic cases such as academic productions
-        # leave base_ontology_id empty and the bootstrap proceeds from the
-        # onboarding gold records alone — the base ontology is not used below.
+        # leave base_ontology_id empty; the bootstrap then proceeds from the
+        # onboarding gold records alone, with no base-ontology record.
+        base_ontology = None
         base_ontology_id = box.bootstrap_options.base_ontology_id
         if base_ontology_id:
             base_ontology = self.formal_ontology_service.get_base_ontology(base_ontology_id)
@@ -136,7 +137,7 @@ class GenerateOntologyBootstrapJob(PipelineJob):
         ]
         bootstrap_payload = {
             "summary": summary.model_dump(mode="json"),
-            "base_ontology": base_ontology.record.model_dump(mode="json"),
+            "base_ontology": base_ontology.record.model_dump(mode="json") if base_ontology else {},
             "selected_candidates": [item.model_dump(mode="json") for item in selected],
             "selected_gold_contract_ids": [item.contract_id for item in selected],
             "allowed_metadata_keys": allowed_metadata_keys,
@@ -179,7 +180,7 @@ class GenerateOntologyBootstrapJob(PipelineJob):
             ontology_bootstrap_prolog_path=str(bootstrap_prolog_path),
             selection_report_path=str(selection_report_path),
             selection_strategy=selection_strategy,
-            base_ontology_name=base_ontology.record.name,
+            base_ontology_name=base_ontology.record.name if base_ontology else "",
             candidates=candidates,
             frozen_tbox_predicates=frozen_tbox_predicates,
             ontology_bootstrap_payload=bootstrap_payload,
