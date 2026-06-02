@@ -1,5 +1,5 @@
-from project.api.adapters import configure_adapter_registry, get_adapter_registry
-from app.core.config import get_settings
+from api.adapters import configure_adapter_registry, get_adapter_registry
+from koa.core.config import get_settings
 
 
 class DummyService:

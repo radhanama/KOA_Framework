@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app.features.execute_onboarding.schemas import OnboardedContractArtifact, OnboardingJobResponse
-from app.features.extract_semantic_requirements.schemas import (
+from koa.features.execute_onboarding.schemas import OnboardedContractArtifact, OnboardingJobResponse
+from koa.features.extract_semantic_requirements.schemas import (
     SemanticNeedAmbiguity,
     SemanticNeedCondition,
     SemanticNeedEntity,
@@ -11,46 +11,46 @@ from app.features.extract_semantic_requirements.schemas import (
     SemanticRequirementQuestion,
     SemanticRequirementsJobResponse,
 )
-from app.features.generate_answers.schemas import (
+from koa.features.generate_answers.schemas import (
     AnswerEvidenceArtifact,
     GenerateAnswersJobResponse,
     GeneratedAnswerArtifact,
 )
-from app.features.generate_competency_questions.schemas import (
+from koa.features.generate_competency_questions.schemas import (
     CompetencyQuestionArtifact,
     GenerateCompetencyQuestionsJobResponse,
 )
-from app.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
-from app.features.generate_ontology_bootstrap.schemas import (
+from koa.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
+from koa.features.generate_ontology_bootstrap.schemas import (
     GenerateOntologyBootstrapJobResponse,
     GoldContractCandidate,
     OntologyBootstrapSummary,
 )
-from app.features.generate_semantic_ground.schemas import (
+from koa.features.generate_semantic_ground.schemas import (
     GenerateSemanticGroundJobResponse,
     SemanticGroundConditionAssessment,
     SemanticGroundLink,
 )
-from app.features.generate_ufo_projection.schemas import (
+from koa.features.generate_ufo_projection.schemas import (
     GenerateUfoProjectionJobResponse,
     UfoProjectionEntity,
     UfoProjectionRelation,
 )
-from app.features.generate_semantic_bridge.schemas import (
+from koa.features.generate_semantic_bridge.schemas import (
     SemanticBridgeCondition,
     SemanticBridgeCriterion,
     SemanticBridgeJobResponse,
     SemanticBridgeMapping,
     SemanticBridgeSignature,
 )
-from app.features.knowledge_base.schemas import (
+from koa.features.knowledge_base.schemas import (
     KnowledgeBaseContract,
     KnowledgeBaseCriterion,
     KnowledgeBaseEvidence,
     KnowledgeBaseManifest,
 )
-from app.features.user_information_needs.schemas import SessionCreateRequest
-from app.workflows.jobs import (
+from koa.features.user_information_needs.schemas import SessionCreateRequest
+from koa.workflows.jobs import (
     ExecuteOnboardingJob,
     ExtractSemanticRequirementsJob,
     GenerateAnswersJob,
@@ -61,9 +61,9 @@ from app.workflows.jobs import (
     GenerateSemanticBridgeJob,
     GenerateUfoProjectionJob,
 )
-from app.workflows.orchestration import EricLeaoPipelineFactory
-from app.workflows.pipeline import PipelineBox, PipelineJob
-from project.api.dependencies import (
+from koa.workflows.orchestration import EricLeaoPipelineFactory
+from koa.workflows.pipeline import PipelineBox, PipelineJob
+from api.dependencies import (
     get_answer_enhancer_service,
     get_domain_policy_service,
     get_formal_ontology_service,

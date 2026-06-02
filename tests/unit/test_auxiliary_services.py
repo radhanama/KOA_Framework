@@ -1,12 +1,12 @@
-from app.features.multiple_data_sources.schemas import RegisterSourceRequest
-from app.features.multiple_data_sources.source_registry import SourceRegistry
-from app.features.multiple_data_sources.service import MultipleDataSourcesService
-from app.features.user_information_needs.schemas import (
+from koa.features.multiple_data_sources.schemas import RegisterSourceRequest
+from koa.features.multiple_data_sources.source_registry import SourceRegistry
+from koa.features.multiple_data_sources.service import MultipleDataSourcesService
+from koa.features.user_information_needs.schemas import (
     ClarificationCommitmentCreateRequest,
     SessionCreateRequest,
 )
-from app.features.user_information_needs.service import UserInformationNeedsService
-from app.features.user_information_needs.storage import InMemoryUserInformationNeedsStorage
+from koa.features.user_information_needs.service import UserInformationNeedsService
+from koa.features.user_information_needs.storage import InMemoryUserInformationNeedsStorage
 
 
 def test_user_information_needs_service_creates_and_reads_session() -> None:
