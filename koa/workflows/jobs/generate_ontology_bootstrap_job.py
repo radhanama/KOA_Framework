@@ -49,10 +49,15 @@ class GenerateOntologyBootstrapJob(PipelineJob):
         if onboarding_job is None:
             raise ValueError("execute_onboarding.response not found in box.")
 
+        # The base ontology is an optional semantic anchor used by contract-based
+        # cases (e.g. BNDES). Case-agnostic cases such as academic productions
+        # leave base_ontology_id empty and the bootstrap proceeds from the
+        # onboarding gold records alone — the base ontology is not used below.
         base_ontology_id = box.bootstrap_options.base_ontology_id
-        base_ontology = self.formal_ontology_service.get_base_ontology(base_ontology_id)
-        if base_ontology is None:
-            raise ValueError(f"Base ontology '{base_ontology_id}' was not found.")
+        if base_ontology_id:
+            base_ontology = self.formal_ontology_service.get_base_ontology(base_ontology_id)
+            if base_ontology is None:
+                raise ValueError(f"Base ontology '{base_ontology_id}' was not found.")
 
         contract_models = [
             ContractModelArtifact.model_validate(

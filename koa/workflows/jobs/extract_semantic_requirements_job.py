@@ -180,7 +180,9 @@ class ExtractSemanticRequirementsJob(PipelineJob):
         return box
 
     def _build_formal_context(self, box: PipelineBox, onboarding_job) -> dict:
-        base_ontology_id = box.bootstrap_options.base_ontology_id or "ufo_service_contract_v2"
+        # Case-agnostic: no UFO fallback. Cases that use a base ontology (BNDES)
+        # set base_ontology_id explicitly; academic leaves it empty (skipped below).
+        base_ontology_id = box.bootstrap_options.base_ontology_id
         context: dict = {
             "summary": {
                 "base_ontology_id": base_ontology_id,
