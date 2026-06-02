@@ -32,12 +32,12 @@ from project.api.routes.multiple_data_sources import router as multiple_data_sou
 from project.api.routes.pipelines import router as pipelines_router
 from project.api.routes.user_information_needs import router as user_information_needs_router
 
-from app.core.artifact_store import get_artifact_store
-from app.core.config import get_settings
-from app.core.persistence import get_persister
-from app.workflows.pipeline.box import PipelineBox
+from koa.core.artifact_store import get_artifact_store
+from koa.core.config import get_settings
+from koa.core.persistence import get_persister
+from koa.workflows.pipeline.box import PipelineBox
 
-from app.shared.cases.bndes.box_setup import populate_box_with_bndes_case
+from koa.shared.cases.bndes.box_setup import populate_box_with_bndes_case
 
 
 settings = get_settings()

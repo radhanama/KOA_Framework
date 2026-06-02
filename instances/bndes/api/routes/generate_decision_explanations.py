@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.generate_decision_explanations import service as generate_decision_explanations_service
-from app.features.generate_decision_explanations.schemas import GenerateDecisionExplanationsJobResponse
+from koa.features.generate_decision_explanations import service as generate_decision_explanations_service
+from koa.features.generate_decision_explanations.schemas import GenerateDecisionExplanationsJobResponse
 
 
 router = APIRouter(

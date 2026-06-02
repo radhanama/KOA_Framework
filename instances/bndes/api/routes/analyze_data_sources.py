@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.analyze_data_sources import service as analyze_data_sources_service
-from app.features.analyze_data_sources.schemas import GenerateDataSourceAnalysisJobResponse
+from koa.features.analyze_data_sources import service as analyze_data_sources_service
+from koa.features.analyze_data_sources.schemas import GenerateDataSourceAnalysisJobResponse
 
 
 router = APIRouter(prefix="/api/analyze_data_sources", tags=["analyze_data_sources"])

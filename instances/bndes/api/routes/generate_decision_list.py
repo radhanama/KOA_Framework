@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.generate_decision_list import service as generate_decision_list_service
-from app.features.generate_decision_list.schemas import GenerateDecisionListJobResponse
+from koa.features.generate_decision_list import service as generate_decision_list_service
+from koa.features.generate_decision_list.schemas import GenerateDecisionListJobResponse
 
 
 router = APIRouter(prefix="/api/generate_decision_list", tags=["generate_decision_list"])

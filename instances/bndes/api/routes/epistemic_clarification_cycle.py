@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.epistemic_clarification_cycle import service as epistemic_clarification_cycle_service
-from app.features.epistemic_clarification_cycle.schemas import ClarificationCycleJobResponse
+from koa.features.epistemic_clarification_cycle import service as epistemic_clarification_cycle_service
+from koa.features.epistemic_clarification_cycle.schemas import ClarificationCycleJobResponse
 
 
 router = APIRouter(prefix="/api/epistemic_clarification_cycle", tags=["epistemic_clarification_cycle"])

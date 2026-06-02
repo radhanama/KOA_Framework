@@ -1,14 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from project.api.dependencies import get_user_information_needs_service
-from app.features.user_information_needs.schemas import (
+from koa.features.user_information_needs.schemas import (
     ClarificationCommitmentCreateRequest,
     ProviderOption,
     SessionCreateRequest,
     SessionCreateResponse,
     SessionReadResponse,
 )
-from app.features.user_information_needs.service import UserInformationNeedsService
+from koa.features.user_information_needs.service import UserInformationNeedsService
 
 
 router = APIRouter(prefix="/api/user_information_needs", tags=["user_information_needs"])

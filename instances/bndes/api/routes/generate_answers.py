@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.generate_answers import service as generate_answers_service
-from app.features.generate_answers.schemas import (
+from koa.features.generate_answers import service as generate_answers_service
+from koa.features.generate_answers.schemas import (
     AskAnswersRequest,
     AskAnswersResponse,
     ComparativeAnswerResponse,

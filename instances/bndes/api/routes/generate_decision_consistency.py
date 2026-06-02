@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.generate_decision_consistency import service as generate_decision_consistency_service
-from app.features.generate_decision_consistency.schemas import GenerateDecisionConsistencyJobResponse
+from koa.features.generate_decision_consistency import service as generate_decision_consistency_service
+from koa.features.generate_decision_consistency.schemas import GenerateDecisionConsistencyJobResponse
 
 
 router = APIRouter(

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.generate_ontology_bootstrap import service as generate_ontology_bootstrap_service
-from app.features.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
+from koa.features.generate_ontology_bootstrap import service as generate_ontology_bootstrap_service
+from koa.features.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
 
 
 router = APIRouter(prefix="/api/generate_ontology_bootstrap", tags=["generate_ontology_bootstrap"])

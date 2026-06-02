@@ -5,4 +5,4 @@ KOA pipeline without depending on the ``project.api`` layer. This module just
 re-exports them for the existing route imports.
 """
 
-from app.factories import *  # noqa: F401, F403
+from koa.factories import *  # noqa: F401, F403

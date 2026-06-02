@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from project.api.dependencies import get_formal_ontology_service
-from app.features.formal_ontology.schemas import BaseOntologyDocument, FormalOntologyListResponse
-from app.features.formal_ontology.service import FormalOntologyService
+from koa.features.formal_ontology.schemas import BaseOntologyDocument, FormalOntologyListResponse
+from koa.features.formal_ontology.service import FormalOntologyService
 
 
 router = APIRouter(prefix="/api/formal_ontology", tags=["formal_ontology"])

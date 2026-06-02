@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.generate_ufo_projection import service as generate_ufo_projection_service
-from app.features.generate_ufo_projection.schemas import GenerateUfoProjectionJobResponse
+from koa.features.generate_ufo_projection import service as generate_ufo_projection_service
+from koa.features.generate_ufo_projection.schemas import GenerateUfoProjectionJobResponse
 
 
 router = APIRouter(prefix="/api/generate_ufo_projection", tags=["generate_ufo_projection"])

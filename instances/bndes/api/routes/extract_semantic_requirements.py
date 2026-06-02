@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.extract_semantic_requirements import service as extract_semantic_requirements_service
-from app.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
+from koa.features.extract_semantic_requirements import service as extract_semantic_requirements_service
+from koa.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
 
 
 router = APIRouter(

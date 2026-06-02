@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.generate_competency_questions import service as generate_competency_questions_service
-from app.features.generate_competency_questions.schemas import GenerateCompetencyQuestionsJobResponse
+from koa.features.generate_competency_questions import service as generate_competency_questions_service
+from koa.features.generate_competency_questions.schemas import GenerateCompetencyQuestionsJobResponse
 
 
 router = APIRouter(

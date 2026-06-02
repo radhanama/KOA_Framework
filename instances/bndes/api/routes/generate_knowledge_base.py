@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.generate_knowledge_base import service as generate_knowledge_base_service
-from app.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
+from koa.features.generate_knowledge_base import service as generate_knowledge_base_service
+from koa.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
 
 
 router = APIRouter(prefix="/api/generate_knowledge_base", tags=["generate_knowledge_base"])

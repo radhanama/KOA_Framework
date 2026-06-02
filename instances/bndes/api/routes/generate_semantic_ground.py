@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.generate_semantic_ground import service as generate_semantic_ground_service
-from app.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
+from koa.features.generate_semantic_ground import service as generate_semantic_ground_service
+from koa.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
 
 
 router = APIRouter(prefix="/api/generate_semantic_ground", tags=["generate_semantic_ground"])

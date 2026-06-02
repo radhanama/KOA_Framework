@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.extract_user_intent import service as extract_user_intent_service
-from app.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
+from koa.features.extract_user_intent import service as extract_user_intent_service
+from koa.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
 
 
 router = APIRouter(prefix="/api/extract_user_intent", tags=["extract_user_intent"])

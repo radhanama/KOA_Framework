@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from project.api.dependencies import get_knowledge_base_service
-from app.features.knowledge_base.schemas import KnowledgeBaseDocument
-from app.features.knowledge_base.service import KnowledgeBaseService
+from koa.features.knowledge_base.schemas import KnowledgeBaseDocument
+from koa.features.knowledge_base.service import KnowledgeBaseService
 
 
 router = APIRouter(prefix="/api/knowledge_base", tags=["knowledge_base"])

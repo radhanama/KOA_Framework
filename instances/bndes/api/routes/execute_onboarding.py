@@ -1,11 +1,11 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.execute_onboarding import service as execute_onboarding_service
-from app.features.execute_onboarding.schemas import (
+from koa.features.execute_onboarding import service as execute_onboarding_service
+from koa.features.execute_onboarding.schemas import (
     OnboardingContractDetailResponse,
     OnboardingJobResponse,
 )
-from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
+from koa.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
 
 
 router = APIRouter(prefix="/api/execute_onboarding", tags=["execute_onboarding"])
@@ -38,7 +38,7 @@ def get_onboarding_contract(job_id: str, contract_id: str) -> ContractModelArtif
     response_model=OnboardingContractDetailResponse,
 )
 def get_onboarding_contract_detail(job_id: str, contract_id: str) -> OnboardingContractDetailResponse:
-    from app.factories import get_execute_onboarding_job
+    from koa.factories import get_execute_onboarding_job
     detail = get_execute_onboarding_job().get_contract_detail(job_id, contract_id)
     if detail is None:
         raise HTTPException(

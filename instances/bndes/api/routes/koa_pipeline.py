@@ -4,13 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from project.api.dependencies import get_koa_full_pipeline_service
-from app.core.artifact_store import get_artifact_store
-from app.workflows.orchestration.koa_full_pipeline import (
+from koa.core.artifact_store import get_artifact_store
+from koa.workflows.orchestration.koa_full_pipeline import (
     KoaFullPipelineService,
     KoaRunRequest,
     KoaRunStateResponse,
 )
-from app.workflows.pipeline import JobMetadata
+from koa.workflows.pipeline import JobMetadata
 
 
 router = APIRouter(prefix="/api/koa", tags=["koa-pipeline"])

@@ -2,15 +2,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.features.execute_onboarding.service import ExecuteOnboardingService
-from app.features.extract_semantic_requirements.service import ExtractSemanticRequirementsService
-from app.features.generate_answers.service import GenerateAnswersService
-from app.features.generate_competency_questions.service import GenerateCompetencyQuestionsService
-from app.features.generate_knowledge_base.service import GenerateKnowledgeBaseService
-from app.features.generate_ontology_bootstrap.service import GenerateOntologyBootstrapService
-from app.features.generate_semantic_bridge.service import GenerateSemanticBridgeService
-from app.features.generate_semantic_ground.service import GenerateSemanticGroundService
-from app.features.generate_ufo_projection.service import GenerateUfoProjectionService
+from koa.features.execute_onboarding.service import ExecuteOnboardingService
+from koa.features.extract_semantic_requirements.service import ExtractSemanticRequirementsService
+from koa.features.generate_answers.service import GenerateAnswersService
+from koa.features.generate_competency_questions.service import GenerateCompetencyQuestionsService
+from koa.features.generate_knowledge_base.service import GenerateKnowledgeBaseService
+from koa.features.generate_ontology_bootstrap.service import GenerateOntologyBootstrapService
+from koa.features.generate_semantic_bridge.service import GenerateSemanticBridgeService
+from koa.features.generate_semantic_ground.service import GenerateSemanticGroundService
+from koa.features.generate_ufo_projection.service import GenerateUfoProjectionService
 
 
 @dataclass

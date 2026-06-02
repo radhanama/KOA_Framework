@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.features.generate_semantic_bridge import service as generate_semantic_bridge_service
-from app.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
+from koa.features.generate_semantic_bridge import service as generate_semantic_bridge_service
+from koa.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
 
 
 router = APIRouter(
