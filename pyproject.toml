@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "koa-framework"
+version = "0.1.0"
+description = "KOA Framework — generic knowledge-ontology assembly pipeline (case-agnostic)"
+requires-python = ">=3.11"
+dependencies = [
+  "httpx>=0.27",
+  "psycopg2-binary>=2.9",
+  "pydantic>=2.0",
+  "pypdf>=5.0",
+]
+# FastAPI / uvicorn / python-multipart are project-side concerns (HTTP layer),
+# not framework concerns. Projects (e.g. KOA/project) declare them.
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+]
+
+# The importable package is ``koa`` (framework/koa). The sibling project layer
+# (KOA/project/koa) is spliced into koa.__path__ at runtime by koa/__init__.py.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["koa*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
