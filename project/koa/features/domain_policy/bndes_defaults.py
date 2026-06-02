@@ -4,7 +4,7 @@ Lives in the project layer (not the framework) so the framework remains
 domain-agnostic. The framework's ``DomainPolicyService`` discovers this
 module at import time via ``try/except``.
 """
-from app.features.domain_policy.schemas import DomainPolicyItem
+from koa.features.domain_policy.schemas import DomainPolicyItem
 
 
 PROFILE_ID = "bndes_information_security"

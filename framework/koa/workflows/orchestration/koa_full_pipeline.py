@@ -17,9 +17,9 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from app.workflows.orchestration.koa_pipeline import V2KoaPipelineService
-from app.workflows.pipeline import JobMetadata, PipelineBox
-from app.workflows.pipeline.runner import PipelineRunContext
+from koa.workflows.orchestration.koa_pipeline import V2KoaPipelineService
+from koa.workflows.pipeline import JobMetadata, PipelineBox
+from koa.workflows.pipeline.runner import PipelineRunContext
 
 
 KoaRunStatus = Literal["pending", "running", "paused", "completed", "error"]
@@ -235,7 +235,7 @@ class KoaFullPipelineService:
         return self._pipeline
 
     def _stages(self) -> list[str]:
-        from app.workflows.orchestration.koa_pipeline import _build_jobs
+        from koa.workflows.orchestration.koa_pipeline import _build_jobs
         return [job.job_name for job in _build_jobs()]
 
     def _schedule(self) -> list[JobMetadata]:
@@ -265,7 +265,7 @@ class KoaFullPipelineService:
         ``__pipeline_schedule__`` so the frontend can fetch it for any run
         without re-deriving from the live pipeline (which may change).
         """
-        from app.core.artifact_store import get_artifact_store
+        from koa.core.artifact_store import get_artifact_store
 
         get_artifact_store().save(
             record.run_id,

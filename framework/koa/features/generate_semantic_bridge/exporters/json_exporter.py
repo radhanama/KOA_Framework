@@ -1,4 +1,4 @@
-from app.core.io_utils import write_json
+from koa.core.io_utils import write_json
 
 
 def export_semantic_bridge_json(path, payload: dict) -> None:

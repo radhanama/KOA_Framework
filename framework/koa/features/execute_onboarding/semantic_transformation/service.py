@@ -1,9 +1,9 @@
 import re
 from pathlib import Path
 
-from app.features.execute_onboarding.semantic_transformation.contract_model_builder import ContractModelBuilder
-from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.features.multiple_data_sources.data_source_adapters.txt_source import TxtSourceAdapter
+from koa.features.execute_onboarding.semantic_transformation.contract_model_builder import ContractModelBuilder
+from koa.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
+from koa.features.multiple_data_sources.data_source_adapters.txt_source import TxtSourceAdapter
 
 
 class SemanticTransformationService:
@@ -18,7 +18,7 @@ class SemanticTransformationService:
             return self._normalize_extracted_text(self.txt_reader.read_text(source_path))
         if suffix == ".pdf":
             if self._pdf_reader is None:
-                from app.features.multiple_data_sources.data_source_adapters.pdf_source import PdfSourceAdapter
+                from koa.features.multiple_data_sources.data_source_adapters.pdf_source import PdfSourceAdapter
                 self._pdf_reader = PdfSourceAdapter()
             return self._normalize_extracted_text(self._pdf_reader.read_text(source_path))
         raise ValueError(f"Unsupported source file: {source_path}")

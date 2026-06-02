@@ -23,7 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from app.features.generate_decision_list import service as _svc
+from koa.features.generate_decision_list import service as _svc
 
 
 @dataclass(frozen=True)

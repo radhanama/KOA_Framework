@@ -3,10 +3,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 import re
 
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.features.generate_ontology_bootstrap.schemas import (
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
+from koa.features.generate_ontology_bootstrap.schemas import (
     GenerateOntologyBootstrapJobResponse,
     GoldContractCandidate,
     OntologyBootstrapSummary,
@@ -243,13 +243,13 @@ class GenerateOntologyBootstrapService:
 def get_job(job_id: str):
     """Static get_job: reads generated artifact files."""
     from datetime import datetime, timezone
-    from app.core.io_utils import ensure_directory, read_json
-    from app.core.paths import ARTIFACTS_DIR
-    from app.features.generate_ontology_bootstrap.schemas import (
+    from koa.core.io_utils import ensure_directory, read_json
+    from koa.core.paths import ARTIFACTS_DIR
+    from koa.features.generate_ontology_bootstrap.schemas import (
         GenerateOntologyBootstrapJobResponse,
         OntologyBootstrapSummary,
     )
-    from app.core.artifact_store import get_artifact_store
+    from koa.core.artifact_store import get_artifact_store
 
     data = get_artifact_store().load_by_job_id(job_id)
     if data is not None:

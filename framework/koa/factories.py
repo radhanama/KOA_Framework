@@ -2,15 +2,15 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from app.features.answer_enhancer.service import AnswerEnhancerService
-from app.features.domain_policy.service import DomainPolicyService
-from app.features.formal_ontology.service import FormalOntologyService
-from app.features.knowledge_base.service import KnowledgeBaseService
-from app.features.multiple_data_sources.service import MultipleDataSourcesService
-from app.features.multiple_data_sources.source_registry import SourceRegistry
-from app.features.user_information_needs.service import UserInformationNeedsService
-from app.features.user_information_needs.storage import InMemoryUserInformationNeedsStorage
-from app.workflows.orchestration import (
+from koa.features.answer_enhancer.service import AnswerEnhancerService
+from koa.features.domain_policy.service import DomainPolicyService
+from koa.features.formal_ontology.service import FormalOntologyService
+from koa.features.knowledge_base.service import KnowledgeBaseService
+from koa.features.multiple_data_sources.service import MultipleDataSourcesService
+from koa.features.multiple_data_sources.source_registry import SourceRegistry
+from koa.features.user_information_needs.service import UserInformationNeedsService
+from koa.features.user_information_needs.storage import InMemoryUserInformationNeedsStorage
+from koa.workflows.orchestration import (
     V2AnswerPipelineService,
     V2FormalPipelineService,
     V2GovernedOnboardingPipelineService,
@@ -110,37 +110,37 @@ def get_v2_semantic_pipeline_service() -> V2SemanticPipelineService:
 # ---------------------------------------------------------------------------
 
 def get_execute_onboarding_job():
-    from app.workflows.jobs.execute_onboarding_job import ExecuteOnboardingJob
+    from koa.workflows.jobs.execute_onboarding_job import ExecuteOnboardingJob
     return ExecuteOnboardingJob()
 
 
 def get_generate_ontology_bootstrap_job():
-    from app.workflows.jobs.generate_ontology_bootstrap_job import GenerateOntologyBootstrapJob
+    from koa.workflows.jobs.generate_ontology_bootstrap_job import GenerateOntologyBootstrapJob
     return GenerateOntologyBootstrapJob()
 
 
 def get_generate_ufo_projection_job():
-    from app.workflows.jobs.generate_ufo_projection_job import GenerateUfoProjectionJob
+    from koa.workflows.jobs.generate_ufo_projection_job import GenerateUfoProjectionJob
     return GenerateUfoProjectionJob()
 
 
 def get_extract_semantic_requirements_job():
-    from app.workflows.jobs.extract_semantic_requirements_job import ExtractSemanticRequirementsJob
+    from koa.workflows.jobs.extract_semantic_requirements_job import ExtractSemanticRequirementsJob
     return ExtractSemanticRequirementsJob()
 
 
 def get_generate_semantic_bridge_job():
-    from app.workflows.jobs.generate_semantic_bridge_job import GenerateSemanticBridgeJob
+    from koa.workflows.jobs.generate_semantic_bridge_job import GenerateSemanticBridgeJob
     return GenerateSemanticBridgeJob()
 
 
 def get_generate_knowledge_base_job():
-    from app.workflows.jobs.generate_knowledge_base_job import GenerateKnowledgeBaseJob
+    from koa.workflows.jobs.generate_knowledge_base_job import GenerateKnowledgeBaseJob
     return GenerateKnowledgeBaseJob()
 
 
 def get_generate_semantic_ground_job():
-    from app.workflows.jobs.generate_semantic_ground_job import GenerateSemanticGroundJob
+    from koa.workflows.jobs.generate_semantic_ground_job import GenerateSemanticGroundJob
     return GenerateSemanticGroundJob()
 
 
@@ -154,31 +154,31 @@ def get_v2_answer_pipeline_service() -> V2AnswerPipelineService:
 
 @lru_cache
 def get_generate_knowledge_base_service():
-    from app.features.generate_knowledge_base.service import GenerateKnowledgeBaseService
+    from koa.features.generate_knowledge_base.service import GenerateKnowledgeBaseService
     return GenerateKnowledgeBaseService()
 
 
 @lru_cache
 def get_extract_semantic_requirements_service():
-    from app.features.extract_semantic_requirements.service import ExtractSemanticRequirementsService
+    from koa.features.extract_semantic_requirements.service import ExtractSemanticRequirementsService
     return ExtractSemanticRequirementsService()
 
 
 @lru_cache
 def get_generate_semantic_bridge_service():
-    from app.features.generate_semantic_bridge.service import GenerateSemanticBridgeService
+    from koa.features.generate_semantic_bridge.service import GenerateSemanticBridgeService
     return GenerateSemanticBridgeService()
 
 
 @lru_cache
 def get_generate_semantic_ground_service():
-    from app.features.generate_semantic_ground.service import GenerateSemanticGroundService
+    from koa.features.generate_semantic_ground.service import GenerateSemanticGroundService
     return GenerateSemanticGroundService(domain_policy_service=get_domain_policy_service())
 
 
 @lru_cache
 def get_execute_onboarding_service():
-    from app.features.execute_onboarding.service import ExecuteOnboardingService
+    from koa.features.execute_onboarding.service import ExecuteOnboardingService
     return ExecuteOnboardingService(
         source_service=get_multiple_data_sources_service(),
         user_information_needs_service=get_user_information_needs_service(),
@@ -187,47 +187,47 @@ def get_execute_onboarding_service():
 
 
 def get_extract_user_intent_service():
-    from app.features.extract_user_intent import service
+    from koa.features.extract_user_intent import service
     return service
 
 
 def get_generate_decision_logic_service():
-    from app.features.generate_decision_logic import service
+    from koa.features.generate_decision_logic import service
     return service
 
 
 def get_analyze_data_sources_service():
-    from app.features.analyze_data_sources import service
+    from koa.features.analyze_data_sources import service
     return service
 
 
 def get_generate_competency_questions_service():
-    from app.features.generate_competency_questions import service
+    from koa.features.generate_competency_questions import service
     return service
 
 
 def get_generate_answers_service():
-    from app.features.generate_answers import service
+    from koa.features.generate_answers import service
     return service
 
 
 def get_generate_decision_list_service():
-    from app.features.generate_decision_list import service
+    from koa.features.generate_decision_list import service
     return service
 
 
 def get_generate_decision_explanations_service():
-    from app.features.generate_decision_explanations import service
+    from koa.features.generate_decision_explanations import service
     return service
 
 
 def get_generate_decision_consistency_service():
-    from app.features.generate_decision_consistency import service
+    from koa.features.generate_decision_consistency import service
     return service
 
 
 def get_epistemic_clarification_cycle_service():
-    from app.features.epistemic_clarification_cycle import service
+    from koa.features.epistemic_clarification_cycle import service
     return service
 
 
@@ -236,47 +236,47 @@ def get_epistemic_clarification_cycle_service():
 # ---------------------------------------------------------------------------
 
 def get_extract_user_intent_job():
-    from app.workflows.jobs.extract_user_intent_job import ExtractUserIntentJob
+    from koa.workflows.jobs.extract_user_intent_job import ExtractUserIntentJob
     return ExtractUserIntentJob()
 
 
 def get_generate_decision_logic_job():
-    from app.workflows.jobs.generate_decision_logic_job import GenerateDecisionLogicJob
+    from koa.workflows.jobs.generate_decision_logic_job import GenerateDecisionLogicJob
     return GenerateDecisionLogicJob()
 
 
 def get_analyze_data_sources_job():
-    from app.workflows.jobs.analyze_data_sources_job import AnalyzeDataSourcesJob
+    from koa.workflows.jobs.analyze_data_sources_job import AnalyzeDataSourcesJob
     return AnalyzeDataSourcesJob()
 
 
 def get_generate_competency_questions_job():
-    from app.workflows.jobs.generate_competency_questions_job import GenerateCompetencyQuestionsJob
+    from koa.workflows.jobs.generate_competency_questions_job import GenerateCompetencyQuestionsJob
     return GenerateCompetencyQuestionsJob()
 
 
 def get_generate_answers_job():
-    from app.workflows.jobs.generate_answers_job import GenerateAnswersJob
+    from koa.workflows.jobs.generate_answers_job import GenerateAnswersJob
     return GenerateAnswersJob()
 
 
 def get_generate_decision_list_job():
-    from app.workflows.jobs.generate_decision_list_job import GenerateDecisionListJob
+    from koa.workflows.jobs.generate_decision_list_job import GenerateDecisionListJob
     return GenerateDecisionListJob()
 
 
 def get_generate_decision_explanations_job():
-    from app.workflows.jobs.generate_decision_explanations_job import GenerateDecisionExplanationsJob
+    from koa.workflows.jobs.generate_decision_explanations_job import GenerateDecisionExplanationsJob
     return GenerateDecisionExplanationsJob()
 
 
 def get_generate_decision_consistency_job():
-    from app.workflows.jobs.generate_decision_consistency_job import GenerateDecisionConsistencyJob
+    from koa.workflows.jobs.generate_decision_consistency_job import GenerateDecisionConsistencyJob
     return GenerateDecisionConsistencyJob()
 
 
 def get_epistemic_clarification_cycle_job():
-    from app.workflows.jobs.epistemic_clarification_cycle_job import EpistemicClarificationCycleJob
+    from koa.workflows.jobs.epistemic_clarification_cycle_job import EpistemicClarificationCycleJob
     return EpistemicClarificationCycleJob()
 
 
@@ -286,16 +286,16 @@ def get_epistemic_clarification_cycle_job():
 
 @lru_cache
 def get_koa_run_store():
-    from app.workflows.orchestration.koa_full_pipeline import get_koa_run_store as _store
+    from koa.workflows.orchestration.koa_full_pipeline import get_koa_run_store as _store
     return _store()
 
 
 def get_v2_koa_pipeline_service():
-    from app.workflows.orchestration.koa_pipeline import V2KoaPipelineService
+    from koa.workflows.orchestration.koa_pipeline import V2KoaPipelineService
     return V2KoaPipelineService()
 
 
 @lru_cache
 def get_koa_full_pipeline_service():
-    from app.workflows.orchestration.koa_full_pipeline import KoaFullPipelineService
+    from koa.workflows.orchestration.koa_full_pipeline import KoaFullPipelineService
     return KoaFullPipelineService()

@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from app.features.answer_enhancer.service import AnswerEnhancerService
-from app.features.execute_onboarding.schemas import OnboardingJobResponse
-from app.features.formal_ontology.service import FormalOntologyService
-from app.features.multiple_data_sources.service import MultipleDataSourcesService
-from app.features.user_information_needs.service import UserInformationNeedsService
-from app.workflows.jobs import ExecuteOnboardingJob, GenerateOntologyBootstrapJob
-from app.workflows.orchestration.pipeline_factory import EricLeaoPipelineFactory
-from app.workflows.pipeline import PipelineBox, PipelineRunResult
+from koa.features.answer_enhancer.service import AnswerEnhancerService
+from koa.features.execute_onboarding.schemas import OnboardingJobResponse
+from koa.features.formal_ontology.service import FormalOntologyService
+from koa.features.multiple_data_sources.service import MultipleDataSourcesService
+from koa.features.user_information_needs.service import UserInformationNeedsService
+from koa.workflows.jobs import ExecuteOnboardingJob, GenerateOntologyBootstrapJob
+from koa.workflows.orchestration.pipeline_factory import EricLeaoPipelineFactory
+from koa.workflows.pipeline import PipelineBox, PipelineRunResult
 
 
 class V2GovernedOnboardingPipelineService:

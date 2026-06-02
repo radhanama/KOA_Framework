@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from app.core.io_utils import read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.knowledge_base.schemas import KnowledgeBaseDocument
+from koa.core.io_utils import read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.knowledge_base.schemas import KnowledgeBaseDocument
 
 
 class KnowledgeBaseService:

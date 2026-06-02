@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from app.features.formal_ontology.service import FormalOntologyService
-from app.features.generate_ufo_projection.schemas import GenerateUfoProjectionJobResponse
-from app.workflows.jobs import GenerateUfoProjectionJob
-from app.workflows.orchestration.pipeline_factory import EricLeaoPipelineFactory
-from app.workflows.pipeline import PipelineBox, PipelineRunResult
+from koa.features.formal_ontology.service import FormalOntologyService
+from koa.features.generate_ufo_projection.schemas import GenerateUfoProjectionJobResponse
+from koa.workflows.jobs import GenerateUfoProjectionJob
+from koa.workflows.orchestration.pipeline_factory import EricLeaoPipelineFactory
+from koa.workflows.pipeline import PipelineBox, PipelineRunResult
 
 
 class V2FormalPipelineService:

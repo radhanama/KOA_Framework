@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.features.domain_policy.schemas import DomainPolicySnapshot
+from koa.features.domain_policy.schemas import DomainPolicySnapshot
 
 
 JobStatus = Literal["pending", "completed", "failed"]

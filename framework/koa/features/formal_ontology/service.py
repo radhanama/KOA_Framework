@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from app.core.io_utils import read_json
-from app.features.formal_ontology.schemas import (
+from koa.core.io_utils import read_json
+from koa.features.formal_ontology.schemas import (
     BaseOntologyDocument,
     BaseOntologyRecord,
     FormalOntologyListResponse,

@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
 
 
 class GenerateSemanticBridgeService:
@@ -39,5 +39,5 @@ class GenerateSemanticBridgeService:
 
 
 def get_job(job_id: str):
-    from app.factories import get_generate_semantic_bridge_service
+    from koa.factories import get_generate_semantic_bridge_service
     return get_generate_semantic_bridge_service().get_job(job_id)

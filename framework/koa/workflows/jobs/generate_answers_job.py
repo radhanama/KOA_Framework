@@ -4,33 +4,33 @@ from datetime import datetime, timezone
 from typing import cast
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.answer_enhancer.schemas import EnhancementStyle
-from app.features.generate_answers.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.answer_enhancer.schemas import EnhancementStyle
+from koa.features.generate_answers.schemas import (
     GenerateAnswersJobResponse,
     GenerateAnswersRequest,
 )
-from app.features.generate_answers import service as generate_answers_service
-from app.features.generate_competency_questions import service as generate_competency_questions_service
-from app.features.generate_semantic_bridge import service as generate_semantic_bridge_service
-from app.features.generate_semantic_ground import service as generate_semantic_ground_service
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.features.generate_answers import service as generate_answers_service
+from koa.features.generate_competency_questions import service as generate_competency_questions_service
+from koa.features.generate_semantic_bridge import service as generate_semantic_bridge_service
+from koa.features.generate_semantic_ground import service as generate_semantic_ground_service
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 def _knowledge_base():
-    from app.factories import get_knowledge_base_service
+    from koa.factories import get_knowledge_base_service
     return get_knowledge_base_service()
 
 
 def _user_info():
-    from app.factories import get_user_information_needs_service
+    from koa.factories import get_user_information_needs_service
     return get_user_information_needs_service()
 
 
 def _answer_enhancer():
-    from app.factories import get_answer_enhancer_service
+    from koa.factories import get_answer_enhancer_service
     return get_answer_enhancer_service()
 
 

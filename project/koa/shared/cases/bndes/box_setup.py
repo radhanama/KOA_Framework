@@ -6,14 +6,14 @@ this populate via ``PipelineBox.add_post_init_hook``.
 """
 from __future__ import annotations
 
-from app.shared.cases.bndes.semantic_requirements_heuristics import (
+from koa.shared.cases.bndes.semantic_requirements_heuristics import (
     BNDES_HEURISTIC_CONCEPTS,
 )
-from app.shared.cases.bndes.semantic_bridge_heuristics import (
+from koa.shared.cases.bndes.semantic_bridge_heuristics import (
     BNDES_BRIDGE_HEURISTICS,
 )
-from app.shared.cases.bndes.condition_specs import BNDES_CONDITION_MAP
-from app.shared.cases.bndes.decision_profile import SECURITY_PROFILE
+from koa.shared.cases.bndes.condition_specs import BNDES_CONDITION_MAP
+from koa.shared.cases.bndes.decision_profile import SECURITY_PROFILE
 
 
 # ── Labels and goal text (Portuguese, BNDES-flavoured) ────────────────────

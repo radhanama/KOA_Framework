@@ -1,4 +1,4 @@
-from app.workflows.koa.service_helpers import (
+from koa.workflows.koa.service_helpers import (
     build_condition_spec,
     build_focus_concepts,
     build_primary_decision_goal,

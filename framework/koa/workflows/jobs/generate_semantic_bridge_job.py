@@ -4,18 +4,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.generate_semantic_bridge.criteria_model_builder import CriteriaModelBuilder
-from app.features.generate_semantic_bridge.exporters.json_exporter import export_semantic_bridge_json
-from app.features.generate_semantic_bridge.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.generate_semantic_bridge.criteria_model_builder import CriteriaModelBuilder
+from koa.features.generate_semantic_bridge.exporters.json_exporter import export_semantic_bridge_json
+from koa.features.generate_semantic_bridge.schemas import (
     SemanticBridgeJobResponse,
     SemanticBridgeRequest,
 )
-from app.features.generate_semantic_bridge.semantic_rules_builder import SemanticRulesBuilder
-from app.features.generate_semantic_bridge.validator import validate_semantic_bridge_payload
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.features.generate_semantic_bridge.semantic_rules_builder import SemanticRulesBuilder
+from koa.features.generate_semantic_bridge.validator import validate_semantic_bridge_payload
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateSemanticBridgeJob(PipelineJob):
@@ -154,7 +154,7 @@ class GenerateSemanticBridgeJob(PipelineJob):
     # ── HTTP-compatible helpers ──────────────────────────────────────────────
 
     def start_job(self, request: SemanticBridgeRequest) -> SemanticBridgeJobResponse:
-        from app.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
+        from koa.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
 
         store = get_artifact_store()
         data = store.load_by_job_id(request.semantic_requirements_job_id)

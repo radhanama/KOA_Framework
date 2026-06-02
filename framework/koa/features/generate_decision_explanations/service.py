@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.generate_decision_explanations.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.generate_decision_explanations.schemas import (
     GenerateDecisionExplanationsJobResponse,
 )
 

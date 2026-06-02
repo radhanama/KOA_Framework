@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from app.providers.llm_providers.schemas import ProviderDefinition
+from koa.providers.llm_providers.schemas import ProviderDefinition
 
 
 class BaseLlmProvider(ABC):

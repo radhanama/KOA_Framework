@@ -5,7 +5,7 @@ profile name and domain identifier are passed in via the constructor or
 read from the Box at runtime. Projects build the service with their own
 values (see ``project/app/factories.py``).
 """
-from app.features.domain_policy.schemas import (
+from koa.features.domain_policy.schemas import (
     DomainGapResolution,  # noqa: F401  re-exported
     DomainPolicyItem,
     DomainPolicySnapshot,

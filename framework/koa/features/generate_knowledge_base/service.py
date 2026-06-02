@@ -1,16 +1,16 @@
 from pathlib import Path
 import unicodedata
 
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
-from app.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
-from app.features.knowledge_base.knowledge_base_adapters import (
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
+from koa.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
+from koa.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
+from koa.features.knowledge_base.knowledge_base_adapters import (
     OnboardingKnowledgeBaseAdapter,
     SemanticBridgeKnowledgeBaseAdapter,
 )
-from app.features.knowledge_base.schemas import KnowledgeBaseEvidence
+from koa.features.knowledge_base.schemas import KnowledgeBaseEvidence
 
 
 class GenerateKnowledgeBaseService:
@@ -207,9 +207,9 @@ class GenerateKnowledgeBaseService:
 
 def get_job(job_id: str):
     from datetime import datetime, timezone
-    from app.core.artifact_store import get_artifact_store
-    from app.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
-    from app.features.knowledge_base.schemas import KnowledgeBaseManifest
+    from koa.core.artifact_store import get_artifact_store
+    from koa.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
+    from koa.features.knowledge_base.schemas import KnowledgeBaseManifest
 
     data = get_artifact_store().load_by_job_id(job_id)
     if data is not None:

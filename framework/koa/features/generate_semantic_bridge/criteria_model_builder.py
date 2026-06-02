@@ -1,5 +1,5 @@
-from app.core.text_utils import slugify
-from app.features.generate_semantic_bridge.schemas import SemanticBridgeCriterion
+from koa.core.text_utils import slugify
+from koa.features.generate_semantic_bridge.schemas import SemanticBridgeCriterion
 
 
 class CriteriaModelBuilder:

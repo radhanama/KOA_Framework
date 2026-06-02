@@ -1,6 +1,6 @@
-from app.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
-from app.features.knowledge_base.knowledge_base_adapters.base import KnowledgeBaseAdapter
-from app.features.knowledge_base.schemas import KnowledgeBaseContract, KnowledgeBaseCriterion
+from koa.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
+from koa.features.knowledge_base.knowledge_base_adapters.base import KnowledgeBaseAdapter
+from koa.features.knowledge_base.schemas import KnowledgeBaseContract, KnowledgeBaseCriterion
 
 
 class SemanticBridgeKnowledgeBaseAdapter(KnowledgeBaseAdapter):

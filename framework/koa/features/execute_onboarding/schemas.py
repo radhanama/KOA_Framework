@@ -3,9 +3,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
-from app.features.execute_onboarding.trust_support.schemas import TrustSupportArtifact
+from koa.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
+from koa.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
+from koa.features.execute_onboarding.trust_support.schemas import TrustSupportArtifact
 
 OnboardingStatus = Literal["pending", "completed", "failed"]
 

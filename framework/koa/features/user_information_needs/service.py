@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from app.features.user_information_needs.schemas import (
+from koa.features.user_information_needs.schemas import (
     ClarificationCommitment,
     ClarificationCommitmentCreateRequest,
     SessionCreateRequest,
@@ -9,7 +9,7 @@ from app.features.user_information_needs.schemas import (
     SessionReadResponse,
     SessionRecord,
 )
-from app.features.user_information_needs.storage import InMemoryUserInformationNeedsStorage
+from koa.features.user_information_needs.storage import InMemoryUserInformationNeedsStorage
 
 
 class UserInformationNeedsService:

@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from app.features.formal_ontology.service import FormalOntologyService
-from app.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
-from app.features.user_information_needs.service import UserInformationNeedsService
-from app.workflows.jobs import (
+from koa.features.formal_ontology.service import FormalOntologyService
+from koa.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
+from koa.features.user_information_needs.service import UserInformationNeedsService
+from koa.workflows.jobs import (
     ExtractSemanticRequirementsJob,
     GenerateKnowledgeBaseJob,
     GenerateSemanticBridgeJob,
 )
-from app.workflows.orchestration.pipeline_factory import EricLeaoPipelineFactory
-from app.workflows.pipeline import PipelineBox, PipelineRunResult
+from koa.workflows.orchestration.pipeline_factory import EricLeaoPipelineFactory
+from koa.workflows.pipeline import PipelineBox, PipelineRunResult
 
 
 class V2SemanticPipelineService:

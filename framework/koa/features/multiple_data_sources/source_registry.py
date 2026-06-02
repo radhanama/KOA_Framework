@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app.core.io_utils import ensure_directory, read_json, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.core.text_utils import slugify
-from app.features.multiple_data_sources.schemas import SourceRecord
+from koa.core.io_utils import ensure_directory, read_json, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.core.text_utils import slugify
+from koa.features.multiple_data_sources.schemas import SourceRecord
 
 
 class SourceRegistry:

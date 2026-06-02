@@ -3,14 +3,14 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.generate_competency_questions.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.generate_competency_questions.schemas import (
     CompetencyQuestionArtifact,
     GenerateCompetencyQuestionsJobResponse,
 )
-from app.features.knowledge_base.schemas import KnowledgeBaseDocument
+from koa.features.knowledge_base.schemas import KnowledgeBaseDocument
 
 
 JOBS_DIR = ensure_directory(ARTIFACTS_DIR / "generate_competency_questions")

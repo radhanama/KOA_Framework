@@ -3,19 +3,19 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.generate_knowledge_base.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.generate_knowledge_base.schemas import (
     GenerateKnowledgeBaseJobResponse,
     GenerateKnowledgeBaseRequest,
 )
-from app.features.generate_knowledge_base.service import GenerateKnowledgeBaseService
-from app.features.knowledge_base.schemas import (
+from koa.features.generate_knowledge_base.service import GenerateKnowledgeBaseService
+from koa.features.knowledge_base.schemas import (
     KnowledgeBaseDocument,
     KnowledgeBaseManifest,
 )
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateKnowledgeBaseJob(PipelineJob):
@@ -151,8 +151,8 @@ class GenerateKnowledgeBaseJob(PipelineJob):
     # ── HTTP-compatible helpers ──────────────────────────────────────────────
 
     def start_job(self, request: GenerateKnowledgeBaseRequest) -> GenerateKnowledgeBaseJobResponse:
-        from app.features.execute_onboarding.schemas import OnboardingJobResponse
-        from app.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
+        from koa.features.execute_onboarding.schemas import OnboardingJobResponse
+        from koa.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
 
         store = get_artifact_store()
 

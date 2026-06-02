@@ -5,19 +5,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.extract_semantic_requirements.exporters.json_exporter import export_semantic_requirements_json
-from app.features.extract_semantic_requirements.extractor import SemanticRequirementsExtractor
-from app.features.extract_semantic_requirements.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.extract_semantic_requirements.exporters.json_exporter import export_semantic_requirements_json
+from koa.features.extract_semantic_requirements.extractor import SemanticRequirementsExtractor
+from koa.features.extract_semantic_requirements.schemas import (
     SemanticRequirementsJobResponse,
     SemanticRequirementsRequest,
 )
-from app.features.extract_semantic_requirements.validator import validate_semantic_requirements_payload
-from app.features.formal_ontology.service import FormalOntologyService
-from app.features.user_information_needs.service import UserInformationNeedsService
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.features.extract_semantic_requirements.validator import validate_semantic_requirements_payload
+from koa.features.formal_ontology.service import FormalOntologyService
+from koa.features.user_information_needs.service import UserInformationNeedsService
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class ExtractSemanticRequirementsJob(PipelineJob):
@@ -48,12 +48,12 @@ class ExtractSemanticRequirementsJob(PipelineJob):
 
     @property
     def user_information_needs_service(self) -> UserInformationNeedsService:
-        from app.factories import get_user_information_needs_service
+        from koa.factories import get_user_information_needs_service
         return get_user_information_needs_service()
 
     @property
     def formal_ontology_service(self) -> FormalOntologyService:
-        from app.factories import get_formal_ontology_service
+        from koa.factories import get_formal_ontology_service
         return get_formal_ontology_service()
 
     def validate(self, box: PipelineBox) -> bool:
@@ -255,10 +255,10 @@ class ExtractSemanticRequirementsJob(PipelineJob):
     # ── HTTP-compatible helpers ──────────────────────────────────────────────
 
     def start_job(self, request: "SemanticRequirementsRequest") -> "SemanticRequirementsJobResponse":
-        from app.core.io_utils import read_json
-        from app.features.execute_onboarding.schemas import OnboardingJobResponse
-        from app.features.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
-        from app.features.generate_ufo_projection.schemas import GenerateUfoProjectionJobResponse
+        from koa.core.io_utils import read_json
+        from koa.features.execute_onboarding.schemas import OnboardingJobResponse
+        from koa.features.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
+        from koa.features.generate_ufo_projection.schemas import GenerateUfoProjectionJobResponse
 
         store = get_artifact_store()
 

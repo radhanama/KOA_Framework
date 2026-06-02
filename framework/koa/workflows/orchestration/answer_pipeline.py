@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from app.features.generate_answers.schemas import GenerateAnswersJobResponse
-from app.workflows.jobs import (
+from koa.features.generate_answers.schemas import GenerateAnswersJobResponse
+from koa.workflows.jobs import (
     GenerateAnswersJob,
     GenerateCompetencyQuestionsJob,
     GenerateSemanticGroundJob,
 )
-from app.workflows.orchestration.pipeline_factory import EricLeaoPipelineFactory
-from app.workflows.pipeline import PipelineBox, PipelineRunResult
+from koa.workflows.orchestration.pipeline_factory import EricLeaoPipelineFactory
+from koa.workflows.pipeline import PipelineBox, PipelineRunResult
 
 
 class V2AnswerPipelineService:

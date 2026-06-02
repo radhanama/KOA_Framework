@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
 
 
 class ExtractSemanticRequirementsService:
@@ -50,5 +50,5 @@ class ExtractSemanticRequirementsService:
 
 def get_job(job_id: str):
     """Static get_job shim used by the KOA pipeline jobs."""
-    from app.factories import get_extract_semantic_requirements_service
+    from koa.factories import get_extract_semantic_requirements_service
     return get_extract_semantic_requirements_service().get_job(job_id)

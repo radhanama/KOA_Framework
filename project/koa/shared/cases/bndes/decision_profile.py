@@ -12,8 +12,8 @@ generic ones; this module only binds them to the BNDES signal vocabulary.
 """
 from __future__ import annotations
 
-from app.features.generate_decision_list import service as _svc
-from app.features.generate_decision_list.profiles import (
+from koa.features.generate_decision_list import service as _svc
+from koa.features.generate_decision_list.profiles import (
     DecisionLevelSpec,
     DecisionProfile,
 )

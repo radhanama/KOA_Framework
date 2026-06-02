@@ -1,4 +1,4 @@
-from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
+from koa.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
 
 
 class ProvenanceBuilder:

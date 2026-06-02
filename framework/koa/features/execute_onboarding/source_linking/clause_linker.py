@@ -1,5 +1,5 @@
-from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.features.execute_onboarding.source_linking.schemas import ClauseSourceLink, SourceLinksArtifact
+from koa.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
+from koa.features.execute_onboarding.source_linking.schemas import ClauseSourceLink, SourceLinksArtifact
 
 
 class ClauseLinker:

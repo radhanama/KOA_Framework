@@ -3,9 +3,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.features.extract_user_intent.schemas import UserIntentArtifact
-from app.features.generate_decision_explanations.schemas import DecisionItemExplanationArtifact
-from app.features.generate_decision_list.schemas import DecisionAlternativeArtifact
+from koa.features.extract_user_intent.schemas import UserIntentArtifact
+from koa.features.generate_decision_explanations.schemas import DecisionItemExplanationArtifact
+from koa.features.generate_decision_list.schemas import DecisionAlternativeArtifact
 
 
 JobStatus = Literal["pending", "completed", "failed"]

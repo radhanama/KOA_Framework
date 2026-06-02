@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.core.models.common import ProviderName
+from koa.core.models.common import ProviderName
 
 
 EnhancementStyle = Literal["short", "detailed", "executive", "technical"]

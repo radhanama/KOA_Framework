@@ -19,8 +19,8 @@ class HeuristicConcept:
 # Framework default — empty. Projects pass their concepts to the extractor
 # explicitly (via constructor) or through the Box at job runtime.
 HEURISTIC_CONCEPTS: tuple[HeuristicConcept, ...] = ()
-from app.core.text_utils import slugify
-from app.features.extract_semantic_requirements.schemas import (
+from koa.core.text_utils import slugify
+from koa.features.extract_semantic_requirements.schemas import (
     SemanticNeedAmbiguity,
     SemanticNeedCondition,
     SemanticNeedEntity,

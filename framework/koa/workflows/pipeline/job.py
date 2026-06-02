@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from app.workflows.pipeline.box import PipelineBox
-from app.workflows.pipeline.metadata import JobMetadata
+from koa.workflows.pipeline.box import PipelineBox
+from koa.workflows.pipeline.metadata import JobMetadata
 
 
 class PipelineJob(ABC):

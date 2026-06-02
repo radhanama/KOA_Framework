@@ -3,10 +3,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.generate_decision_logic.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.generate_decision_logic.schemas import (
     DecisionCriterionArtifact,
     DecisionLogicConceptArtifact,
     DecisionLogicEntityArtifact,
@@ -15,16 +15,16 @@ from app.features.generate_decision_logic.schemas import (
     GenerateDecisionLogicJobResponse,
     GenerateDecisionLogicRequest,
 )
-from app.features.generate_decision_logic import service as generate_decision_logic_service
-from app.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
-from app.features.extract_user_intent import service as extract_user_intent_service
-from app.workflows.koa.service_helpers import (
+from koa.features.generate_decision_logic import service as generate_decision_logic_service
+from koa.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
+from koa.features.extract_user_intent import service as extract_user_intent_service
+from koa.workflows.koa.service_helpers import (
     build_condition_spec,
     build_focus_concepts,
     infer_question_intent,
     question_to_concepts,
 )
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateDecisionLogicJob(PipelineJob):
@@ -43,7 +43,7 @@ class GenerateDecisionLogicJob(PipelineJob):
         return bool(box.session_id and box.get_ref("user_intent_job_id"))
 
     def execute(self, box: PipelineBox) -> PipelineBox:
-        from app.factories import get_user_information_needs_service, get_formal_ontology_service
+        from koa.factories import get_user_information_needs_service, get_formal_ontology_service
 
         session_id = box.session_id or ""
         base_ontology_id = box.bootstrap_options.base_ontology_id or None

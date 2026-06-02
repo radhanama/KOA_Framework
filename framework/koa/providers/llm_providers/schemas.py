@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 
-from app.core.models.common import ProviderName
+from koa.core.models.common import ProviderName
 
 
 class ProviderDefinition(BaseModel):

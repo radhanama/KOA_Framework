@@ -4,20 +4,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.generate_competency_questions.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.generate_competency_questions.schemas import (
     GenerateCompetencyQuestionsJobResponse,
     GenerateCompetencyQuestionsRequest,
 )
-from app.features.generate_competency_questions import service as generate_competency_questions_service
-from app.features.extract_semantic_requirements import service as extract_semantic_requirements_service
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.features.generate_competency_questions import service as generate_competency_questions_service
+from koa.features.extract_semantic_requirements import service as extract_semantic_requirements_service
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 def _knowledge_base():
-    from app.factories import get_knowledge_base_service
+    from koa.factories import get_knowledge_base_service
     return get_knowledge_base_service()
 
 

@@ -4,21 +4,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.analyze_data_sources.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.analyze_data_sources.schemas import (
     AvailableDataSourceArtifact,
     DataSourceRequirementArtifact,
     GenerateDataSourceAnalysisJobResponse,
     GenerateDataSourceAnalysisRequest,
 )
-from app.features.analyze_data_sources import service as analyze_data_sources_service
-from app.features.extract_user_intent import service as extract_user_intent_service
-from app.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
-from app.features.generate_decision_logic import service as generate_decision_logic_service
-from app.features.generate_decision_logic.schemas import GenerateDecisionLogicJobResponse
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.features.analyze_data_sources import service as analyze_data_sources_service
+from koa.features.extract_user_intent import service as extract_user_intent_service
+from koa.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
+from koa.features.generate_decision_logic import service as generate_decision_logic_service
+from koa.features.generate_decision_logic.schemas import GenerateDecisionLogicJobResponse
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class AnalyzeDataSourcesJob(PipelineJob):
@@ -41,7 +41,7 @@ class AnalyzeDataSourcesJob(PipelineJob):
         )
 
     def execute(self, box: PipelineBox) -> PipelineBox:
-        from app.factories import (
+        from koa.factories import (
             get_user_information_needs_service,
             get_multiple_data_sources_service,
             get_formal_ontology_service,

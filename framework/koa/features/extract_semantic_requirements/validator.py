@@ -1,4 +1,4 @@
-from app.features.extract_semantic_requirements.canonical_schema import CANONICAL_TOP_LEVEL_KEYS
+from koa.features.extract_semantic_requirements.canonical_schema import CANONICAL_TOP_LEVEL_KEYS
 
 
 def validate_semantic_requirements_payload(payload: dict) -> list[str]:

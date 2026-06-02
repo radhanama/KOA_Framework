@@ -3,13 +3,13 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.features.analyze_data_sources.schemas import (
+from koa.features.analyze_data_sources.schemas import (
     DataSourceRequirementArtifact,
     GenerateDataSourceAnalysisJobResponse,
 )
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
 
 
 JOBS_DIR = ensure_directory(ARTIFACTS_DIR / "analyze_data_sources")

@@ -3,24 +3,24 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
-from app.features.generate_decision_consistency.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
+from koa.features.generate_decision_consistency.schemas import (
     DecisionItemConsistencyArtifact,
     GenerateDecisionConsistencyJobResponse,
     GenerateDecisionConsistencyRequest,
 )
-from app.features.generate_decision_consistency import service as generate_decision_consistency_service
-from app.features.generate_decision_explanations.schemas import GenerateDecisionExplanationsJobResponse
-from app.features.generate_decision_explanations import service as generate_decision_explanations_service
-from app.features.generate_decision_list.schemas import GenerateDecisionListJobResponse
-from app.features.generate_decision_list import service as generate_decision_list_service
-from app.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
-from app.features.generate_semantic_ground import service as generate_semantic_ground_service
-from app.features.extract_user_intent import service as extract_user_intent_service
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.features.generate_decision_consistency import service as generate_decision_consistency_service
+from koa.features.generate_decision_explanations.schemas import GenerateDecisionExplanationsJobResponse
+from koa.features.generate_decision_explanations import service as generate_decision_explanations_service
+from koa.features.generate_decision_list.schemas import GenerateDecisionListJobResponse
+from koa.features.generate_decision_list import service as generate_decision_list_service
+from koa.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
+from koa.features.generate_semantic_ground import service as generate_semantic_ground_service
+from koa.features.extract_user_intent import service as extract_user_intent_service
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateDecisionConsistencyJob(PipelineJob):

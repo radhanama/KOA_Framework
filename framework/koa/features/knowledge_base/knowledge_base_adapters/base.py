@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from app.features.knowledge_base.schemas import KnowledgeBaseContract, KnowledgeBaseCriterion
+from koa.features.knowledge_base.schemas import KnowledgeBaseContract, KnowledgeBaseCriterion
 
 
 class KnowledgeBaseAdapter(ABC):

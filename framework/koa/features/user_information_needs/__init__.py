@@ -1,4 +1,4 @@
-from app.features.user_information_needs.schemas import (
+from koa.features.user_information_needs.schemas import (
     ClarificationCommitment,
     ClarificationCommitmentCreateRequest,
     ProviderOption,
@@ -7,7 +7,7 @@ from app.features.user_information_needs.schemas import (
     SessionReadResponse,
     SessionRecord,
 )
-from app.features.user_information_needs.service import UserInformationNeedsService
+from koa.features.user_information_needs.service import UserInformationNeedsService
 
 __all__ = [
     "ClarificationCommitment",

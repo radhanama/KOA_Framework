@@ -2,10 +2,10 @@ from datetime import datetime, timezone
 import re
 import unicodedata
 
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.domain_policy.service import DomainPolicyService
-from app.features.generate_semantic_ground.schemas import (
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.domain_policy.service import DomainPolicyService
+from koa.features.generate_semantic_ground.schemas import (
     GenerateSemanticGroundJobResponse,
     SemanticGroundConditionAssessment,
     SemanticGroundGap,
@@ -435,5 +435,5 @@ class GenerateSemanticGroundService:
 
 
 def get_job(job_id: str):
-    from app.factories import get_generate_semantic_ground_service
+    from koa.factories import get_generate_semantic_ground_service
     return get_generate_semantic_ground_service().get_job(job_id)

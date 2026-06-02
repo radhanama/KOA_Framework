@@ -1,6 +1,6 @@
-from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.features.execute_onboarding.source_linking.clause_linker import ClauseLinker
-from app.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
+from koa.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
+from koa.features.execute_onboarding.source_linking.clause_linker import ClauseLinker
+from koa.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
 
 
 class EvidenceLinker:

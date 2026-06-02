@@ -1,9 +1,9 @@
-from app.features.formal_ontology.schemas import (
+from koa.features.formal_ontology.schemas import (
     BaseOntologyDocument,
     BaseOntologyRecord,
     FormalOntologyListResponse,
 )
-from app.features.formal_ontology.service import FormalOntologyService
+from koa.features.formal_ontology.service import FormalOntologyService
 
 __all__ = [
     "BaseOntologyDocument",

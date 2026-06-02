@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from app.features.generate_semantic_bridge.schemas import (
+from koa.features.generate_semantic_bridge.schemas import (
     SemanticBridgeCondition,
     SemanticBridgeCriterion,
     SemanticBridgeMapping,

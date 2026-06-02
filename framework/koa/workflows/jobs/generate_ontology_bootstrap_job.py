@@ -6,19 +6,19 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.features.formal_ontology.service import FormalOntologyService
-from app.features.generate_ontology_bootstrap.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
+from koa.features.formal_ontology.service import FormalOntologyService
+from koa.features.generate_ontology_bootstrap.schemas import (
     GenerateOntologyBootstrapJobResponse,
     GenerateOntologyBootstrapRequest,
     GoldContractCandidate,
     OntologyBootstrapSummary,
     SelectionStrategy,
 )
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateOntologyBootstrapJob(PipelineJob):
@@ -35,7 +35,7 @@ class GenerateOntologyBootstrapJob(PipelineJob):
 
     @property
     def formal_ontology_service(self) -> FormalOntologyService:
-        from app.factories import get_formal_ontology_service
+        from koa.factories import get_formal_ontology_service
         return get_formal_ontology_service()
 
     def validate(self, box: PipelineBox) -> bool:
@@ -384,7 +384,7 @@ class GenerateOntologyBootstrapJob(PipelineJob):
     # ── HTTP-compatible helpers ──────────────────────────────────────────────
 
     def start_job(self, request: GenerateOntologyBootstrapRequest) -> GenerateOntologyBootstrapJobResponse:
-        from app.features.execute_onboarding.schemas import OnboardingJobResponse
+        from koa.features.execute_onboarding.schemas import OnboardingJobResponse
 
         store = get_artifact_store()
         data = store.load_by_job_id(request.onboarding_job_id)

@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.features.answer_enhancer.schemas import EnrichedAnswerArtifact, EnhancementStyle
+from koa.features.answer_enhancer.schemas import EnrichedAnswerArtifact, EnhancementStyle
 
 
 JobStatus = Literal["pending", "completed", "failed"]

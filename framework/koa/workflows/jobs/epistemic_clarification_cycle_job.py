@@ -4,30 +4,30 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.epistemic_clarification_cycle.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.epistemic_clarification_cycle.schemas import (
     ClarificationCycleJobResponse,
     ClarificationCycleRequest,
     ClarificationPrompt,
 )
-from app.features.epistemic_clarification_cycle import service as epistemic_clarification_cycle_service
-from app.features.extract_semantic_requirements import service as extract_semantic_requirements_service
-from app.features.generate_semantic_ground import service as generate_semantic_ground_service
-from app.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
-from app.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
-from app.features.user_information_needs.schemas import ClarificationCommitmentCreateRequest
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.features.epistemic_clarification_cycle import service as epistemic_clarification_cycle_service
+from koa.features.extract_semantic_requirements import service as extract_semantic_requirements_service
+from koa.features.generate_semantic_ground import service as generate_semantic_ground_service
+from koa.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
+from koa.features.generate_semantic_ground.schemas import GenerateSemanticGroundJobResponse
+from koa.features.user_information_needs.schemas import ClarificationCommitmentCreateRequest
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 def _user_info():
-    from app.factories import get_user_information_needs_service
+    from koa.factories import get_user_information_needs_service
     return get_user_information_needs_service()
 
 
 def _domain_policy():
-    from app.factories import get_domain_policy_service
+    from koa.factories import get_domain_policy_service
     return get_domain_policy_service()
 
 

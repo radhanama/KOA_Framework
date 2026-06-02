@@ -1,7 +1,7 @@
-from app.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
-from app.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
-from app.features.execute_onboarding.trust_support.schemas import TrustSupportArtifact
-from app.features.execute_onboarding.trust_support.trace_builder import TraceBuilder
+from koa.features.execute_onboarding.semantic_transformation.schemas import ContractModelArtifact
+from koa.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
+from koa.features.execute_onboarding.trust_support.schemas import TrustSupportArtifact
+from koa.features.execute_onboarding.trust_support.trace_builder import TraceBuilder
 
 
 class TrustSupportService:

@@ -1,8 +1,8 @@
 import re
 from pathlib import Path
 
-from app.core.text_utils import derive_contract_id_from_path, slugify
-from app.features.execute_onboarding.semantic_transformation.schemas import ClauseArtifact, ContractModelArtifact
+from koa.core.text_utils import derive_contract_id_from_path, slugify
+from koa.features.execute_onboarding.semantic_transformation.schemas import ClauseArtifact, ContractModelArtifact
 
 
 CLAUSE_HEADER_LINE_PATTERN = re.compile(

@@ -1,9 +1,9 @@
-from app.core.models.common import ProviderName
-from app.providers.llm_providers.anthropic import AnthropicProvider
-from app.providers.llm_providers.base import BaseLlmProvider
-from app.providers.llm_providers.gemini import GeminiProvider
-from app.providers.llm_providers.ollama import OllamaProvider
-from app.providers.llm_providers.openai import OpenAIProvider
+from koa.core.models.common import ProviderName
+from koa.providers.llm_providers.anthropic import AnthropicProvider
+from koa.providers.llm_providers.base import BaseLlmProvider
+from koa.providers.llm_providers.gemini import GeminiProvider
+from koa.providers.llm_providers.ollama import OllamaProvider
+from koa.providers.llm_providers.openai import OpenAIProvider
 
 
 def get_provider(provider_name: ProviderName) -> BaseLlmProvider:

@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "koa-framework"
 version = "0.1.0"
@@ -16,6 +20,12 @@ dependencies = [
 dev = [
   "pytest>=8.0",
 ]
+
+# The importable package is ``koa`` (framework/koa). The sibling project layer
+# (KOA/project/koa) is spliced into koa.__path__ at runtime by koa/__init__.py.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["koa*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

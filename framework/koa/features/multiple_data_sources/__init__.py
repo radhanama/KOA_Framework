@@ -1,4 +1,4 @@
-from app.features.multiple_data_sources.schemas import (
+from koa.features.multiple_data_sources.schemas import (
     RegisterSourceRequest,
     RegisterSourceResponse,
     SelectSourceRequest,
@@ -6,8 +6,8 @@ from app.features.multiple_data_sources.schemas import (
     SourceFileItem,
     SourceRecord,
 )
-from app.features.multiple_data_sources.service import MultipleDataSourcesService
-from app.features.multiple_data_sources.source_registry import SourceRegistry
+from koa.features.multiple_data_sources.service import MultipleDataSourcesService
+from koa.features.multiple_data_sources.source_registry import SourceRegistry
 
 __all__ = [
     "MultipleDataSourcesService",

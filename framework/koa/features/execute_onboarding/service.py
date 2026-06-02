@@ -4,22 +4,22 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from app.features.answer_enhancer.service import AnswerEnhancerService
-from app.core.io_utils import ensure_directory, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.execute_onboarding.schemas import (
+from koa.features.answer_enhancer.service import AnswerEnhancerService
+from koa.core.io_utils import ensure_directory, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.execute_onboarding.schemas import (
     OnboardingAlignmentIssue,
     OnboardingContractDetailResponse,
     OnboardingJobResponse,
 )
-from app.features.execute_onboarding.semantic_transformation.schemas import ClauseArtifact, ContractModelArtifact
-from app.features.execute_onboarding.semantic_transformation.service import SemanticTransformationService
-from app.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
-from app.features.execute_onboarding.source_linking.service import SourceLinkingService
-from app.features.execute_onboarding.trust_support.schemas import TrustSupportArtifact
-from app.features.execute_onboarding.trust_support.service import TrustSupportService
-from app.features.multiple_data_sources.service import MultipleDataSourcesService
-from app.features.user_information_needs.service import UserInformationNeedsService
+from koa.features.execute_onboarding.semantic_transformation.schemas import ClauseArtifact, ContractModelArtifact
+from koa.features.execute_onboarding.semantic_transformation.service import SemanticTransformationService
+from koa.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
+from koa.features.execute_onboarding.source_linking.service import SourceLinkingService
+from koa.features.execute_onboarding.trust_support.schemas import TrustSupportArtifact
+from koa.features.execute_onboarding.trust_support.service import TrustSupportService
+from koa.features.multiple_data_sources.service import MultipleDataSourcesService
+from koa.features.user_information_needs.service import UserInformationNeedsService
 
 
 class ExecuteOnboardingService:
@@ -39,14 +39,14 @@ class ExecuteOnboardingService:
 
 
     def get_job(self, job_id: str) -> OnboardingJobResponse | None:
-        from app.core.io_utils import read_json
+        from koa.core.io_utils import read_json
         payload = read_json(self.jobs_dir / job_id / "job.json", default=None)
         if not payload:
             return None
         return OnboardingJobResponse.model_validate(payload)
 
     def get_contract(self, job_id: str, contract_id: str) -> ContractModelArtifact | None:
-        from app.core.io_utils import read_json
+        from koa.core.io_utils import read_json
         payload = read_json(self.jobs_dir / job_id / "contracts" / f"{contract_id}.json", default=None)
         if not payload:
             return None
@@ -55,7 +55,7 @@ class ExecuteOnboardingService:
     def get_contract_detail(
         self, job_id: str, contract_id: str
     ) -> OnboardingContractDetailResponse | None:
-        from app.core.io_utils import read_json
+        from koa.core.io_utils import read_json
         job = self.get_job(job_id)
         contract = self.get_contract(job_id, contract_id)
         if job is None or contract is None:
@@ -137,7 +137,7 @@ class ExecuteOnboardingService:
     def _load_bootstrap_payload(self, bootstrap_job_id: str | None) -> dict:
         if not bootstrap_job_id:
             return {}
-        from app.core.io_utils import read_json
+        from koa.core.io_utils import read_json
         bootstrap_path = ARTIFACTS_DIR / "generate_ontology_bootstrap" / bootstrap_job_id / "ontology_bootstrap.json"
         return read_json(bootstrap_path, default={}) or {}
 
@@ -708,10 +708,10 @@ class ExecuteOnboardingService:
 
 
 def get_job(job_id: str):
-    from app.factories import get_execute_onboarding_service
+    from koa.factories import get_execute_onboarding_service
     return get_execute_onboarding_service().get_job(job_id)
 
 
 def get_contract(job_id: str, contract_id: str):
-    from app.factories import get_execute_onboarding_service
+    from koa.factories import get_execute_onboarding_service
     return get_execute_onboarding_service().get_contract(job_id, contract_id)

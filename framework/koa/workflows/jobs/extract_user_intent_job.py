@@ -3,24 +3,24 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.core.text_utils import slugify
-from app.features.extract_user_intent.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.core.text_utils import slugify
+from koa.features.extract_user_intent.schemas import (
     GenerateUserIntentJobResponse,
     GenerateUserIntentRequest,
     UserInformationItemArtifact,
     UserIntentArtifact,
 )
-from app.features.extract_user_intent import service as extract_user_intent_service
-from app.workflows.koa.service_helpers import (
+from koa.features.extract_user_intent import service as extract_user_intent_service
+from koa.workflows.koa.service_helpers import (
     build_focus_concepts,
     build_primary_decision_goal,
     extract_explicit_questions,
     extract_information_items,
 )
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class ExtractUserIntentJob(PipelineJob):
@@ -39,7 +39,7 @@ class ExtractUserIntentJob(PipelineJob):
         return bool(box.session_id)
 
     def execute(self, box: PipelineBox) -> PipelineBox:
-        from app.factories import get_user_information_needs_service
+        from koa.factories import get_user_information_needs_service
 
         session_id = box.session_id or ""
         source_id = box.source_id

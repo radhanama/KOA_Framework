@@ -1,10 +1,10 @@
 """Static helpers for the generate_decision_logic feature."""
 from __future__ import annotations
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.generate_decision_logic.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.generate_decision_logic.schemas import (
     DecisionLogicConstraintArtifact,
     DecisionRuleArtifact,
     GenerateDecisionLogicJobResponse,
@@ -56,7 +56,7 @@ def build_rules(
     *,
     explicit_policies: list[str],
 ) -> list[DecisionRuleArtifact]:
-    from app.factories import get_domain_policy_service
+    from koa.factories import get_domain_policy_service
     domain_policy_service = get_domain_policy_service()
 
     rules: list[DecisionRuleArtifact] = [

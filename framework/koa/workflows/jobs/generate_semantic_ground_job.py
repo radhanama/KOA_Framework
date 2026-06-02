@@ -4,11 +4,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.domain_policy.service import DomainPolicyService
-from app.features.generate_semantic_ground.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.domain_policy.service import DomainPolicyService
+from koa.features.generate_semantic_ground.schemas import (
     GenerateSemanticGroundJobResponse,
     GenerateSemanticGroundRequest,
     SemanticGroundAmbiguity,
@@ -16,10 +16,10 @@ from app.features.generate_semantic_ground.schemas import (
     SemanticGroundGap,
     SemanticGroundLink,
 )
-from app.features.generate_semantic_ground.service import GenerateSemanticGroundService
-from app.features.knowledge_base.schemas import KnowledgeBaseDocument
-from app.features.user_information_needs.service import UserInformationNeedsService
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.features.generate_semantic_ground.service import GenerateSemanticGroundService
+from koa.features.knowledge_base.schemas import KnowledgeBaseDocument
+from koa.features.user_information_needs.service import UserInformationNeedsService
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class GenerateSemanticGroundJob(PipelineJob):
@@ -36,12 +36,12 @@ class GenerateSemanticGroundJob(PipelineJob):
 
     @property
     def user_information_needs_service(self) -> UserInformationNeedsService:
-        from app.factories import get_user_information_needs_service
+        from koa.factories import get_user_information_needs_service
         return get_user_information_needs_service()
 
     @property
     def domain_policy_service(self) -> DomainPolicyService:
-        from app.factories import get_domain_policy_service
+        from koa.factories import get_domain_policy_service
         return get_domain_policy_service()
 
     @property
@@ -248,9 +248,9 @@ class GenerateSemanticGroundJob(PipelineJob):
     # ── HTTP-compatible helpers ──────────────────────────────────────────────
 
     def start_job(self, request: GenerateSemanticGroundRequest) -> GenerateSemanticGroundJobResponse:
-        from app.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
-        from app.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
-        from app.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
+        from koa.features.extract_semantic_requirements.schemas import SemanticRequirementsJobResponse
+        from koa.features.generate_knowledge_base.schemas import GenerateKnowledgeBaseJobResponse
+        from koa.features.generate_semantic_bridge.schemas import SemanticBridgeJobResponse
 
         def _load_json_artifact(base_dir: Path, job_id: str, preferred_names: tuple[str, ...]) -> dict | None:
             data = get_artifact_store().load_by_job_id(job_id)

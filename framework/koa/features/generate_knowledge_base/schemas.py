@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.features.knowledge_base.schemas import (
+from koa.features.knowledge_base.schemas import (
     KnowledgeBaseContract,
     KnowledgeBaseCriterion,
     KnowledgeBaseEvidence,

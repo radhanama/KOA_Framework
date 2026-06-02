@@ -7,14 +7,14 @@ from typing import Any
 
 import httpx
 
-from app.features.answer_enhancer import llm_log
-from app.features.answer_enhancer.schemas import (
+from koa.features.answer_enhancer import llm_log
+from koa.features.answer_enhancer.schemas import (
     AnswerEnhancementResult,
     AnswerEnhancerArtifact,
     EnrichedAnswerArtifact,
     EnhancementStyle,
 )
-from app.core.io_utils import write_json
+from koa.core.io_utils import write_json
 
 
 logger = logging.getLogger(__name__)

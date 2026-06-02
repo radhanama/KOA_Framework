@@ -4,10 +4,10 @@ from __future__ import annotations
 import json
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.epistemic_clarification_cycle.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.epistemic_clarification_cycle.schemas import (
     ClarificationCycleJobResponse,
     ClarificationPrompt,
 )
@@ -86,7 +86,7 @@ def to_prompt(
 
 
 def attempt_llm_resolution(*, session, gap, resolution) -> dict | None:
-    from app.factories import get_answer_enhancer_service
+    from koa.factories import get_answer_enhancer_service
 
     if not session.has_api_key or not gap.suggested_options:
         return None
@@ -140,7 +140,7 @@ def attempt_llm_resolution(*, session, gap, resolution) -> dict | None:
 
 
 def attempt_llm_ambiguity_resolution(*, session, ambiguity: dict) -> dict | None:
-    from app.factories import get_answer_enhancer_service
+    from koa.factories import get_answer_enhancer_service
 
     options = [str(item).strip() for item in ambiguity.get("options", []) if str(item).strip()]
     if not session.has_api_key or not options:

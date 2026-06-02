@@ -5,10 +5,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from app.core.io_utils import ensure_directory, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.workflows.pipeline.box import PipelineBox
-from app.workflows.pipeline.pipeline import Pipeline
+from koa.core.io_utils import ensure_directory, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.workflows.pipeline.box import PipelineBox
+from koa.workflows.pipeline.pipeline import Pipeline
 
 
 @dataclass(slots=True)

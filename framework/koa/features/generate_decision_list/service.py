@@ -3,14 +3,14 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.generate_decision_list.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.generate_decision_list.schemas import (
     DecisionAlternativeArtifact,
     GenerateDecisionListJobResponse,
 )
-from app.workflows.koa.service_helpers import normalize_text
+from koa.workflows.koa.service_helpers import normalize_text
 
 
 JOBS_DIR = ensure_directory(ARTIFACTS_DIR / "generate_decision_list")
@@ -86,7 +86,7 @@ def answer_score(answer_status: str) -> float:
 
 
 def required_major_factor_count(policy_snapshot) -> int:
-    from app.factories import get_domain_policy_service
+    from koa.factories import get_domain_policy_service
     domain_policy_service = get_domain_policy_service()
 
     option = "two_major_factors"

@@ -3,10 +3,10 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from app.features.answer_enhancer import llm_log
-from app.workflows.pipeline.box import PipelineBox
-from app.workflows.pipeline.job import PipelineJob
-from app.workflows.pipeline.metadata import JobMetadata
+from koa.features.answer_enhancer import llm_log
+from koa.workflows.pipeline.box import PipelineBox
+from koa.workflows.pipeline.job import PipelineJob
+from koa.workflows.pipeline.metadata import JobMetadata
 
 
 logger = logging.getLogger(__name__)

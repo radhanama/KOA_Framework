@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from app.core.text_utils import slugify
-from app.features.multiple_data_sources.data_source_adapters.base import BaseDataSourceAdapter
-from app.features.multiple_data_sources.schemas import SourceFileItem
+from koa.core.text_utils import slugify
+from koa.features.multiple_data_sources.data_source_adapters.base import BaseDataSourceAdapter
+from koa.features.multiple_data_sources.schemas import SourceFileItem
 
 
 class DirectorySourceAdapter(BaseDataSourceAdapter):

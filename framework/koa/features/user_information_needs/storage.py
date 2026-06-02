@@ -1,6 +1,6 @@
 from collections.abc import MutableMapping
 
-from app.features.user_information_needs.schemas import SessionRecord
+from koa.features.user_information_needs.schemas import SessionRecord
 
 
 class InMemoryUserInformationNeedsStorage:

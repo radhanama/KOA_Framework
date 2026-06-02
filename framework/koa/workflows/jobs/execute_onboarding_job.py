@@ -6,11 +6,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, write_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.answer_enhancer.service import AnswerEnhancerService
-from app.features.execute_onboarding.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, write_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.answer_enhancer.service import AnswerEnhancerService
+from koa.features.execute_onboarding.schemas import (
     OnboardingAlignmentIssue,
     OnboardingAmbiguityIssue,
     OnboardingContractDetailResponse,
@@ -18,13 +18,13 @@ from app.features.execute_onboarding.schemas import (
     OnboardingDisambiguationEvent,
     OnboardingJobResponse,
 )
-from app.features.execute_onboarding.semantic_transformation.schemas import ClauseArtifact, ContractModelArtifact
-from app.features.execute_onboarding.semantic_transformation.service import SemanticTransformationService
-from app.features.execute_onboarding.source_linking.service import SourceLinkingService
-from app.features.execute_onboarding.trust_support.service import TrustSupportService
-from app.features.multiple_data_sources.service import MultipleDataSourcesService
-from app.features.user_information_needs.service import UserInformationNeedsService
-from app.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
+from koa.features.execute_onboarding.semantic_transformation.schemas import ClauseArtifact, ContractModelArtifact
+from koa.features.execute_onboarding.semantic_transformation.service import SemanticTransformationService
+from koa.features.execute_onboarding.source_linking.service import SourceLinkingService
+from koa.features.execute_onboarding.trust_support.service import TrustSupportService
+from koa.features.multiple_data_sources.service import MultipleDataSourcesService
+from koa.features.user_information_needs.service import UserInformationNeedsService
+from koa.workflows.pipeline import JobMetadata, PipelineBox, PipelineJob
 
 
 class ExecuteOnboardingJob(PipelineJob):
@@ -62,17 +62,17 @@ class ExecuteOnboardingJob(PipelineJob):
 
     @property
     def source_service(self) -> MultipleDataSourcesService:
-        from app.factories import get_multiple_data_sources_service
+        from koa.factories import get_multiple_data_sources_service
         return get_multiple_data_sources_service()
 
     @property
     def user_information_needs_service(self) -> UserInformationNeedsService:
-        from app.factories import get_user_information_needs_service
+        from koa.factories import get_user_information_needs_service
         return get_user_information_needs_service()
 
     @property
     def answer_enhancer_service(self) -> AnswerEnhancerService:
-        from app.factories import get_answer_enhancer_service
+        from koa.factories import get_answer_enhancer_service
         return get_answer_enhancer_service()
 
     def validate(self, box: PipelineBox) -> bool:
@@ -878,7 +878,7 @@ class ExecuteOnboardingJob(PipelineJob):
         ``_build_contract_prolog`` — this method stays domain-agnostic.
         """
         try:
-            from app.services.ontology_prolog_exporter import build_contract_ontology_context
+            from koa.services.ontology_prolog_exporter import build_contract_ontology_context
             return build_contract_ontology_context(contract)
         except Exception:
             return []
@@ -957,8 +957,8 @@ class ExecuteOnboardingJob(PipelineJob):
     # ── HTTP-compatible helpers ──────────────────────────────────────────────
 
     def start_job(self, request: "OnboardingRequest") -> "OnboardingJobResponse":
-        from app.features.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
-        from app.core.io_utils import read_json
+        from koa.features.generate_ontology_bootstrap.schemas import GenerateOntologyBootstrapJobResponse
+        from koa.core.io_utils import read_json
 
         box = PipelineBox()
         box.source_id = request.source_id
@@ -993,7 +993,7 @@ class ExecuteOnboardingJob(PipelineJob):
         return response
 
     def get_job(self, job_id: str) -> "OnboardingJobResponse | None":
-        from app.core.io_utils import read_json
+        from koa.core.io_utils import read_json
         data = get_artifact_store().load_by_job_id(job_id)
         if data is not None:
             return OnboardingJobResponse.model_validate(data)
@@ -1003,16 +1003,16 @@ class ExecuteOnboardingJob(PipelineJob):
         return OnboardingJobResponse.model_validate(read_json(path, {}))
 
     def get_contract(self, job_id: str, contract_id: str) -> "ContractModelArtifact | None":
-        from app.core.io_utils import read_json
+        from koa.core.io_utils import read_json
         path = self.jobs_dir / job_id / "contracts" / f"{contract_id}.json"
         if not path.exists():
             return None
         return ContractModelArtifact.model_validate(read_json(path, {}))
 
     def get_contract_detail(self, job_id: str, contract_id: str) -> "OnboardingContractDetailResponse | None":
-        from app.core.io_utils import read_json
-        from app.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
-        from app.features.execute_onboarding.trust_support.schemas import TrustSupportArtifact
+        from koa.core.io_utils import read_json
+        from koa.features.execute_onboarding.source_linking.schemas import SourceLinksArtifact
+        from koa.features.execute_onboarding.trust_support.schemas import TrustSupportArtifact
 
         job = self.get_job(job_id)
         if job is None:

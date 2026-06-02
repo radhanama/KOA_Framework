@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.workflows.pipeline import Pipeline, PipelineBox, PipelineRunner
+from koa.workflows.pipeline import Pipeline, PipelineBox, PipelineRunner
 
 
 class EricLeaoPipelineFactory:

@@ -5,10 +5,10 @@ import json
 import unicodedata
 from datetime import datetime, timezone
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.generate_answers.schemas import (
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.generate_answers.schemas import (
     AskAnswersResponse,
     AnswerEvidenceArtifact,
     ComparativeAnswerResponse,
@@ -96,7 +96,7 @@ def get_comparative_question_set() -> PresetQuestionSetArtifact:
 
 
 def ask_question(job_id: str, question: str) -> AskAnswersResponse:
-    from app.factories import (
+    from koa.factories import (
         get_knowledge_base_service,
         get_user_information_needs_service,
         get_answer_enhancer_service,
@@ -202,7 +202,7 @@ def ask_question(job_id: str, question: str) -> AskAnswersResponse:
 
 
 def compare_question(job_id: str, payload: CompareAnswersRequest) -> ComparativeAnswerResponse:
-    from app.factories import (
+    from koa.factories import (
         get_knowledge_base_service,
         get_user_information_needs_service,
         get_execute_onboarding_service,
@@ -571,7 +571,7 @@ def retrieve_contract_clause_hits(
     contract_ids: list[str],
     question: str,
 ) -> list[dict[str, str]]:
-    from app.factories import get_execute_onboarding_service
+    from koa.factories import get_execute_onboarding_service
 
     onboarding_service = get_execute_onboarding_service()
     question_tokens = set(tokenize(question))
@@ -606,7 +606,7 @@ def retrieve_contract_clause_hits(
 def generate_retrieval_only_answer(
     *, session, question: str, evidences: list[dict[str, str]]
 ) -> tuple[str, str, str | None]:
-    from app.factories import get_answer_enhancer_service
+    from koa.factories import get_answer_enhancer_service
 
     if not evidences:
         return (

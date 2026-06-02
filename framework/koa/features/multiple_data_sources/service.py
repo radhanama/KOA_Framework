@@ -11,16 +11,16 @@ class UploadFile(Protocol):
 
     async def read(self) -> bytes: ...
 
-from app.core.io_utils import ensure_directory
-from app.core.paths import ARTIFACTS_DIR
-from app.features.multiple_data_sources.data_source_adapters.directory_source import DirectorySourceAdapter
-from app.features.multiple_data_sources.schemas import (
+from koa.core.io_utils import ensure_directory
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.multiple_data_sources.data_source_adapters.directory_source import DirectorySourceAdapter
+from koa.features.multiple_data_sources.schemas import (
     RegisterSourceRequest,
     SelectSourceRequest,
     SourceFileItem,
     SourceRecord,
 )
-from app.features.multiple_data_sources.source_registry import SourceRegistry
+from koa.features.multiple_data_sources.source_registry import SourceRegistry
 
 
 class MultipleDataSourcesService:

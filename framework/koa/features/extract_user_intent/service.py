@@ -7,12 +7,12 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.core.artifact_store import get_artifact_store
-from app.core.io_utils import ensure_directory, read_json
-from app.core.paths import ARTIFACTS_DIR
-from app.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
-from app.features.extract_user_intent.schemas import UserIntentArtifact
-from app.workflows.koa.service_helpers import normalize_text
+from koa.core.artifact_store import get_artifact_store
+from koa.core.io_utils import ensure_directory, read_json
+from koa.core.paths import ARTIFACTS_DIR
+from koa.features.extract_user_intent.schemas import GenerateUserIntentJobResponse
+from koa.features.extract_user_intent.schemas import UserIntentArtifact
+from koa.workflows.koa.service_helpers import normalize_text
 
 
 JOBS_DIR = ensure_directory(ARTIFACTS_DIR / "extract_user_intent")

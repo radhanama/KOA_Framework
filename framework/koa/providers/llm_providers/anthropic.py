@@ -1,5 +1,5 @@
-from app.providers.llm_providers.base import BaseLlmProvider
-from app.providers.llm_providers.schemas import ProviderDefinition
+from koa.providers.llm_providers.base import BaseLlmProvider
+from koa.providers.llm_providers.schemas import ProviderDefinition
 
 
 class AnthropicProvider(BaseLlmProvider):
