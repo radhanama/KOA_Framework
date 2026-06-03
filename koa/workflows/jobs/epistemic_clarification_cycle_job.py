@@ -36,8 +36,15 @@ class EpistemicClarificationCycleJob(PipelineJob):
         slug="epistemic_clarification_cycle",
         label="Clarifications",
         summary="Human-in-the-loop disambiguation prompts. The pipeline pauses while any prompt is open.",
+        description=(
+            "Surfaces ambiguities found while grounding the knowledge base as "
+            "multiple-choice prompts for a human reviewer. The pipeline pauses "
+            "until every open prompt is answered, then folds the answers back "
+            "into the formal grounding."
+        ),
+        inputs=["Semantic ground + knowledge base", "Detected ambiguities / open questions"],
+        outputs=["Human clarification commitments (resolved ambiguities)"],
         role="interactive",
-        view_kind="generate_semantic_ground",
         pauses_pipeline=True,
         automated=False,
     )

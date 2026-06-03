@@ -49,15 +49,29 @@ class ExecuteOnboardingJob(PipelineJob):
                 slug=self.job_name,
                 label="Governed onboarding",
                 summary="Re-reading with ontology bootstrap, alignment, and LLM disambiguation.",
+                description=(
+                    "Second onboarding pass: re-reads each document using the gold "
+                    "record's frozen vocabulary (ontology bootstrap) as a template, "
+                    "aligning extracted facts to the case ontology with LLM "
+                    "disambiguation. Produces the ontology-aligned artifacts used "
+                    "downstream."
+                ),
+                inputs=["Source documents", "Ontology bootstrap (gold vocabulary)"],
+                outputs=["Ontology-aligned onboarding artifacts (per document)"],
                 role="formal",
-                view_kind="execute_onboarding_governed",
             )
         return JobMetadata(
             slug=self.job_name,
             label="Structural onboarding",
             summary="Document reading, clause extraction, and base artifacts.",
+            description=(
+                "First onboarding pass: reads each source document with the LLM and "
+                "extracts structured facts (no ontology anchor yet). These raw "
+                "artifacts feed gold-record election in the bootstrap step."
+            ),
+            inputs=["Source documents (records → .txt)", "LLM"],
+            outputs=["Raw onboarding artifacts (per document)"],
             role="primary",
-            view_kind="execute_onboarding",
         )
 
     @property
