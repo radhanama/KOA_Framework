@@ -41,6 +41,35 @@ class _InMemoryStore:
             self._data[key] = payload
 
 
+class FileArtifactStore:
+    """Store that writes each artifact as a JSON file at its own key (the path the job asked for).
+
+    For instances that run without a database (local runs, CI, a single VM): the run directory
+    then holds ``pipeline_run.json`` and every job artifact, readable without the framework.
+    Writes are atomic (temporary file + replace).
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+
+    def read(self, key: str, default: Any) -> Any:
+        path = Path(key)
+        if not path.exists():
+            return default
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return default
+
+    def write(self, key: str, payload: Any) -> None:
+        path = Path(key)
+        with self._lock:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.replace(path)
+
+
 _default_store = _InMemoryStore()
 _artifact_store_var: ContextVar[ArtifactStore | None] = ContextVar(
     "_artifact_store_var", default=None

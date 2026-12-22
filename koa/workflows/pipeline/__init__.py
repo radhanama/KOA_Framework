@@ -19,6 +19,7 @@ from koa.workflows.pipeline.metadata import JobMetadata, JobRole
 from koa.workflows.pipeline.pipeline import Pipeline
 from koa.workflows.pipeline.prompt_cache import PromptCache
 from koa.workflows.pipeline.runner import PipelineRunContext, PipelineRunner, PipelineRunResult
+from koa.workflows.pipeline.state import PipelineState
 
 # Short-name aliases for domain code.
 Box = PipelineBox
@@ -39,6 +40,7 @@ __all__ = [
     "PipelineReferences",
     "PipelineRunContext",
     "PipelineRunResult",
+    "PipelineState",
     "PipelineRunner",
     "PromptCache",
     "PipelineStageState",
