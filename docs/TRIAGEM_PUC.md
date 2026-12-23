@@ -286,6 +286,20 @@ Leitura:
 - **No GPT, o custo é dominado pela entrada,** porque a saída é curta (cerca de 220 tokens por atendimento, contra 1.084 do Haiku). Nos modelos Claude, a saída domina.
 - **Economia possível:** o gpt-6-luna custaria cerca de metade do Haiku com esforço baixo. Nos 79 mil atendimentos de 6 meses, isso daria uns US$ 25 a 35 contra US$ 55 a 66. São uns US$ 30 de diferença no total, com qualidade abaixo do critério, divergência maior na ação principal e um segundo fornecedor para contratar. Pelo critério e pelo custo absoluto, a escolha continua sendo o Haiku 5.5 com esforço baixo.
 
+**Afinação do prompt para os modelos baratos (23/12/2026).** Antes de afinar, o diagnóstico: das ações fora do catálogo propostas pelos modelos baratos na amostra de afinação (66 rótulos, 126 ocorrências), só cerca de 10 eram sinônimos mal encaixados — o resto é lacuna real do catálogo (ver abaixo). O que o prompt pode corrigir é o encaixe. Nova variante **"ancorar"**, que une a contenção da "conter" à instrução de releitura: *no máximo 2 ações por atendimento; antes de criar `NOVA:`, releia o catálogo procurando uma ação que cubra o pedido com outro nome — os sinônimos contam, e o id certo pode usar outro verbo ou outro objeto próximo; crie `NOVA:` só quando nenhuma ação existente cobre.*
+
+| Combinação | Tipo correto | Ancoragem | = Sonnet | US$ por atendimento |
+|---|---|---|---|---|
+| Haiku low (afinação / validação) | 49,2% / 49,2% | 91,5% / 93,7% | 65,8% / 68,3% | 0,0007 / 0,00084 |
+| **Haiku low "ancorar"** (afinação / validação) | 49,2% / **51,7%** | **95,1% / 97,5%** | 68,3% / 70,0% | 0,00092 / **0,00086** |
+| gpt-6-luna low "ancorar" (afinação / validação) | 45,0% / 48,3% | 90,9% / **85,0%** | 55,0% / 49,2% | 0,00041 / 0,00028 |
+
+- **O Haiku com "ancorar" é o novo escolhido.** Na validação ficou acima do próprio Sonnet nas duas métricas (51,7% contra 48,3% no tipo; 97,5% contra 93,7% na ancoragem), com o mesmo custo do Haiku low em regime (a diferença da afinação era a gravação do prompt novo no cache). A melhora é estável nas duas amostras.
+- **O gpt-6-luna "ancorar" passou na afinação (90,9%) e caiu na validação (85,0%).** A margem de 0,2 ponto era ajuste do prompt à amostra de afinação, e a amostra separada pegou exatamente isso. É o protocolo funcionando: sem a validação, a conclusão teria sido trocar de fornecedor com base em overfitting de prompt.
+- Lição de método: variante de prompt também é hiperparâmetro — afinar prompt na amostra de afinação exige validar na separada, como qualquer outra escolha.
+
+**As ações "novas" como matéria-prima do catálogo (23/12/2026).** A ancoragem mede o encaixe no catálogo atual, e parte do que ela pune não é erro do modelo: é lacuna do catálogo. Consolidando as ações fora do catálogo de todas as rodadas de calibração (175 rótulos distintos): 2 foram propostas pelas três famílias de modelo (Sonnet, Haiku e GPT) de forma independente — lacunas quase certas —, 20 por duas famílias, e 12 vieram só dos modelos baratos, sem nada parecido na fila oficial de curadoria (774 rótulos de produção, do Sonnet). Ou seja, modelos diferentes tropeçam em lacunas diferentes, e um modelo barato que "inventa mais" também **encontra mais**: a concordância entre famílias vira um ranqueador de candidatas que o fluxo de curadoria existente (alias / promover / descartar) consome. O custo marginal é zero, porque as extrações já foram pagas pela calibração.
+
 ## 10. O que generalizar para o framework
 
 - **Estado de pipeline e ingestão incremental:** feito (seção 3).
@@ -294,6 +308,7 @@ Leitura:
 - **Registro de uso por chamada:** tokens de entrada, de cache e de saída, além do custo total. Hoje a instância só soma o custo. Sem esse registro, a diferença da seção 8 não teria como ser explicada.
 - **Catálogo por partição no prompt de extração:** necessário para escalar para muitas áreas (seção 8).
 - **Protocolo de calibração** com gabarito independente, critério prévio e piso de ruído medido (seção 9), como etapa reaproveitável.
+- **Concordância entre modelos como ranqueador de curadoria:** rótulos fora do catálogo propostos de forma independente por famílias diferentes de modelo são as melhores candidatas a ação nova (seção 9). Sai de graça de qualquer calibração multi-modelo.
 
 ## 11. Diário
 
@@ -314,3 +329,5 @@ Leitura:
   - Efeito da leitura do Haiku nas etapas seguintes. No roteamento final, a diferença fica dentro do ruído, que o próprio Sonnet mostra ao oscilar 6 casos em 256. Em quem resolve, a perda é de cerca de 2 pontos. Falta o grafo construído com o Haiku.
   - Sonnet "sem thinking": o CLI não desliga o raciocínio adaptativo, e a saída ficou igual. O custo é preço por token, não raciocínio.
   - Doze combinações GPT na mesma régua, via Codex CLI isolado. Nenhuma passa na ancoragem; a mais próxima é o gpt-6-luna com a variante "conter" (90,2% contra o mínimo de 90,7%), a cerca de metade do custo do Haiku. O Haiku 5.5 com esforço baixo continua sendo o escolhido.
+  - Afinação de prompt para os baratos: a variante "ancorar" leva o Haiku low a 97,5% de ancoragem na validação (acima do Sonnet) pelo mesmo custo, e vira o escolhido. O gpt-6-luna com "ancorar" passa na afinação por 0,2 ponto e cai na validação: overfitting de prompt, pego pelo protocolo.
+  - Ações fora do catálogo consolidadas como candidatas à curadoria, ranqueadas pela concordância entre famílias de modelo.
