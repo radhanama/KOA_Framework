@@ -246,6 +246,14 @@ O roteamento final oscilar 6 casos só por rodar o mesmo modelo de novo é, por 
 
 **Ainda não medido:** o grafo construído a partir de extrações do Haiku. A evidência de quem efetiva vem da conclusão, e esta medição manteve o grafo construído com Sonnet.
 
+**Sonnet "sem thinking" (23/12/2026, amostra de afinação).** Pergunta: tirar o raciocínio do Sonnet bastaria para baratear, sem trocar de modelo? O CLI oferece duas chaves para isso (`alwaysThinkingEnabled=false` e `MAX_THINKING_TOKENS=0`). Com as duas ligadas, o modelo continuou emitindo o bloco de raciocínio. O Sonnet 5.6 tem raciocínio adaptativo, e as chaves não o desligam.
+
+| Combinação | Tipo correto | Ancoragem | = Sonnet A | US$ por atendimento | Saída (tokens/atend.) |
+|---|---|---|---|---|---|
+| Sonnet "sem thinking" | 45,8% | 90,3% | 86,7% | 0,0097 | 540 |
+
+A saída ficou igual à do Sonnet padrão (539), e a qualidade ficou dentro do ruído das duas rodadas do Sonnet. O custo mais alto que o da rodada B vem do cache: mudar a configuração mudou o prefixo, e o prompt foi gravado de novo. Conclusão: nesta tarefa o Sonnet quase não raciocina. A saída é o próprio JSON da extração, e o que encarece é o preço por token do modelo, não o raciocínio. Desligar o raciocínio não substitui a troca de modelo.
+
 ## 10. O que generalizar para o framework
 
 - **Estado de pipeline e ingestão incremental:** feito (seção 3).
@@ -272,3 +280,5 @@ O roteamento final oscilar 6 casos só por rodar o mesmo modelo de novo é, por 
   - Calibração do extrator: afinação com 8 combinações; o escolhido pelo critério prévio é o Haiku 5.5 com esforço baixo, aprovado também na validação (cerca de 1/12 do custo do Sonnet).
 - **2026-12-23**
   - Efeito da leitura do Haiku nas etapas seguintes. No roteamento final, a diferença fica dentro do ruído, que o próprio Sonnet mostra ao oscilar 6 casos em 256. Em quem resolve, a perda é de cerca de 2 pontos. Falta o grafo construído com o Haiku.
+  - Sonnet "sem thinking": o CLI não desliga o raciocínio adaptativo, e a saída ficou igual. O custo é preço por token, não raciocínio.
+  - Régua preparada para modelos de outro fornecedor (GPT, via Codex CLI isolado: sem hooks, sem MCP, sem shell, efêmero), na mesma amostra e com o mesmo critério.
