@@ -1,0 +1,216 @@
+# Caso: triagem de atendimentos da PUC-Rio
+
+Início do registro: `2026-12-22`
+Estado: piloto com dados reais de duas áreas (GSAD e GTEC), publicado num servidor interno de homologação da DSI. Nada é escrito no sistema de atendimentos.
+Código da instância: `triagem-puc/`, no repositório interno `automacoes-agentes` da DSI/PUC-Rio, que usa este framework como dependência.
+
+## 1. Objetivo deste documento
+
+Registrar a implementação deste caso enquanto ela acontece: o que foi feito, como, por quê e com que resultado medido. Serve de base para um artigo sobre a aplicação do KOA a um domínio real, de alto volume e com vocabulário não pronto.
+
+Convenções:
+
+- todo número vem de uma medição com data, e o texto diz quando é estimativa;
+- decisões ficam com o motivo;
+- o que deu errado fica registrado com a correção.
+
+Este repositório é público, então o documento não traz nomes de pessoas, endereços internos nem credenciais.
+
+## 2. O problema
+
+O sistema de atendimentos da PUC-Rio (AtendimentoPuc) recebe pedidos de alunos, professores e funcionários para cerca de **70 áreas**. O catálogo oficial tem **671 assuntos** e **1.672 motivos**. Pela numeração sequencial dos atendimentos, são **cerca de 13 mil por mês** no total (estimativa de 22/12/2026, seção 8).
+
+A triagem é manual. Na área piloto (GSAD), **83%** dos atendimentos entram com o assunto genérico "ATENDIMENTO VIA E-MAIL / DIVERSOS", que não roteia nada.
+
+Para cada atendimento, a decisão a apoiar é:
+
+1. para qual **área** ele vai, com **assunto e motivo oficiais**;
+2. **o que precisa ser feito** (liberar acesso, corrigir um dado, corrigir uma falha de tela...);
+3. **quem consegue efetivar**: a pessoa que já fez aquilo, quem está configurado para tratar o assunto ou a área com a atribuição.
+
+A indicação sempre vem com a evidência, isto é, os atendimentos anteriores que a sustentam.
+
+## 3. Como o KOA foi aplicado
+
+O método segue a dissertação do QuemPUC e este framework. A diferença central é que não há ontologia de domínio pronta: o vocabulário é **eleito** dos próprios atendimentos, como no KOA.
+
+| Etapa do método | Implementação neste caso |
+|---|---|
+| Ontological unpacking (Decision Model) | Objetivo de decisão fixado: "o que precisa ser feito e quem efetiva". Tipos de pedido, modos de efetivação e papéis definidos à mão. |
+| TBox bootstrapping | O LLM lê cerca de 200 atendimentos-ouro, escolhidos em round-robin por quem concluiu (cobertura e diversidade), com rótulos abertos. A consolidação elege o catálogo fechado de ações, sistemas e áreas e o congela com versão. |
+| Semantic onboarding (FKM) | Cada atendimento vira fatos sob o vocabulário congelado. A abertura gera a ação `PEDIDA`; a conclusão gera `FEITA` ou `CABE_A_OUTRO`. Cada fato traz a fonte e um trecho literal conferido contra o texto (*source linking*). Rótulo fora do catálogo vira ação acrescida, que vale menos e entra na fila de curadoria. |
+| Curadoria | Rótulos acrescidos que se repetem viram alias de uma ação do catálogo, ação nova ou descarte. O alias passa a contar como evidência do canônico **sem reextrair** nada. |
+| Semantic bridging | Regras em Cypher derivam `(Pessoa)-[:EFETIVA]->(Acao)` e `(Acao)-[:ATRIBUIDA_A]->(Area)`. Quem concluiu vem do dado estruturado, não do LLM. |
+| Taxonomia de autoridade | O catálogo oficial (áreas → assuntos → motivos, e quem está configurado para tratar) é o vocabulário de autoridade, como a ontologia de domínio na dissertação. Uma taxonomia por área agrupa os objetos extraídos em assuntos. Ela cresce de cima para baixo (semente) e de baixo para cima (forma normalizada, depois especialização por regra e, só no que sobrar, o LLM), sempre com a origem de cada aresta. |
+| Exploração | A triagem lê só a abertura, extrai as ações pedidas e consulta o grafo. Devolve um de quatro estados: S (alguém ativo já efetivou 3 vezes ou mais), P (evidência parcial), C (cabe a outra área) ou U (sem evidência: triagem humana). A avaliação é *leave-one-out* e temporal, com só evidência anterior à abertura. |
+
+As regras ficam em Cypher, no próprio grafo (Neo4j), e não em Prolog.
+
+**Pipelines (instância do `koa.workflows.pipeline`).** São três:
+
+1. **Construção** de uma área: `setup → artifact_selection → tbox_bootstrapping → abox_generation → ontology_projection → formal_knowledge_model → authority_catalog → linha_do_tempo → taxonomy_bootstrapping → taxonomy_growth → semantic_bridge → decisoes → knowledge_exploration → competency_questions → persistir_estado`.
+2. **Ingestão incremental**: só o que mudou desde a última rodada.
+3. **Triagem online**: `entrada → leitura → roteamento → classificação → quem_resolve`, um pedido por vez, chamada pela API da tela.
+
+Para a ingestão incremental, este caso levou três peças ao framework (branch `feat/ingestao-incremental`):
+
+- `PipelineState`: partições construídas e cursor por fonte, num JSON gravado de forma atômica;
+- `DocumentSource` com id e assinatura por documento, para reextrair só o que mudou;
+- `FileArtifactStore`, para instâncias sem banco.
+
+## 4. Decisões de desenho e por quê
+
+1. **Dois níveis: área e pessoa.** O roteador escolhe área, assunto e motivo oficiais. Dentro da área, o nível de pessoa usa o grafo. Cada nível tem a sua avaliação.
+2. **Vocabulário congelado e versionado, estendido por área.** A primeira área elege o catálogo, e as seguintes o estendem numa versão compatível, então nada extraído é refeito. A extensão é **por área e por fusão**, depois do incidente da seção 7.1.
+3. **Competências.** Cada ação do catálogo é descrita como competência: o que é, o que **não** é (e qual é a outra), a natureza (técnica, acesso, negócio, orientação), o objeto, o dono e quem faz. O dono decide a área sozinho só quando foi definido pela equipe, ou quando é evidente **e** a natureza é técnica ou de acesso. Nos outros casos, só avisa, porque a evidência é vista de dentro da área.
+4. **Checagem de fatos-chave.** O roteador declara os fatos-chave (tipo, natureza, sistema, tela) **antes** de escolher a área. Uma checagem confere esses fatos contra a leitura e contra os donos de sistema declarados. Motivação: um erro numa tela de boleto ia para a área financeira pela palavra "boleto", e um bug de tela é do dono do sistema.
+5. **Decisões da equipe como fonte mais forte, num registro só de acréscimos.** Quem resolve o quê, o que cada área não trata e a matriz de responsabilidade são eventos com data. Nada é apagado; revogar é um evento novo. O estado em qualquer data é a dobra dos eventos até ela, o que mantém o teste temporal honesto.
+6. **Aprender com recusas.** Quando uma área devolve o atendimento ("não é comigo"), a recusa vira evidência contra mandar o mesmo tipo de pedido para lá. Decisões explícitas travam; o histórico só avisa.
+7. **Peso por data.** Quem assumiu recentemente sobe, e quem parou de resolver desce.
+8. **Grupo de retirada.** Em vez de uma pessoa só, o atendimento fica pendente para quem mais resolve aquele tipo, com a chefia vendo. Quem pegar primeiro fica com ele. Ausência e desligamento tiram a pessoa do grupo; férias, não.
+9. **Perfil de cada equipe** (o que é, faz, não faz e de que sistemas é dona). O declarado pela equipe vale mais que o inferido pelo LLM a partir do catálogo e das recusas.
+10. **Cache do LLM pelo hash do prompt.** Mudou um perfil, um dono de sistema ou o catálogo, a rota é refeita. O mesmo texto com o mesmo prompt não paga o LLM de novo.
+11. **LLM isolado e com saída estruturada.** O CLI roda sem ferramentas, hooks, MCP nem configurações do usuário, com JSON Schema na saída.
+
+## 5. Resultados medidos
+
+**Roteamento entre duas áreas (22/12/2026).** Cada atendimento cruzado entra como aberto na área que o recusou.
+
+| Grupo | LLM sozinho | Final (checagem + competências) |
+|---|---|---|
+| 100 da GTEC | 97% | 98% |
+| 100 da GSAD | 97% | 99% |
+| GTEC recusou → terminou na GSAD (41) | 85% | 90% |
+| GSAD recusou → terminou na GTEC (15) | 20% | 46% |
+
+Outras medições:
+
+- **Perfis das equipes no prompt** (21/12/2026, LLM sozinho): 143 → 145 de 150 mantidos na área, e 2 → 3 de 47 transferidos com destino certo.
+- **Ancoragem das ações pedidas no catálogo de competências:** de 68% para 98%.
+- **Quem resolve (pessoa):** 50% de acerto.
+  - Em 69% dos erros, a pessoa certa estava no grupo de retirada.
+  - 59% dos erros são de ordem entre candidatos.
+- **Prompt enxuto do roteador** (22/12/2026): sem os assuntos inativos (nunca escolhidos em 559 rotas) e sem a marca de confiança dos perfis, o prompt ficou 11,7% menor. Nos mesmos 256 casos, o acerto final passou de 241 para 242. Os 5 casos que mudaram ficam dentro da variação do modelo.
+
+## 6. Interface
+
+As telas separam o trabalho:
+
+- **Triagem:** o pedido, para onde vai, os fatos-chave e quem resolve, com o grupo de retirada;
+- **Competências:** o catálogo, com dono e natureza;
+- **Matriz de responsabilidade:** módulo × tipo de pedido → área;
+- **Equipes:** perfil declarado ou inferido;
+- **Decisões:** o registro de eventos.
+
+Cada ação na tela grava uma decisão da equipe, que passa a valer na hora. A API (FastAPI) fica separada do front (Next.js, no padrão visual institucional da DSI).
+
+## 7. Publicação e o que deu errado
+
+**Arquitetura.** Um container com o front e a API, publicado por pipeline de CI no padrão dos serviços da equipe: build da imagem, registry interno, Docker Compose e proxy reverso. O grafo fica num Neo4j compartilhado do servidor, recriado para este caso. Os dados (extrações, coletas e caches do LLM) ficam num volume, semeado a partir de um ambiente de trabalho do autor.
+
+Os problemas, todos de ambiente e nenhum do método:
+
+1. **A consolidação substituiu o vocabulário inteiro.** Ao estender para a segunda área, ela recebeu o vocabulário todo e reagrupou as competências da primeira; 24 sumiram por fusão. Correção:
+   - restaurar a versão guardada;
+   - consolidar **por área**, só com as ações que a área usa e que não são competência de outra;
+   - **fundir** o resultado no vocabulário.
+
+   Lição para o framework: consolidação incremental precisa respeitar a partição.
+2. **A regra do dono do sistema por módulo** mandava pedidos de acesso de sistemas de uma área para a outra, porque objetos genéricos ("acesso", "senha") existem nas duas taxonomias. Uma das áreas caiu de 98% para 94%. Correção: o dono vem do sistema citado, e o módulo só decide quando é inequívoco.
+3. **Dependências que só existiam na máquina do autor.** Três delas:
+   - o framework com mudanças sem commit;
+   - um cliente da API do sistema de atendimentos num projeto irmão não versionado;
+   - fontes padrão apontando para dados desse projeto irmão.
+
+   Tudo funcionava localmente. Correção: versionar, fixar o framework num commit publicado e testar com a **mesma montagem da imagem** (só arquivos versionados, ambiente limpo) antes de publicar.
+4. **O agente de CI não enxergava o ambiente de trabalho**, que roda num Docker rootless de outro usuário. Correção: a semente é lida da pasta do ambiente no disco do servidor.
+5. **`cp -n` do BusyBox** pula um diretório de destino que já existe, sem erro. A semente passou a acrescentar só as pastas de primeiro nível que faltam, com mensagem em cada passo.
+6. **Credencial do LLM.** Não havia chave de API. A instância usa o token de assinatura que as outras automações da equipe já usam, e por isso consome cota em vez de ser cobrada por token.
+
+## 8. Custo
+
+Medido (valores que o CLI calcula a preço de API):
+
+- **Construção de uma área:** US$ 5,53 para 406 atendimentos, ou **US$ 0,014 por atendimento** (Sonnet), incluindo extração, taxonomia e competências.
+- **Triagem online de um texto novo:** a estimativa do CLI variou de US$ 0,36 (local, antes do prompt enxuto) a US$ 0,018 (servidor, depois dele), no mesmo dia. A diferença ainda não está explicada. O registro de uso por chamada da seção 9 separa cache, entrada e saída e deve explicá-la.
+
+Estimativa para a PUC inteira, 6 meses:
+
+- **Volume:** o número do atendimento é uma sequência do sistema todo. De 15/06 a 21/12/2026, ele avançou cerca de **79 mil**, e a área piloto abriu 1.238 nesse período (1,6%). Se a sequência contar algo além de atendimentos, 79 mil é um teto.
+- **LLM:** cerca de **US$ 1.100** com Sonnet a preço de API.
+- **O que pesa mais que o dinheiro:**
+  - **acesso:** a identidade usada só enxerga uma área;
+  - **prompt da extração:** ele leva o catálogo inteiro de competências, cerca de 25 mil tokens para 198 competências de duas áreas, e com 70 áreas ficaria umas 30 vezes maior;
+  - **tamanho do grafo:** cerca de 150 KB por atendimento, ou uns 12 GB para 79 mil.
+
+## 9. Experimento: calibração do extrator para custo (em andamento)
+
+**Pergunta.** Um modelo mais leve, ou menos raciocínio, mantém a qualidade da extração a uma fração do custo?
+
+**Gabarito independente**, sem LLM-juiz. São os atendimentos da área piloto em que a triadora trocou o assunto genérico por um que diz o tipo do pedido:
+
+| Troca da triadora | Tipo esperado |
+|---|---|
+| ERRO | `ERRO_SISTEMA` |
+| DÚVIDA | `DUVIDA_ORIENTACAO` |
+| AJUSTE DB | `CORRECAO_DADO` |
+| EXTRAÇÃO DE DADOS | `RELATORIO_EXTRACAO` |
+
+São 656 casos. A partir deles, duas amostras estratificadas e disjuntas de 120: afinação e validação. A extração é a completa (abertura, conclusão e linha do tempo), a mesma da importação.
+
+**Critério, fixado antes de rodar:**
+
+- **Métrica principal:** acurácia do tipo de pedido contra o gabarito, na amostra de afinação.
+- **Piso de ruído:** a diferença entre duas rodadas do Sonnet padrão nos mesmos casos (mínimo de 2 pontos percentuais).
+- **Escolhida:** a combinação de menor custo por atendimento que cumpra as duas condições:
+  - acurácia de no mínimo a do Sonnet menos o piso;
+  - ancoragem (ações pedidas no catálogo) de no mínimo a do Sonnet menos 3 pontos.
+
+  Em caso de empate, vale a de maior acurácia.
+- **Validação:** a escolhida e o Sonnet padrão rodam na amostra separada. A escolhida é aprovada se ficar dentro dos mesmos limites.
+
+**Combinações testadas:**
+
+- Sonnet padrão, duas vezes (para o piso de ruído);
+- Sonnet com esforço baixo;
+- Haiku com cada uma das três variantes de instrução: padrão, "central" (a primeira ação é a principal) e "conter" (no máximo 2 ações e preferência pelo catálogo);
+- Haiku com esforço baixo;
+- Haiku com lote de 16 em vez de 8.
+
+**Primeiro resultado** (Haiku 5.5, instrução padrão, amostra de afinação):
+
+| Métrica | Valor |
+|---|---|
+| Acurácia do tipo de pedido | 50,0% |
+| Ancoragem | 92,8% |
+| Custo por atendimento | US$ 0,00126 (cerca de 1/10 do Sonnet na construção) |
+| Tokens por atendimento | ~4.400 lidos do cache, ~2.000 gravados no cache, **~1.450 de saída** (raciocínio incluído) |
+
+O prompt de 25 mil tokens sai quase de graça porque fica em cache entre as chamadas. O custo é dominado pela **saída**, que no Sonnet custa 20 vezes mais por token. Por isso as alavancas que devem pesar são modelo e esforço, mais que o tamanho do lote.
+
+*Resultados das demais combinações e da validação: pendente.*
+
+## 10. O que generalizar para o framework
+
+- **Estado de pipeline e ingestão incremental:** feito (seção 3).
+- **Consolidação incremental por partição, com fusão:** proposta (seção 7.1).
+- **Cache do LLM pelo hash do prompt:** hoje fica na instância; pode virar parte do `PromptCache`.
+- **Registro de uso por chamada:** tokens de entrada, de cache e de saída, além do custo total. Hoje a instância só soma o custo. Sem esse registro, a diferença da seção 8 não teria como ser explicada.
+- **Catálogo por partição no prompt de extração:** necessário para escalar para muitas áreas (seção 8).
+- **Protocolo de calibração** com gabarito independente, critério prévio e piso de ruído medido (seção 9), como etapa reaproveitável.
+
+## 11. Diário
+
+- **2026-12-21**
+  - Roteador oficial testado na área piloto.
+  - Peso por data, decisões da equipe, aprendizado com recusas e grupo de retirada implementados.
+  - Pipelines de construção e ingestão incremental como instância do framework.
+- **2026-12-22**
+  - Segunda área importada de homologação; competências consolidadas por área, depois do incidente da seção 7.1.
+  - Checagem de fatos-chave e matriz de responsabilidade.
+  - Plano de ação em fases: robustez, cobertura, operação e custo.
+  - Front em Next.js com telas separadas.
+  - Prompt do roteador enxugado e medido.
+  - Publicação no servidor interno, com Neo4j compartilhado e token do LLM do time.
+  - Estimativa de custo para a PUC inteira.
+  - Calibração do extrator iniciada.
