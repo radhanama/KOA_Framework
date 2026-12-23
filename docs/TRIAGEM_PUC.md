@@ -177,18 +177,51 @@ São 656 casos. A partir deles, duas amostras estratificadas e disjuntas de 120:
 - Haiku com esforço baixo;
 - Haiku com lote de 16 em vez de 8.
 
-**Primeiro resultado** (Haiku 5.5, instrução padrão, amostra de afinação):
+**Afinação (22/12/2026, 120 casos por combinação).** O "Sonnet" do CLI foi o `claude-sonnet-5-6`; o CLI também usa um pouco de Haiku numa tarefa auxiliar (menos de 1 centavo por combinação). Custos a preço de API. A coluna "= Sonnet A" é a coincidência da ação principal com a da primeira rodada do Sonnet, que serve de referência e não de gabarito.
 
-| Métrica | Valor |
-|---|---|
-| Acurácia do tipo de pedido | 50,0% |
-| Ancoragem | 92,8% |
-| Custo por atendimento | US$ 0,00126 (cerca de 1/10 do Sonnet na construção) |
-| Tokens por atendimento | ~4.400 lidos do cache, ~2.000 gravados no cache, **~1.450 de saída** (raciocínio incluído) |
+| Combinação | Tipo correto | Ancoragem | = Sonnet A | US$ por atendimento | Saída (tokens/atend.) | Gravação no cache (tokens/atend.) |
+|---|---|---|---|---|---|---|
+| Sonnet padrão (A) | 45,8% | 93,7% | 100% | 0,0111 | 539 | 1.303 |
+| Sonnet padrão (B) | 47,5% | 88,7% | 85,8% | 0,0063 | 529 | 83 |
+| Sonnet, esforço baixo | 47,5% | 85,6% | 81,7% | 0,0053 | 434 | 83 |
+| Haiku padrão | 50,0% | 92,8% | 70,8% | 0,0013 | 1.445 | 2.047 |
+| Haiku "central" | 50,0% | 93,1% | 70,0% | 0,0012 | 1.482 | 1.631 |
+| Haiku "conter" | 49,2% | 95,1% | 74,2% | 0,0012 | 1.496 | 1.714 |
+| **Haiku, esforço baixo** | **49,2%** | **91,5%** | 65,8% | **0,0007** | 1.084 | 86 |
+| Haiku, lote 16 | 49,2% | 89,7% | 65,8% | 0,0008 | 1.158 | 690 |
 
-O prompt de 25 mil tokens sai quase de graça porque fica em cache entre as chamadas. O custo é dominado pela **saída**, que no Sonnet custa 20 vezes mais por token. Por isso as alavancas que devem pesar são modelo e esforço, mais que o tamanho do lote.
+**Aplicação do critério:**
 
-*Resultados das demais combinações e da validação: pendente.*
+- **Piso de ruído:** 2 pontos, porque as duas rodadas do Sonnet deram 45,8% e 47,5%.
+- **Mínimos:** acurácia de 43,8% e ancoragem de 90,7%.
+- **Passam:** as quatro variantes do Haiku com lote 8.
+- **Não passam, pela ancoragem:** Sonnet com esforço baixo, Haiku com lote 16 e o próprio Sonnet B.
+- **Escolhida:** **Haiku 5.5 com esforço baixo**, a mais barata entre as que passam.
+
+**Observações:**
+
+1. **O gabarito tem um teto baixo.** Os dois modelos erram do mesmo jeito, com matrizes de confusão quase iguais: classificam como `ERRO_SISTEMA` boa parte do que a triadora rotulou DÚVIDA ou AJUSTE DB depois de investigar. A abertura descreve um erro; a investigação mostra que era dúvida ou ajuste de dado. Os ~50% medem o quanto o texto de abertura antecipa a classificação humana, não só o modelo. Para o artigo, isso vale como resultado: o tipo de pedido lido do texto e o tipo decidido pela área divergem em metade dos casos.
+2. **O cache pesa tanto quanto o modelo.** A rodada A do Sonnet pagou a gravação do prompt de 25 mil tokens; a B o encontrou em cache e custou 43% menos. Com o cache quente, a comparação justa é **US$ 0,0053–0,0063 (Sonnet) contra US$ 0,0007 (Haiku, esforço baixo)**, ou cerca de 8 vezes menos.
+3. **O que domina o custo é a saída.** O Haiku gera 2 a 3 vezes mais tokens de saída que o Sonnet, mas cada token custa 20 vezes menos. O esforço baixo corta 25% da saída do Haiku.
+4. **A ancoragem oscila 5 pontos entre duas rodadas do mesmo Sonnet.** Isso é mais que a tolerância de 3 pontos fixada antes. A tolerância fica como foi fixada, com a ressalva registrada.
+5. **A ação principal diverge mais no Haiku.** Ela coincide com a do Sonnet A em 66% dos casos, contra 86% do Sonnet B. Essa métrica não estava no critério, mas é o principal risco para as etapas seguintes (competência e quem resolve). Antes de trocar o modelo em produção, vale medir o efeito nelas.
+
+**Validação (22/12/2026, amostra separada de 120 casos).** As duas rodadas começaram com o cache frio, então os custos são comparáveis.
+
+| Combinação | Tipo correto | Ancoragem | = Sonnet | US$ por atendimento | Saída (tokens/atend.) |
+|---|---|---|---|---|---|
+| Sonnet padrão | 48,3% | 93,7% | 100% | 0,0102 | 556 |
+| Haiku 5.5, esforço baixo | 49,2% | 93,7% | 68,3% | 0,00084 | 1.012 |
+
+O Haiku com esforço baixo foi **aprovado**: tem acurácia acima do mínimo de 46,3% e ancoragem acima do mínimo de 90,7%, a **cerca de 1/12 do custo**. A divergência na ação principal se repetiu (68%, contra 66% na afinação), então ela é estável e não ruído.
+
+**Conclusão e próximo passo.** Para a extração, o critério prévio aprova trocar o Sonnet pelo Haiku 5.5 com esforço baixo:
+
+| Volume | Sonnet | Haiku, esforço baixo |
+|---|---|---|
+| 79 mil atendimentos (6 meses da PUC) | US$ 400–800 | **US$ 55–66** |
+
+Antes da troca em produção, falta medir o efeito da ação principal diferente nas etapas que a usam: competência, checagem e quem resolve. O critério olhou só a extração. A troca em si é pequena: `calibracao.json` com modelo, variante e lote já é lido pela extração. Falta só passar o esforço ao CLI.
 
 ## 10. O que generalizar para o framework
 
@@ -213,4 +246,4 @@ O prompt de 25 mil tokens sai quase de graça porque fica em cache entre as cham
   - Prompt do roteador enxugado e medido.
   - Publicação no servidor interno, com Neo4j compartilhado e token do LLM do time.
   - Estimativa de custo para a PUC inteira.
-  - Calibração do extrator iniciada.
+  - Calibração do extrator: afinação com 8 combinações; o escolhido pelo critério prévio é o Haiku 5.5 com esforço baixo, aprovado também na validação (cerca de 1/12 do custo do Sonnet). Falta medir o efeito em quem resolve.
