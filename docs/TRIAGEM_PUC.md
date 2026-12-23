@@ -254,6 +254,38 @@ O roteamento final oscilar 6 casos só por rodar o mesmo modelo de novo é, por 
 
 A saída ficou igual à do Sonnet padrão (539), e a qualidade ficou dentro do ruído das duas rodadas do Sonnet. O custo mais alto que o da rodada B vem do cache: mudar a configuração mudou o prefixo, e o prompt foi gravado de novo. Conclusão: nesta tarefa o Sonnet quase não raciocina. A saída é o próprio JSON da extração, e o que encarece é o preço por token do modelo, não o raciocínio. Desligar o raciocínio não substitui a troca de modelo.
 
+**Modelos de outro fornecedor (23/12/2026, amostra de afinação).** Mesma amostra, mesmo prompt, mesmo schema e mesmo critério, agora com modelos GPT. Não havia chave de API da OpenAI. As chamadas passaram pelo Codex CLI com uma assinatura ChatGPT (plano Team), isolado como o CLI do Claude: sem hooks, sem MCP, sem shell, sessão efêmera, sandbox só de leitura numa pasta vazia, prompt de sistema no lugar das instruções do modelo e saída por schema estrito. O schema da extração já era estrito (todos os campos obrigatórios, sem propriedades extras), então não mudou. A assinatura não informa custo; o valor abaixo aplica aos tokens de cada chamada a tarifa oficial da API (contexto curto, processamento padrão).
+
+Os detalhes de operação também viraram resultado:
+
+- o servidor recusa modelos novos para clientes antigos do Codex;
+- a família GPT-5 original foi desligada em 11/12/2026;
+- o Codex soma umas 6 mil tokens de instruções próprias a cada chamada, então chamar a API direto sairia uns 20% mais barato.
+
+| Combinação | Tipo correto | Ancoragem | = Sonnet A | US$ por atendimento | Saída (tokens/atend.) |
+|---|---|---|---|---|---|
+| gpt-6-luna, esforço baixo | 46,7% | 89,8% | 50,8% | 0,00040 | 221 |
+| gpt-6-luna, esforço baixo, "conter" | 50,8% | 90,2% | 49,2% | 0,00035 | 213 |
+| gpt-6-luna, esforço baixo, "central" | 50,0% | 87,0% | 50,8% | 0,00040 | 215 |
+| gpt-6-luna, esforço médio | 49,2% | 83,7% | 52,5% | 0,00044 | 223 |
+| gpt-5.6-luna, esforço baixo | 53,3% | 76,4% | 51,7% | 0,00107 | 255 |
+| gpt-6.1-terra, esforço baixo | 45,8% | 74,4% | 61,7% | 0,00341 | 206 |
+| gpt-6.2-sol, esforço baixo | 45,8% | 85,6% | 78,3% | 0,00830 | 306 |
+| gpt-6.2-sol, esforço médio | 45,8% | 85,6% | 75,0% | 0,00827 | 346 |
+| gpt-6.1-sol, esforço baixo | 47,5% | 86,0% | 73,3% | 0,00903 | 213 |
+| gpt-6-sol, esforço baixo | 51,7% | 78,9% | 61,7% | 0,00541 | 213 |
+| gpt-5.6-terra, esforço baixo | 51,7% | 79,5% | 61,7% | 0,00801 | 294 |
+| gpt-5.6-sol, esforço baixo | 53,3% | 86,0% | 65,0% | 0,01996 | 293 |
+
+Leitura:
+
+- **Nenhuma combinação GPT passa no critério.** Todas atingem a acurácia mínima, mas nenhuma chega à ancoragem mínima de 90,7%. A mais próxima é o gpt-6-luna com a variante "conter" (90,2%).
+- **Por que ancoram menos:** não é erro de formato. São ações novas propostas pelo modelo. Entre as ações pedidas, o Sonnet propôs 8 novas em 126 e o Haiku com esforço baixo, 11 em 129. Os GPT propuseram de 13 (gpt-6-luna) a 32 (gpt-6.1-terra). Eles encaixam menos o pedido no catálogo existente.
+- **Ação principal:** o gpt-6-luna coincide com o Sonnet em só metade dos casos, contra dois terços no Haiku. No Haiku, essa divergência já custava cerca de 2 pontos em quem resolve.
+- **Modelos mais antigos acertam mais o tipo** (51% a 53%), mas ancoram menos e custam de 8 a 28 vezes o Haiku com esforço baixo.
+- **No GPT, o custo é dominado pela entrada,** porque a saída é curta (cerca de 220 tokens por atendimento, contra 1.084 do Haiku). Nos modelos Claude, a saída domina.
+- **Economia possível:** o gpt-6-luna custaria cerca de metade do Haiku com esforço baixo. Nos 79 mil atendimentos de 6 meses, isso daria uns US$ 25 a 35 contra US$ 55 a 66. São uns US$ 30 de diferença no total, com qualidade abaixo do critério, divergência maior na ação principal e um segundo fornecedor para contratar. Pelo critério e pelo custo absoluto, a escolha continua sendo o Haiku 5.5 com esforço baixo.
+
 ## 10. O que generalizar para o framework
 
 - **Estado de pipeline e ingestão incremental:** feito (seção 3).
@@ -281,4 +313,4 @@ A saída ficou igual à do Sonnet padrão (539), e a qualidade ficou dentro do r
 - **2026-12-23**
   - Efeito da leitura do Haiku nas etapas seguintes. No roteamento final, a diferença fica dentro do ruído, que o próprio Sonnet mostra ao oscilar 6 casos em 256. Em quem resolve, a perda é de cerca de 2 pontos. Falta o grafo construído com o Haiku.
   - Sonnet "sem thinking": o CLI não desliga o raciocínio adaptativo, e a saída ficou igual. O custo é preço por token, não raciocínio.
-  - Régua preparada para modelos de outro fornecedor (GPT, via Codex CLI isolado: sem hooks, sem MCP, sem shell, efêmero), na mesma amostra e com o mesmo critério.
+  - Doze combinações GPT na mesma régua, via Codex CLI isolado. Nenhuma passa na ancoragem; a mais próxima é o gpt-6-luna com a variante "conter" (90,2% contra o mínimo de 90,7%), a cerca de metade do custo do Haiku. O Haiku 5.5 com esforço baixo continua sendo o escolhido.
