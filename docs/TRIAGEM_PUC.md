@@ -221,7 +221,30 @@ O Haiku com esforço baixo foi **aprovado**: tem acurácia acima do mínimo de 4
 |---|---|---|
 | 79 mil atendimentos (6 meses da PUC) | US$ 400–800 | **US$ 55–66** |
 
-Antes da troca em produção, falta medir o efeito da ação principal diferente nas etapas que a usam: competência, checagem e quem resolve. O critério olhou só a extração. A troca em si é pequena: `calibracao.json` com modelo, variante e lote já é lido pela extração. Falta só passar o esforço ao CLI.
+Antes da troca em produção, faltava medir o efeito da ação principal diferente nas etapas que a usam: competência, checagem e quem resolve. O critério olhou só a extração.
+
+**Efeito nas etapas seguintes (23/12/2026).** O grafo e as rotas do LLM ficam fixos, e muda só a leitura da abertura. Duas medições:
+
+- **Quem resolve:** os 150 concluídos mais recentes, no modo temporal.
+- **Roteamento final:** os 256 casos das duas áreas.
+
+A segunda rodada do Sonnet dá o piso de ruído.
+
+| Leitura da abertura | Pessoa certa (150) | Quem resolveu estava no grupo | Roteamento final (256) | US$ por leitura |
+|---|---|---|---|---|
+| Sonnet, rodada A | 56 (37%) | 97/121 (80%) | 242 | (cache) |
+| Sonnet, rodada B | 57 (38%) | 95/120 (79%) | 236 | 0,0090 |
+| Haiku 5.5, esforço baixo | 53 (35%) | 96/121 (79%) | 236 | 0,00064 |
+
+Leitura dos números:
+
+- **Roteamento final:** a diferença do Haiku é **ruído**, porque o próprio Sonnet oscilou 6 casos entre duas rodadas.
+- **Grupo de retirada:** igual nos três.
+- **Pessoa certa:** o Haiku fica 3 a 4 casos abaixo (cerca de 2 pontos), e o Sonnet variou só 1 caso entre as rodadas. É uma perda pequena, mas aparentemente real.
+
+O roteamento final oscilar 6 casos só por rodar o mesmo modelo de novo é, por si, um resultado: a checagem posterior ao LLM é sensível à leitura. Medições com diferença menor que isso não distinguem configurações.
+
+**Ainda não medido:** o grafo construído a partir de extrações do Haiku. A evidência de quem efetiva vem da conclusão, e esta medição manteve o grafo construído com Sonnet.
 
 ## 10. O que generalizar para o framework
 
@@ -246,4 +269,6 @@ Antes da troca em produção, falta medir o efeito da ação principal diferente
   - Prompt do roteador enxugado e medido.
   - Publicação no servidor interno, com Neo4j compartilhado e token do LLM do time.
   - Estimativa de custo para a PUC inteira.
-  - Calibração do extrator: afinação com 8 combinações; o escolhido pelo critério prévio é o Haiku 5.5 com esforço baixo, aprovado também na validação (cerca de 1/12 do custo do Sonnet). Falta medir o efeito em quem resolve.
+  - Calibração do extrator: afinação com 8 combinações; o escolhido pelo critério prévio é o Haiku 5.5 com esforço baixo, aprovado também na validação (cerca de 1/12 do custo do Sonnet).
+- **2026-12-23**
+  - Efeito da leitura do Haiku nas etapas seguintes. No roteamento final, a diferença fica dentro do ruído, que o próprio Sonnet mostra ao oscilar 6 casos em 256. Em quem resolve, a perda é de cerca de 2 pontos. Falta o grafo construído com o Haiku.
