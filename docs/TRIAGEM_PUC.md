@@ -422,6 +422,31 @@ Os três sinais são complementares e dispensam modelo. "Quem resolveu" sozinho 
 
 **Encaminhamento:** medir antes de construir. Primeiro a taxa de duplicata real (uma amostra das ações criadas pela curadoria nova, com um humano dizendo se já existia equivalente): se for baixa, o crescimento é lacuna e o pipeline não se paga. Depois o relatório de candidatos e de heterogeneidade das ações genéricas em modo sombra, sem aplicar nada; aplicação automática só no nível mais alto de evidência; separação de ação genérica sempre com humano. A régua da 10.6 é a medida do efeito.
 
+### 10.8 O que acontece ao importar histórico (24/12/2026)
+
+Com o extrator barato aprovado (seção 9) e a curadoria nova (10.4), o histórico da área piloto que já estava coletado foi extraído em fatias, da mais recente para a mais antiga, com curadoria entre elas. Primeira fatia: os 2.158 atendimentos concluídos de janeiro de 2025 a junho de 2026.
+
+| Medida | Resultado |
+|---|---|
+| Custo da leitura | US$ 1,71 (US$ 0,0008 por atendimento) |
+| Ações pedidas ancoradas direto no catálogo | 92% |
+| Rótulos novos para a curadoria | 173 (8 a cada 100 atendimentos) |
+| Decisão da curadoria | 5 alias, 106 ações novas (de 145 rótulos), 23 para revisar, nenhum descarte; US$ 1,41 |
+| Ações novas com um único atendimento de apoio | 84 de 106 |
+| Objetos das ações novas que o catálogo não tinha | 46 de 79 |
+
+- **O catálogo cresceu quase 50% numa rodada** (de 217 para 323 ações). O crescimento parece legítimo: os temas são de um período que a base nunca tinha visto, nenhuma ação nova tem nome próximo de uma existente, nenhum par de novas se parece entre si, e todas nasceram com o seu "o que não é". Mas ninguém as conferiu, e a maior parte tem um caso só.
+- **O tema se organizou sozinho pelo objeto.** As ações novas de uma mesma obrigação fiscal caíram todas sob o mesmo objeto, e a taxonomia encaixou 39 objetos novos nos assuntos existentes e abriu dois assuntos novos.
+- **O prompt da leitura carrega o catálogo inteiro**, e ficou 50% maior. A segunda fatia, lida com ele, andou a menos da metade do ritmo da primeira.
+
+**Mais histórico não melhora a indicação de quem resolve.** Pela régua da seção 10.6, nos 477 atendimentos abertos nos últimos quatro meses, usar só a evidência dos seis meses anteriores ou todo o histórico dá 54,1% contra 55,3% de pessoa certa (24 contra 18 casos, sem significância). Na triagem completa, com o grafo duas vezes e meia maior, os 150 atendimentos mais recentes dão 55 acertos de pessoa (eram 56) e 98 de 121 no grupo de retirada (eram 97). Quem resolve muda com o tempo, e o recente basta. O histórico serve ao catálogo. Consequência para o custo de abrir uma área nova: uns seis meses de histórico são suficientes para a indicação.
+
+**A cascata da triagem já é o melhor agrupamento medido.** Na mesma régua, assunto × unidade de quem pede → assunto × tipo → assunto → unidade acerta mais que a ação, que o objeto e que qualquer combinação com a ação ou o objeto na frente. A sugestão da seção 10.6 de descer da ação para o tema vale contra a ação sozinha, não contra a cascata em uso.
+
+**Custo para a organização inteira, com o extrator novo.** Pela numeração, que é sequencial, são 12 a 13 mil atendimentos por mês. A US$ 0,001 de leitura e US$ 0,0005 de curadoria por atendimento, mais US$ 2 a 3 fixos por área (cerca de 70 áreas): os últimos seis meses saem por cerca de US$ 300, contra US$ 1.100 da estimativa da seção 8; tudo desde 2022 (687 mil), por cerca de US$ 1.200. Três condições: acesso de leitura às outras áreas; catálogo por área no prompt (com o catálogo inteiro o custo por atendimento cresce com o número de áreas); e, no volume inteiro, processamento em lote pela API em vez da assinatura.
+
+**A revisão pela equipe virou parte do sistema.** As perguntas sem gabarito (o que o curador mandou revisar, as ações que promoveu, os pedidos presos em ação genérica) aparecem numa tela para quem conhece a área. As respostas ficam num registro só de acréscimos, entram por cima da curadoria em toda leitura, podem ser desfeitas, e o "não é esta" vira decisão negativa permanente. É o gabarito humano pequeno da seção 10.6 sendo construído no uso.
+
 ## 11. O que generalizar para o framework
 
 - **Estado de pipeline e ingestão incremental:** feito (seção 3).
@@ -451,6 +476,11 @@ Os três sinais são complementares e dispensam modelo. "Quem resolveu" sozinho 
   - Publicação no servidor interno, com Neo4j compartilhado e token do LLM do time.
   - Estimativa de custo para a PUC inteira.
   - Calibração do extrator: afinação com 8 combinações; o escolhido pelo critério prévio é o Haiku 5.5 com esforço baixo, aprovado também na validação (cerca de 1/12 do custo do Sonnet).
+- **2026-12-24**
+  - Extração do histórico da área piloto em fatias, com o extrator barato. Primeira fatia: 2.158 atendimentos por US$ 1,71; a curadoria criou 106 ações novas, 84 com um caso só.
+  - Régua de quem resolveu levada para o repositório da instância. Mais histórico não melhora a indicação; a cascata da triagem já é o melhor agrupamento medido.
+  - Tela de revisão do catálogo pela equipe, com as respostas valendo por cima da curadoria.
+  - Custo para a organização inteira refeito: cerca de US$ 300 para seis meses de todas as áreas.
 - **2026-12-23**
   - Efeito da leitura do Haiku nas etapas seguintes. No roteamento final, a diferença fica dentro do ruído, que o próprio Sonnet mostra ao oscilar 6 casos em 256. Em quem resolve, a perda é de cerca de 2 pontos. Falta o grafo construído com o Haiku.
   - Sonnet "sem thinking": o CLI não desliga o raciocínio adaptativo, e a saída ficou igual. O custo é preço por token, não raciocínio.
