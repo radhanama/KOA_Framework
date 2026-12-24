@@ -456,6 +456,8 @@ O histórico inteiro da área (4.578 atendimentos de cinco anos) custou US$ 3,78
 
 **A revisão pela equipe virou parte do sistema.** As perguntas sem gabarito (o que o curador mandou revisar, as ações que promoveu, os pedidos presos em ação genérica) aparecem numa tela para quem conhece a área. As respostas ficam num registro só de acréscimos, entram por cima da curadoria em toda leitura, podem ser desfeitas, e o "não é esta" vira decisão negativa permanente. É o gabarito humano pequeno da seção 10.6 sendo construído no uso.
 
+**Cada pergunta vai para quem trabalha com ela.** Uma fila única de 401 perguntas não tem dono. O dado estruturado já diz quem concluiu cada atendimento, então a pergunta herda os responsáveis dos atendimentos de onde saiu: quem os concluiu e continua ativo, pelo mesmo critério de atividade da triagem. Para o item que só tem histórico antigo, vale quem mais conclui hoje o assunto dele. Isso cobre 385 das 401 perguntas (370 pela conclusão, 15 pelo assunto), distribuídas por 14 pessoas de forma muito desigual (de 1 a 138): a revisão pesa em quem mais resolve, que é também quem mais sabe. A tela filtra por pessoa e o endereço leva o filtro, para cada um receber o link do que é seu; é filtro, não trava. Nenhum LLM entra nessa atribuição.
+
 ### 10.9 A regra candidata do prompt: testada e descartada (24/12/2026)
 
 A regra parecia segura pelos números da seção anterior. O que a derrubou foi olhar de onde vinham os "dois ou mais": das 83 ações promovidas com dois atendimentos ou mais, 40 tinham um só quando entraram no prompt, e chegaram a dois porque a leitura seguinte as escolheu direto no catálogo (139 escolhas). Com a regra, elas não estariam lá para serem escolhidas. A contagem que justificava a regra era produto do mecanismo que a regra desligaria.
@@ -516,6 +518,7 @@ O prompt segue com todas as ações promovidas que têm limite declarado. O cres
   - Tela de revisão do catálogo pela equipe, com as respostas valendo por cima da curadoria.
   - Custo para a organização inteira refeito: cerca de US$ 300 para seis meses de todas as áreas.
   - Regra candidata do prompt (só ação nova com dois atendimentos) testada por releitura de 217 atendimentos e descartada: os pedidos das ações tiradas caem em ações genéricas em vez de irem à curadoria, e a economia é de 9%.
+  - Revisão do catálogo distribuída por pessoa: cada pergunta vai para quem concluiu os atendimentos de onde ela saiu.
 - **2026-12-23**
   - Efeito da leitura do Haiku nas etapas seguintes. No roteamento final, a diferença fica dentro do ruído, que o próprio Sonnet mostra ao oscilar 6 casos em 256. Em quem resolve, a perda é de cerca de 2 pontos. Falta o grafo construído com o Haiku.
   - Sonnet "sem thinking": o CLI não desliga o raciocínio adaptativo, e a saída ficou igual. O custo é preço por token, não raciocínio.
