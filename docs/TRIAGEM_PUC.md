@@ -533,6 +533,22 @@ O protocolo ganhou um terceiro adendo: o teste que decide usa só itens que ning
 A lição desta rodada é sobre quem orquestra: separar amostras protege contra o agente que escolhe o melhor de vários, mas não protege contra o orquestrador que escreve o critério depois de ver parte do dado. O revisor independente foi o único controle que pegou isso, nas duas vezes.
 
 
+**Terceira rodada: a primeira melhora confirmada.** Com o protocolo corrigido, o plano da etapa fixou, antes de qualquer item novo ser lido, a métrica (a pessoa indicada em primeiro, onde o sistema vence o trivial), o critério (p < 0,05 na afinação e na validação, cada amostra sozinha) e o tamanho das amostras pelo poder. O período pedido dava poder de 0,40; o agente estendeu a população para um ano e declarou o desvio no plano, antes de rodar. Foram 723 atendimentos na afinação e 733 na validação, que o ciclo nunca tinha usado; a exploração ficou restrita às amostras já vistas.
+
+| Regra, sem LLM | Afinação (só a cascata acerta × só a regra) | Validação |
+|---|---|---|
+| A abertura cita, no começo, o primeiro nome de alguém ativo na fila: essa pessoa é a indicada | 7 × 24 (p = 0,003) | 4 × 22 (p = 0,0005) |
+| A maioria dos atendimentos de abertura parecida foi resolvida na própria triagem: indica quem faz a triagem | 12 × 39 (p = 0,0002) | 12 × 31 (p = 0,005) |
+
+As duas vieram de achados do revisor na rodada anterior, não de uma busca: o nome na abertura era o atalho que explicava parte do ganho do candidato reprovado, e os atendimentos resolvidos na triagem eram o estrato em que a régua do grupo falhava.
+
+O revisor tentou derrubar as duas e não conseguiu, mas separou os casos. A regra do nome é estável nos dois semestres e nos dois estratos, e sobrevive sem as saudações a quem faz a triagem; entrou no sistema. A outra passou pelo critério, mas o efeito de hoje é cerca da metade do validado: a fatia de atendimentos resolvidos sem encaminhar caiu de 63% para 32% ao longo do período, e o ganho caiu junto; "quem faz a triagem" foi uma pessoa só, e nos meses em que outra cobriu a regra acertou 37% em vez de 70%. Ficou de fora até a equipe declarar quem faz a triagem. Passar no teste não bastou para aplicar: a validação responde "o efeito existiu no período", e a pergunta de quem opera é "o efeito existe hoje".
+
+Antes do commit, a regra implementada no código foi comparada item a item com a forma medida pelo harness: zero diferenças em 1.456 atendimentos. As guardas que os dados nunca exercitaram (decisão da equipe, removidos, homônimos) ganharam teste unitário cada uma.
+
+**Balanço das três rodadas.** Cerca de US$ 25 de chamadas de LLM a preço de tabela, mais o uso dos agentes. Duas mudanças de comportamento: uma regra de operação e uma melhora confirmada (pessoa certa de 46,7% para 49,1% na validação; 51,4% com a segunda regra, se entrar). Nenhuma troca de modelo aplicada: onde havia régua, o modelo barato igualava ou tinha um viés identificável; onde não havia, a rodada serviu para mostrar que não havia. O que mais rendeu não foi testar modelos, foi descobrir o que as réguas mediam: três delas não venciam uma resposta fixa, e cinco números que vinham sendo citados deixaram de valer.
+
+
 ## 11. O que generalizar para o framework
 
 - **Estado de pipeline e ingestão incremental:** feito (seção 3).
@@ -570,6 +586,7 @@ A lição desta rodada é sobre quem orquestra: separar amostras protege contra 
   - Regra candidata do prompt (só ação nova com dois atendimentos) testada por releitura de 217 atendimentos e descartada: os pedidos das ações tiradas caem em ações genéricas em vez de irem à curadoria, e a economia é de 9%.
   - Revisão do catálogo distribuída por pessoa: cada pergunta vai para quem concluiu os atendimentos de onde ela saiu.
   - Ciclo de testes com um agente por etapa, protocolo comum, validação separada e revisor independente: nenhuma troca aplicada; a validação derrubou um ganho de p = 0,039, três réguas ficaram perto do trivial e o revisor corrigiu a leitura que o orquestrador fez dos resultados.
+  - Segunda e terceira rodadas: um candidato anunciado como melhora foi rebaixado a "plausível, não confirmado" (critério escrito depois de ver parte do dado); com o critério fixado antes e amostras de 720 itens, duas regras sem LLM passaram, e uma entrou no sistema.
 - **2026-12-23**
   - Efeito da leitura do Haiku nas etapas seguintes. No roteamento final, a diferença fica dentro do ruído, que o próprio Sonnet mostra ao oscilar 6 casos em 256. Em quem resolve, a perda é de cerca de 2 pontos. Falta o grafo construído com o Haiku.
   - Sonnet "sem thinking": o CLI não desliga o raciocínio adaptativo, e a saída ficou igual. O custo é preço por token, não raciocínio.
