@@ -374,6 +374,54 @@ Mesmos 63 rótulos, partindo do mesmo estado.
 
 Limites declarados: não há gabarito humano (a referência é a auditoria, também de LLM); a curadoria nova promove mais e agrupa menos, então o catálogo cresce mais rápido (10% numa rodada), e o contrapeso — a consolidação de competências, que funde e delimita — ainda é manual; a amostra de validação da extração é de 2024 e 2025 e quase não exercita as ações promovidas a partir de 2026, então o ganho do catálogo vivo na leitura ainda não foi medido.
 
+### 10.6 Como avaliar: o gabarito que não existe
+
+Tudo o que as seções 10.1 a 10.5 dizem sobre a qualidade da curadoria usa referências fracas, e convém dizer quais: os "alias decididos" são decisões do próprio curador (medir contra eles é medir quem o imita); a auditoria é a leitura de outro LLM (o protocolo da seção 9 proíbe LLM como juiz); a concordância entre rodadas mede estabilidade, não acerto. Para sinônimos e curadoria não há gabarito humano.
+
+O dado tem, porém, uma verdade humana que não depende de opinião: **quem de fato resolveu cada atendimento**. Régua construída sobre ela, sem LLM: para cada atendimento concluído e acionável, prever a pessoa a partir só dos atendimentos concluídos antes da abertura dele, agrupando pela ação pedida principal depois de aplicar o mapeamento rótulo → ação em avaliação. Comparação caso a caso, na mesma amostra, com teste do sinal. É um substituto da triagem completa (sem peso por data, sem decisões da equipe, sem a cascata inteira) e serve para comparar mapeamentos entre si.
+
+| Agrupamento | Pessoa certa na primeira indicação (1.142 atendimentos) |
+|---|---|
+| Sem curadoria (cada rótulo é uma ação) | 38,4% |
+| Ação, com a curadoria | 47,5% |
+| Só o tema (objeto) | 48,6% |
+| Ação e, sem histórico, o tema | 48,9% |
+
+- **A curadoria vale:** em 123 atendimentos só a versão com curadoria acerta, em 20 só a sem (p < 0,001).
+- **Descer para o tema quando a ação não tem histórico melhora:** 32 contra 15 (p = 0,02). É o *shrinkage* da seção 10.3 medido aqui, e é o que permite ao catálogo crescer sem perder resposta: a ação nova, sem histórico, cai no tema.
+- **O tema sozinho prevê tão bem quanto a ação** (68 contra 55, p = 0,28). Nesta base, a granularidade fina da ação não compra previsão de pessoa.
+- **A régua não enxerga a mudança da seção 10.5:** entre a curadoria antiga e a nova a previsão muda em 3 atendimentos de 1.142. As decisões novas tocam o que foi feito e o que cabe a outra área, não o pedido principal. Não há, portanto, medição independente de que a curadoria nova é melhor que a antiga; os indícios da 10.5 são contra referência de LLM.
+
+Três réguas, cada uma para o que a outra não vê: (1) efeito em quem resolveu, para mudanças que tocam muitos atendimentos, e que fica mais sensível com mais histórico extraído; (2) efeito em para onde o atendimento foi (transferências e recusas reais), para o que cabe a outra área; (3) um gabarito humano pequeno de pares "é a mesma ação?", feito pela equipe, que é a única medida direta de fusão correta.
+
+### 10.7 Consolidação periódica: a proposta e o que a literatura pede
+
+Proposta: um segundo pipeline, periódico e fora da linha, que percorre o catálogo e junta o que entrou separado. A curadoria da seção 10.4 decide rótulo a rótulo e funde pouco; a consolidação seria a que funde, com mais contexto.
+
+**Quem gera bons candidatos**, medido contra os 472 alias decididos (com a ressalva da 10.6: o curador antigo decidia olhando o objeto, o que favorece esse sinal):
+
+| Sinal | Ação certa entre as 10 primeiras | Ação certa na lista | Tamanho mediano da lista |
+|---|---|---|---|
+| As mais frequentes | 9% | – | 213 |
+| Mesmas palavras | 66% | 79% | 28 |
+| Mesmo objeto | 70% | 70% | 5 |
+| Ações de quem resolveu o atendimento | 28% | 65% | 48 |
+| Os três | 84% | 99% | 73 |
+
+Os três sinais são complementares e dispensam modelo. "Quem resolveu" sozinho ordena mal (uma pessoa efetiva dezenas de ações) e, entre as ações do catálogo, perfis de efetivador parecidos aparecem em 511 pares, contra 267 com o mesmo objeto e 2 com os três sinais (ambos vizinhos legítimos). No catálogo já consolidado quase não há o que fundir; o trabalho de maior valor é redistribuir os 115 alias presos nas 19 ações genéricas.
+
+**O que a literatura acrescenta** (pesquisa com verificação por busca; parte lida na íntegra, parte por resumo):
+
+- O desenho em duas velocidades é o padrão em resolução de entidades incremental (Gruenheid, Dong e Srivastava, PVLDB 2014), em plataformas de grafo de conhecimento (Ilyas et al., *Saga*, SIGMOD 2022) e em memória de agentes (Park et al., *Generative Agents*, UIST 2023).
+- **Só fundir é o pior caso.** O incremental que só funde é "the worst incremental approach in terms of quality" (Gruenheid et al.); a rodada precisa também separar e mover. O algoritmo que gerou a ontologia de referência alterna separar e fundir até não haver mudança (Osborne e Motta, ISWC 2015).
+- **Comportamento é bloco e veto, não prova.** O trabalho clássico de sinonímia por contexto só compara termos com 25 ou mais ocorrências (Yates e Etzioni, JAIR 2009), e a evidência relacional piora quando a vizinhança é grande (Bhattacharya e Getoor, TKDD 2007). O análogo mais direto de "quem efetiva" vem da mineração de processos: rótulos de atividade são o mesmo se têm o mesmo contexto de fluxo e de quem executa (Sadeghianasl et al., CoopIS 2019). Com uma ocorrência por rótulo, serve para montar o bloco e para vetar.
+- **Não fechar por cadeia.** Um comparador com F1 de 81,5 por pares cai a precisão 0,02 quando se contam os pares implicados por transitividade (de Meer Pardo et al., *TransClean*, 2025).
+- **Decisões negativas persistentes** ("A não é B") e correções humanas como entrada da rodada seguinte, ou as rodadas se desfazem (Whang et al., VLDB Journal 2009; *Saga*).
+- **Consolidar pode piorar.** Há tabela publicada em que a atualização fora da linha derruba a acurácia de 67,8 para 65,4 (Fang et al., *LightMem*). A Gene Ontology deixou de fundir termos em 2022: torna obsoleto com ponteiro de substituição.
+- **Avaliar sem gabarito grande:** sortear um item e pedir ao anotador que conserte o grupo inteiro dele (Binette et al., 2024); a distância em fusões e separações entre duas rodadas (Menestrina et al., PVLDB 2010) mede a oscilação.
+
+**Encaminhamento:** medir antes de construir. Primeiro a taxa de duplicata real (uma amostra das ações criadas pela curadoria nova, com um humano dizendo se já existia equivalente): se for baixa, o crescimento é lacuna e o pipeline não se paga. Depois o relatório de candidatos e de heterogeneidade das ações genéricas em modo sombra, sem aplicar nada; aplicação automática só no nível mais alto de evidência; separação de ação genérica sempre com humano. A régua da 10.6 é a medida do efeito.
+
 ## 11. O que generalizar para o framework
 
 - **Estado de pipeline e ingestão incremental:** feito (seção 3).
@@ -386,6 +434,7 @@ Limites declarados: não há gabarito humano (a referência é a auditoria, tamb
 - **Curadoria de conhecimento não mapeado como etapa do framework** (seção 10): decisão posterior à leitura e por bloco, quatro saídas (alias, novo, revisar, descartar), entrada com definições e limites, travas de aplicação fora do prompt, registro só de acréscimos e medição de estabilidade por repetição.
 - **Proveniência na ancoragem:** distinguir o que a leitura ancorou do que foi resolvido depois (alias, forma normalizada), guardando o rótulo original e um desconto.
 - **Medir antes de adotar embedding:** recuperação, falsos amigos, limiar dentro e fora da amostra, agrupamento, tema e custo. Neste caso a memória de sinônimos rendeu mais que o modelo.
+- **Régua extrínseca para o vocabulário** (seção 10.6): avaliar um mapeamento rótulo → conceito pelo efeito numa variável que o dado já traz e que não depende de opinião (aqui, quem resolveu), em teste temporal e pareado. Declarar o que a régua não enxerga.
 
 ## 12. Diário
 
@@ -408,4 +457,5 @@ Limites declarados: não há gabarito humano (a referência é a auditoria, tamb
   - Doze combinações GPT na mesma régua, via Codex CLI isolado. Nenhuma passa na ancoragem; a mais próxima é o gpt-6-luna com a variante "conter" (90,2% contra o mínimo de 90,7%), a cerca de metade do custo do Haiku. O Haiku 5.5 com esforço baixo continua sendo o escolhido.
   - Afinação de prompt para os baratos: a variante "ancorar" leva o Haiku low a 97,5% de ancoragem na validação (acima do Sonnet) pelo mesmo custo, e vira o escolhido. O gpt-6-luna com "ancorar" passa na afinação por 0,2 ponto e cai na validação: overfitting de prompt, pego pelo protocolo.
   - Ações fora do catálogo consolidadas como candidatas à curadoria, ranqueadas pela concordância entre famílias de modelo.
+  - Régua sem LLM para a curadoria (quem resolveu, temporal e pareada): a curadoria vale 9 pontos, descer para o tema quando a ação não tem histórico melhora, e a régua não distingue a curadoria nova da antiga. Pesquisa de literatura sobre consolidação periódica do catálogo: medir a taxa de duplicata real antes de construir.
   - Catálogo vivo (seção 10): revisão do fluxo de acrescidos, auditoria das decisões, experimento de embedding e pesquisa de literatura em paralelo. Curadoria reescrita (uma ocorrência basta, quatro decisões, definições na entrada, descarte só do vago, travas no código, registro das decisões) e aplicada pelo consenso de duas rodadas. Embedding medido e deixado de fora: a memória de sinônimos rende mais que o modelo.
