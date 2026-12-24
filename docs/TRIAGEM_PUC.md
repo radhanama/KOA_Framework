@@ -480,7 +480,7 @@ A regra parecia segura pelos números da seção anterior. O que a derrubou foi 
 
 O prompt segue com todas as ações promovidas que têm limite declarado. O crescimento do catálogo fica por conta da revisão da equipe, que funde duplicatas, e do catálogo por área no prompt, que já era condição para abrir outras áreas.
 
-**Duas lições de método.** Um número que resume o uso de um mecanismo ("as que se repetem concentram 74% do uso") não diz o que acontece sem ele; o contrafactual tem de ser relido, e a importação em fatias dá esse estado anterior de graça. E os braços de um experimento precisam de arquivos próprios: as duas primeiras releituras rodaram em paralelo e gravavam o prompt no mesmo arquivo de trabalho, de modo que o controle leu com o prompt do outro braço. O tamanho do arquivo denunciou; o controle foi refeito isolado.
+**Duas lições de método.** Um número que resume o uso de um mecanismo ("as que se repetem concentram 74% do uso") não diz o que acontece sem ele; o contrafactual tem de ser relido, e a importação em fatias dá esse estado anterior de graça. E os braços de um experimento precisam de arquivos próprios: as duas primeiras releituras rodaram em paralelo e gravavam o prompt no mesmo arquivo de trabalho, de modo que o controle leu com o prompt do outro braço. O tamanho do arquivo denunciou; o controle foi refeito isolado. O defeito não era só do experimento: duas triagens simultâneas regravavam o mesmo arquivo de prompt. O arquivo passou a levar o hash do conteúdo no nome, com gravação atômica.
 
 
 ## 11. O que generalizar para o framework
