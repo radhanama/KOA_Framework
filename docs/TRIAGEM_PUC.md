@@ -300,7 +300,81 @@ Leitura:
 
 **As ações "novas" como matéria-prima do catálogo (23/12/2026).** A ancoragem mede o encaixe no catálogo atual, e parte do que ela pune não é erro do modelo: é lacuna do catálogo. Consolidando as ações fora do catálogo de todas as rodadas de calibração (175 rótulos distintos): 2 foram propostas pelas três famílias de modelo (Sonnet, Haiku e GPT) de forma independente — lacunas quase certas —, 20 por duas famílias, e 12 vieram só dos modelos baratos, sem nada parecido na fila oficial de curadoria (774 rótulos de produção, do Sonnet). Ou seja, modelos diferentes tropeçam em lacunas diferentes, e um modelo barato que "inventa mais" também **encontra mais**: a concordância entre famílias vira um ranqueador de candidatas que o fluxo de curadoria existente (alias / promover / descartar) consome. O custo marginal é zero, porque as extrações já foram pagas pela calibração.
 
-## 10. O que generalizar para o framework
+## 10. Catálogo vivo: sinônimos, temas e a curadoria (23/12/2026)
+
+Pergunta que abriu esta parte: o catálogo de ações deve crescer sempre que um atendimento traz algo novo; como fazer isso sem que a mesma coisa entre com vários nomes, e como manter as ações agrupadas por tema? Cinco frentes em paralelo: revisão do código do fluxo de acrescidos, auditoria das decisões da curadoria, experimento de embedding, e duas pesquisas de literatura (mais uma sobre como a ontologia de referência da dissertação foi construída).
+
+### 10.1 O que foi medido
+
+**A base usa uma fração do histórico que já está coletado.** Da área piloto há 10.278 atendimentos em disco (2022 a 2026), e 1.335 extraídos, quase todos do segundo semestre de 2026. A amostra da calibração (seção 9) é de 2024 e 2025: só 11 dos 240 casos estavam na base. As "lacunas" vistas na calibração são, em boa parte, temas que a janela extraída nunca viu. É também a melhor estimativa do que acontece ao importar histórico: cerca de 5% dos atendimentos trazem uma ação que o catálogo não tem.
+
+**O rótulo livre não se repete, nem dentro do mesmo modelo.** Dos 500 rótulos acrescidos vigentes, 474 (95%) aparecem em um único atendimento. Duas rodadas idênticas do mesmo modelo, nos mesmos 120 atendimentos: em 9 as duas criaram rótulo novo, e só em 3 o rótulo saiu igual; em outros 12, só uma das rodadas achou que era novo. Dos 433 alias decididos com a regra "duas ou mais ocorrências", 407 vinham de um atendimento só; em 224 deles as "duas ocorrências" eram o pedido e a solução do mesmo atendimento. O critério "ação que se repete" nunca foi medido de fato.
+
+**Os dois problemas são um só.** Quando um rótulo específico vira alias de uma ação genérica ("corrigir dados no sistema"), o módulo que estava no nome do rótulo se perde. As 19 ações sem módulo recebiam 115 dos 503 alias. Na área piloto, os 86 atendimentos cuja ação principal é uma das quatro maiores caem todos no assunto "Geral": 58% de tudo o que está em "Geral". Fundir mal é o que desfaz o tema.
+
+**A fila de uma ocorrência é de outra natureza.** Nos alias antigos, 63% das ocorrências são o pedido do solicitante. Na fila aberta ao baixar o mínimo para uma ocorrência, só 10%: 59% são o que foi feito para resolver e 29% o que cabe a outra área. A auditoria (leitura de cada decisão contra o texto do atendimento e a definição da ação; julgamento de LLM, não gabarito humano) classificou como corretas 62% das decisões dessa fila, contra 86% numa amostra das antigas. Só 4 dos 12 descartes eram ruído: 9 das 13 ocorrências descartadas eram "isto cabe a outra área", o que a triagem usa para orientar e transferir.
+
+**O curador decidia sem ver as definições.** Recebia de cada ação o id, o nome e o objeto. A mesma chamada repetida varia 8% a 12%; com a descrição e o "o que não é" de cada ação, 32% a 43% das decisões mudam. Os alias vão para ações mais específicas e os alias em ação genérica caem. Mas, com o critério de descarte antigo ("específico demais para se repetir"), o curador mais informado descarta quase o dobro (22 contra 12): sem o genérico para jogar, joga fora. Informação a mais só ajuda junto com a mudança do critério.
+
+### 10.2 Embedding: medido, e de fora por enquanto
+
+Três modelos multilíngues locais (241 MB, 1,1 GB e 2,1 GB), em CPU, sem enviar dado para fora.
+
+| Uso | Resultado |
+|---|---|
+| Achar a ação de um rótulo (478 alias como gabarito) | Com o id só, o acerto na primeira posição fica entre 23% e 36% em qualquer método. Com sinônimos e a memória dos alias já decididos, entre 62% e 72%. O salto vem da memória, não do método. O modelo pequeno não ganha da comparação de palavras; o grande ganha 5 a 7 pontos. |
+| Ancorar sozinho por limiar | Dentro da amostra existe limiar com 98% a 99% de precisão. Fora dela não se sustenta: em rótulos de temas novos, o melhor modelo juntaria "cancelar nota fiscal" e "dar baixa em nota fiscal" com "cancelar baixa de nota fiscal". |
+| Vizinhos no catálogo | Os pares mais próximos são vizinhos legítimos, separados por quem efetiva; em 5 dos 8 primeiros, o "o que não é" de um cita o outro pelo nome. |
+| Agrupar grafias da mesma lacuna | O único uso com ganho: une 6 a 8 de 8 grupos conhecidos, contra 1 da comparação de palavras. Com erros (junta "orientar exclusão" com "excluir"), então só como sugestão. |
+| Tema | O campo `objeto` prevê o módulo de uma ação em 89% dos casos; o vizinho por embedding, em 32% a 43%. |
+| Reduzir o catálogo no prompt | Busca por palavras traz a ação certa entre as 50 primeiras em 91% a 94%; embedding, em 78% a 87%. Com cerca de 200 ações não compensa. |
+
+Um achado explica a tabela: o curador agrupa por **quem efetiva**, não pela redação. Rótulos que ele pôs no mesmo grupo têm semelhança de texto mediana de 0,39, contra 0,27 entre grupos diferentes. Semelhança de texto não substitui a curadoria.
+
+### 10.3 O que a literatura diz
+
+Duas pesquisas com verificação por busca (parte dos artigos lida na íntegra, parte por resumo; quase toda a evidência é em inglês e em bases públicas).
+
+- O desenho mais próximo do nosso é extrair livre, pedir uma definição, recuperar poucos candidatos do esquema e deixar o modelo escolher, com a opção explícita "nenhum" (Zhang e Soh, *Extract, Define, Canonicalize*, EMNLP 2024).
+- Modelos evitam responder "nenhuma das anteriores", o que explica o uso da ação genérica quando se força a ancoragem (Tam et al., 2025; Arora et al., 2024).
+- Mostrar ao extrator os rótulos novos já criados reduz a proliferação (Rodriguez et al., *IntentGPT*, 2024).
+- Fusão errada é o erro caro: o sistema clássico de aprendizado contínuo que nunca rebaixava o que promovia viu a precisão cair de 90% para 57% (Carlson et al., *NELL*, AAAI 2010); poucos falsos positivos contaminam grupos inteiros por transitividade (de Meer Pardo et al., *GraLMatch*, EDBT 2025). Daí: alias reversível, com proveniência, e na dúvida não fundir.
+- Embedding confunde opostos (Vahtola et al., 2022): serve para recuperar candidatos, não para fundir.
+- Para o tema: tratar a ação como par (verbo, objeto), com o tema no objeto, é a recomendação da norma de vocabulários controlados (ANSI/NISO Z39.19, que manda dividir "ação transitiva + objeto"); a categoria residual deve ser "parei no nível de cima", não uma classe; e a evidência de uma ação rara pode ser emprestada do nível de cima por *shrinkage* (McCallum et al., ICML 1998), com ganho justamente onde falta dado.
+- A ontologia de referência da dissertação foi gerada por um algoritmo estatístico sobre palavras-chave de 16 milhões de artigos (Osborne e Motta, *Klink-2*, ISWC 2015; Salatino et al., ISWC 2018), com parte manual pequena: dois ramos revistos por especialistas, um comitê de três pessoas, e a precisão publicada medida em 88 tópicos de uma área. O que se transfere é o critério relativo de fusão (dois termos só são o mesmo se forem mais parecidos entre si do que os irmãos) e resolver sinônimos antes de contar. O núcleo estatístico não se transfere: depende de contagens grandes, e aqui 95% dos rótulos aparecem uma vez.
+
+### 10.4 O que foi implementado
+
+- **Curadoria em toda rodada, para todo rótulo novo.** Uma ocorrência basta. Quem decide "é novo?" é a curadoria, que vê a fila do bloco inteira, e não a leitura.
+- **Quatro decisões:** alias, ação nova, **revisar** e descarte. Descarte só para o vago. O que a equipe disse caber a outra área nunca é descartado: se o curador mandar, vira revisar.
+- **O curador vê** a definição, o "o que não é" e a natureza de cada ação, as ações sem módulo marcadas como genéricas (último recurso), e de cada rótulo o papel, a área e o trecho.
+- **Ação nova nasce com o seu "o que não é"**, citando a vizinha pelo id. Só entra no prompt da leitura a promovida que tem esse limite.
+- **Travas no código:** ação "nova" com o id ou a forma de uma existente vira alias; alias para ação inexistente vira revisar; texto digitado em teste não alimenta o catálogo; ação promovida que uma consolidação absorveu sai do catálogo.
+- **Forma normalizada na âncora**, sem modelo: rótulo que só muda preposição, plural ou ordem resolve na hora (100% de precisão medida, cobertura pequena).
+- **Proveniência:** o fato resolvido por alias leva a ação canônica, mas guarda o rótulo que a leitura escreveu e o desconto do acrescido. Cada decisão da curadoria fica num registro só de acréscimos.
+- **Em blocos**, com os rótulos do mesmo objeto juntos e cada bloco vendo o que o anterior promoveu; contagem por atendimento.
+
+### 10.5 Resultado da curadoria nova
+
+Mesmos 63 rótulos, partindo do mesmo estado.
+
+| | Curadoria antiga | Curadoria nova |
+|---|---|---|
+| Alias | 30 | 30 |
+| Ações novas | 11 (de 22 rótulos) | 21 (de 21 rótulos) |
+| Para revisar | não existia | 10 |
+| Descartes | 12 | 0 |
+| Alias em ação genérica | 7 | 5 |
+| Custo da rodada (63 rótulos) | US$ 0,11 | US$ 0,22 a 0,43 |
+| Concordância entre duas rodadas idênticas | 88% a 92% | 85% |
+
+- Dos 24 casos que a auditoria marcou como errados ou duvidosos, 15 foram para onde ela indicou, e 3 foram para revisão citando a ação indicada.
+- As 21 ações novas vieram todas com "o que não é", e todos os ids citados existem no catálogo (conferido por código).
+- As 9 divergências entre as duas rodadas são entre decidir e mandar para revisão, ou entre alias e ação nova no mesmo grupo de rótulos; nenhuma entre dois alias diferentes. No catálogo ficou o consenso das duas rodadas: 26 alias, 19 ações novas e 18 rótulos para revisar.
+
+Limites declarados: não há gabarito humano (a referência é a auditoria, também de LLM); a curadoria nova promove mais e agrupa menos, então o catálogo cresce mais rápido (10% numa rodada), e o contrapeso — a consolidação de competências, que funde e delimita — ainda é manual; a amostra de validação da extração é de 2024 e 2025 e quase não exercita as ações promovidas a partir de 2026, então o ganho do catálogo vivo na leitura ainda não foi medido.
+
+## 11. O que generalizar para o framework
 
 - **Estado de pipeline e ingestão incremental:** feito (seção 3).
 - **Consolidação incremental por partição, com fusão:** proposta (seção 7.1).
@@ -309,8 +383,11 @@ Leitura:
 - **Catálogo por partição no prompt de extração:** necessário para escalar para muitas áreas (seção 8).
 - **Protocolo de calibração** com gabarito independente, critério prévio e piso de ruído medido (seção 9), como etapa reaproveitável.
 - **Concordância entre modelos como ranqueador de curadoria:** rótulos fora do catálogo propostos de forma independente por famílias diferentes de modelo são as melhores candidatas a ação nova (seção 9). Sai de graça de qualquer calibração multi-modelo.
+- **Curadoria de conhecimento não mapeado como etapa do framework** (seção 10): decisão posterior à leitura e por bloco, quatro saídas (alias, novo, revisar, descartar), entrada com definições e limites, travas de aplicação fora do prompt, registro só de acréscimos e medição de estabilidade por repetição.
+- **Proveniência na ancoragem:** distinguir o que a leitura ancorou do que foi resolvido depois (alias, forma normalizada), guardando o rótulo original e um desconto.
+- **Medir antes de adotar embedding:** recuperação, falsos amigos, limiar dentro e fora da amostra, agrupamento, tema e custo. Neste caso a memória de sinônimos rendeu mais que o modelo.
 
-## 11. Diário
+## 12. Diário
 
 - **2026-12-21**
   - Roteador oficial testado na área piloto.
@@ -331,3 +408,4 @@ Leitura:
   - Doze combinações GPT na mesma régua, via Codex CLI isolado. Nenhuma passa na ancoragem; a mais próxima é o gpt-6-luna com a variante "conter" (90,2% contra o mínimo de 90,7%), a cerca de metade do custo do Haiku. O Haiku 5.5 com esforço baixo continua sendo o escolhido.
   - Afinação de prompt para os baratos: a variante "ancorar" leva o Haiku low a 97,5% de ancoragem na validação (acima do Sonnet) pelo mesmo custo, e vira o escolhido. O gpt-6-luna com "ancorar" passa na afinação por 0,2 ponto e cai na validação: overfitting de prompt, pego pelo protocolo.
   - Ações fora do catálogo consolidadas como candidatas à curadoria, ranqueadas pela concordância entre famílias de modelo.
+  - Catálogo vivo (seção 10): revisão do fluxo de acrescidos, auditoria das decisões, experimento de embedding e pesquisa de literatura em paralelo. Curadoria reescrita (uma ocorrência basta, quatro decisões, definições na entrada, descarte só do vago, travas no código, registro das decisões) e aplicada pelo consenso de duas rodadas. Embedding medido e deixado de fora: a memória de sinônimos rende mais que o modelo.
