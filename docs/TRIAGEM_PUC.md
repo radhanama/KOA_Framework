@@ -444,7 +444,7 @@ Com o extrator barato aprovado (seção 9) e a curadoria nova (10.4), o históri
 - **O catálogo vivo trabalhou:** as ações promovidas na primeira fatia foram usadas 341 vezes na segunda.
 - **A taxa de novidade quase não caiu** (de 8 para 6,7 rótulos a cada 100 atendimentos). Em dois dias o catálogo foi de 217 para 427 ações, e o texto do catálogo no prompt da leitura quase dobrou (de 84 mil para 164 mil caracteres).
 
-Das 229 ações promovidas, 146 têm um único atendimento de apoio. As 83 que têm dois ou mais concentram 74% dos atendimentos que usam ação promovida; pôr só essas no prompt reduz o aumento de 94% para 33%. É a regra candidata: a ação nova existe e junta evidência desde a primeira ocorrência, mas só vai ao prompt da leitura com dois atendimentos ou com a confirmação da equipe.
+Das 229 ações promovidas, 146 têm um único atendimento de apoio. As 83 que têm dois ou mais concentram 74% dos atendimentos que usam ação promovida; pôr só essas no prompt reduziria o aumento de 94% para 33%. Era a regra candidata: a ação nova existe e junta evidência desde a primeira ocorrência, mas só vai ao prompt da leitura com dois atendimentos ou com a confirmação da equipe. Testada antes de entrar, não passou (seção 10.9).
 
 O histórico inteiro da área (4.578 atendimentos de cinco anos) custou US$ 3,78 de leitura, US$ 3,05 de curadoria e US$ 0,19 de taxonomia.
 
@@ -455,6 +455,31 @@ O histórico inteiro da área (4.578 atendimentos de cinco anos) custou US$ 3,78
 **Custo para a organização inteira, com o extrator novo.** Pela numeração, que é sequencial, são 12 a 13 mil atendimentos por mês. A US$ 0,001 de leitura e US$ 0,0005 de curadoria por atendimento, mais US$ 2 a 3 fixos por área (cerca de 70 áreas): os últimos seis meses saem por cerca de US$ 300, contra US$ 1.100 da estimativa da seção 8; tudo desde 2022 (687 mil), por cerca de US$ 1.200. Três condições: acesso de leitura às outras áreas; catálogo por área no prompt (com o catálogo inteiro o custo por atendimento cresce com o número de áreas); e, no volume inteiro, processamento em lote pela API em vez da assinatura.
 
 **A revisão pela equipe virou parte do sistema.** As perguntas sem gabarito (o que o curador mandou revisar, as ações que promoveu, os pedidos presos em ação genérica) aparecem numa tela para quem conhece a área. As respostas ficam num registro só de acréscimos, entram por cima da curadoria em toda leitura, podem ser desfeitas, e o "não é esta" vira decisão negativa permanente. É o gabarito humano pequeno da seção 10.6 sendo construído no uso.
+
+### 10.9 A regra candidata do prompt: testada e descartada (24/12/2026)
+
+A regra parecia segura pelos números da seção anterior. O que a derrubou foi olhar de onde vinham os "dois ou mais": das 83 ações promovidas com dois atendimentos ou mais, 40 tinham um só quando entraram no prompt, e chegaram a dois porque a leitura seguinte as escolheu direto no catálogo (139 escolhas). Com a regra, elas não estariam lá para serem escolhidas. A contagem que justificava a regra era produto do mecanismo que a regra desligaria.
+
+**O teste.** A importação em fatias deixou um experimento natural. Para os 217 atendimentos da segunda fatia em que a leitura tinha escolhido uma ação promovida, o estado do catálogo antes dela é conhecido: 125 promovidas no prompt, das quais a regra manteria 27. Os 217 foram relidos com o mesmo extrator em três prompts: o da época (controle), o da regra, e um intermediário em que a ação com um atendimento só aparece em linha curta (id, nome e objeto, sem definição nem limite). As 96 escolhas de ações que a regra manteria servem de controle interno; a releitura com o prompt da época mede o quanto a leitura varia sozinha.
+
+| Os 126 pedidos de ações com um atendimento só | Prompt da época | Só com 2+ | Linha curta |
+|---|---|---|---|
+| ancoraram de novo na ação | 99 | 0 | 89 |
+| caíram em outra ação do catálogo | 15 | 70 | 20 |
+| saíram como rótulo livre, para a curadoria | 5 | 43 | 6 |
+| sumiram da leitura | 7 | 13 | 11 |
+| Atendimentos com ação pedida principal genérica (de 217) | 12 | 33 | 10 |
+| Controle: as 96 escolhas de ações mantidas, ancoradas de novo | 80 | 82 | 83 |
+| Custo da leitura dos 217 | US$ 0,195 | US$ 0,178 | US$ 0,197 |
+
+- **A ação fora do prompt não continua juntando evidência.** A hipótese era que o pedido sairia como rótulo livre e a curadoria o juntaria à ação. Só um terço sai assim. Mais da metade é absorvida por outra ação do catálogo, quase sempre uma genérica, sem deixar rastro na fila da curadoria. Um extrator instruído a preferir o catálogo (seção 9) prefere uma ação vizinha a declarar lacuna.
+- **A economia é pequena.** Um quarto a menos de prompt deu 9% a menos de custo: o catálogo é o trecho que fica em cache entre as chamadas. O mesmo já se via entre as duas fatias (prompt cerca de 50% maior, custo por atendimento 8% maior).
+- **A linha curta não é meio-termo.** Não economiza, e tende a ancorar menos (18 perdidos contra 8 ganhos, p = 0,08).
+
+O prompt segue com todas as ações promovidas que têm limite declarado. O crescimento do catálogo fica por conta da revisão da equipe, que funde duplicatas, e do catálogo por área no prompt, que já era condição para abrir outras áreas.
+
+**Duas lições de método.** Um número que resume o uso de um mecanismo ("as que se repetem concentram 74% do uso") não diz o que acontece sem ele; o contrafactual tem de ser relido, e a importação em fatias dá esse estado anterior de graça. E os braços de um experimento precisam de arquivos próprios: as duas primeiras releituras rodaram em paralelo e gravavam o prompt no mesmo arquivo de trabalho, de modo que o controle leu com o prompt do outro braço. O tamanho do arquivo denunciou; o controle foi refeito isolado.
+
 
 ## 11. O que generalizar para o framework
 
@@ -490,6 +515,7 @@ O histórico inteiro da área (4.578 atendimentos de cinco anos) custou US$ 3,78
   - Régua de quem resolveu levada para o repositório da instância. Mais histórico não melhora a indicação; a cascata da triagem já é o melhor agrupamento medido.
   - Tela de revisão do catálogo pela equipe, com as respostas valendo por cima da curadoria.
   - Custo para a organização inteira refeito: cerca de US$ 300 para seis meses de todas as áreas.
+  - Regra candidata do prompt (só ação nova com dois atendimentos) testada por releitura de 217 atendimentos e descartada: os pedidos das ações tiradas caem em ações genéricas em vez de irem à curadoria, e a economia é de 9%.
 - **2026-12-23**
   - Efeito da leitura do Haiku nas etapas seguintes. No roteamento final, a diferença fica dentro do ruído, que o próprio Sonnet mostra ao oscilar 6 casos em 256. Em quem resolve, a perda é de cerca de 2 pontos. Falta o grafo construído com o Haiku.
   - Sonnet "sem thinking": o CLI não desliga o raciocínio adaptativo, e a saída ficou igual. O custo é preço por token, não raciocínio.
