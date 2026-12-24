@@ -483,6 +483,44 @@ O prompt segue com todas as ações promovidas que têm limite declarado. O cres
 **Duas lições de método.** Um número que resume o uso de um mecanismo ("as que se repetem concentram 74% do uso") não diz o que acontece sem ele; o contrafactual tem de ser relido, e a importação em fatias dá esse estado anterior de graça. E os braços de um experimento precisam de arquivos próprios: as duas primeiras releituras rodaram em paralelo e gravavam o prompt no mesmo arquivo de trabalho, de modo que o controle leu com o prompt do outro braço. O tamanho do arquivo denunciou; o controle foi refeito isolado. O defeito não era só do experimento: duas triagens simultâneas regravavam o mesmo arquivo de prompt. O arquivo passou a levar o hash do conteúdo no nome, com gravação atômica.
 
 
+### 10.10 Um agente por etapa, o mesmo protocolo e um revisor (24/12/2026)
+
+Depois de calibrar só a leitura em massa, as outras etapas com LLM (leitura de um pedido na tela, roteador, curador) e o resultado final sem LLM (quem resolve) foram testadas em paralelo, cada uma por um agente próprio. O risco de dividir assim é cada agente medir do seu jeito e o conjunto ficar incomparável. Daí um protocolo único, escrito antes:
+
+- amostras de afinação e de validação separadas pelo hash do número do atendimento; o agente só vê a de afinação, e a validação é rodada por quem orquestra, com o harness que o agente entrega;
+- o controle é a configuração em uso, relida no mesmo dia, duas vezes: a discordância entre as duas é o piso de ruído;
+- três medidas para todos (qualidade com ouro estruturado e sem LLM julgando, custo, tempo), comparação pareada com teste do sinal, e uma regra de decisão só: troca por mais barato se custar até 70% e não piorar além da margem; troca por melhor se ganhar com p < 0,05 nas duas amostras; empate fica como está;
+- toda variante de prompt testada num candidato roda também no modelo de controle;
+- toda execução é reportada, e cada relatório tem uma seção obrigatória de ameaças à validade;
+- cada agente escreve só na própria pasta, não edita o repositório, e o grafo é só para leitura.
+
+No fim, um quinto agente, revisor, recebe os planos, os harness e os dados (não as conclusões) com a tarefa de procurar o que não se sustenta: refaz as contas, confere a divisão das amostras, e audita também as decisões de quem orquestrou.
+
+| Etapa | Resultado na afinação | Na validação | Decisão |
+|---|---|---|---|
+| Quem resolve: composição do grupo de retirada | 223 → 231 de 282 (só o atual 2, só o novo 10; p = 0,039) | 225 → 225 de 261 (5 × 5) | não aplicado |
+| Leitura da tela: Haiku esforço baixo no lugar do Sonnet | pessoa certa 41 × 41 de 80; 5% do custo | só o Sonnet 1, só o Haiku 4, de 80; rota igual em 59 de 60 | em aberto (ver abaixo) |
+| Roteador: Haiku no lugar do Sonnet | 43,3% × 45,0% de rota certa; trivial 40,0% | não rodada | inconclusivo |
+| Curador: Haiku e Opus no lugar do Sonnet | Haiku 63,3% × 70,0%; Opus 70,0% por 1,94 vez o custo | Haiku 73,3% × 76,7% | fica o Sonnet |
+
+O que essa rodada ensinou, mais do que os modelos:
+
+- **A validação separada pagou-se na primeira decisão.** A mudança na composição do grupo tinha p = 0,039 na afinação e desapareceu na validação. O agente tinha avisado que eram três configurações testadas; sem a segunda amostra, teria virado mudança no sistema.
+- **O mesmo sistema dá 44% numa metade da população e 49% na outra** (79% e 86% no grupo). Diferenças de poucos pontos entre rodadas, que vinham sendo relatadas como evolução, eram ruído.
+- **Três réguas ficaram perto do trivial.** O roteador acerta a rota em 45% e "sempre a mesma área e o mesmo assunto" acerta 40%; na área sozinha, perde para a resposta fixa, porque a base só tem atendimentos que passaram por uma área. O grupo de seis não se distingue dos seis que mais concluíram. A leitura acrescenta poucos acertos a "só a unidade de quem pede". Isso virou regra no meio do caminho: toda régua declara o seu trivial, e régua que não o vence não decide troca. O acerto de 98% do roteador, relatado antes, era desse tipo: manter sempre a fila de entrada faria 99%.
+- **Uma etapa sem gabarito ganhou régua objetiva.** Para o curador, o truque do experimento da seção 10.9 foi generalizado: esconde-se uma ação da leitura e o pedido que ancoraria nela sai como rótulo livre, cuja ação certa é conhecida. Metade dos rótulos é apresentada com a ação no catálogo (a resposta certa é juntar) e metade com ela tirada (a resposta certa é não juntar), para que "juntar tudo" e "criar tudo" façam 50%. Nessa régua o modelo barato mostra um viés de direção clara: junta o que é novo ao que já existe.
+- **O teto importa mais que o modelo.** Na indicação da pessoa, do modelo mais barato ao mais caro o acerto fica entre 40 e 43 de 80, e entrar com o assunto "verdadeiro" muda 3 casos para pior e 4 para melhor. Vários analistas concluem o mesmo assunto: quem mais conclui um assunto faz 43% dos casos dele. Perseguir esse número com leitura melhor era um caminho que não se sustentava.
+
+**O que o revisor derrubou.** O revisor confirmou as contas e as divisões, e achou erros de quem orquestrava:
+
+- A troca da leitura tinha sido anunciada como "passou em tudo o que foi registrado antes". Faltava uma secundária do próprio plano: o modelo barato deixa mais pedidos numa ação genérica, sem módulo (20,7% contra 13,9%; só um acerta × só o outro, 2 × 21 em 280 pares, p = 0,0001). A métrica principal não vê isso porque a indicação se apoia na unidade de quem pede. A troca deixou de ser tratada como neutra e foi levada a quem opera, com uma terceira saída a medir: ler com o barato e reler com o caro só quando a ação principal sai genérica.
+- A regra do trivial, escrita depois de ver resultados, tinha sido aplicada com três convenções: juntando as duas amostras numa etapa só, com triviais diferentes, e com a margem tirada do ruído de uma amostra numa etapa e da outra noutra. Uma das decisões ("fica o modelo atual no curador") saiu da convenção, não da medição. O protocolo ganhou um segundo adendo: o plano fixa antes o trivial, a amostra de onde sai o piso e se as amostras são juntadas; a comparação que vale é candidato contra trivial; as secundárias entram na decisão; e validação já vista não valida candidato novo.
+- Dois vazamentos apontados pelos agentes (campos da entrada que já seriam a resposta) existiam no código, mas com efeito de 0,4% e 0,7%: não explicavam os números antigos, e não era o caso de refazer medições.
+- Uma afirmação da seção 10.6 caiu: "a curadoria vale 9 pontos na pessoa certa" só vale contra o recuo para a fila inteira. Com a unidade de quem pede como recuo, que é o que a triagem usa, a diferença some (só uma acerta × só a outra: 51 × 51). O valor da curadoria é o catálogo.
+
+Custo da rodada: cerca de US$ 18 a preço de tabela, sem nenhuma mudança de comportamento aplicada. O que ela produziu foi a lista do que parar (troca de modelo onde a etapa pesa centavos ou onde não há régua), a lista do que medir (grupo de três, um preditor fora das células, a leitura em dois passos) e várias correções no que se afirmava antes.
+
+
 ## 11. O que generalizar para o framework
 
 - **Estado de pipeline e ingestão incremental:** feito (seção 3).
@@ -519,6 +557,7 @@ O prompt segue com todas as ações promovidas que têm limite declarado. O cres
   - Custo para a organização inteira refeito: cerca de US$ 300 para seis meses de todas as áreas.
   - Regra candidata do prompt (só ação nova com dois atendimentos) testada por releitura de 217 atendimentos e descartada: os pedidos das ações tiradas caem em ações genéricas em vez de irem à curadoria, e a economia é de 9%.
   - Revisão do catálogo distribuída por pessoa: cada pergunta vai para quem concluiu os atendimentos de onde ela saiu.
+  - Ciclo de testes com um agente por etapa, protocolo comum, validação separada e revisor independente: nenhuma troca aplicada; a validação derrubou um ganho de p = 0,039, três réguas ficaram perto do trivial e o revisor corrigiu a leitura que o orquestrador fez dos resultados.
 - **2026-12-23**
   - Efeito da leitura do Haiku nas etapas seguintes. No roteamento final, a diferença fica dentro do ruído, que o próprio Sonnet mostra ao oscilar 6 casos em 256. Em quem resolve, a perda é de cerca de 2 pontos. Falta o grafo construído com o Haiku.
   - Sonnet "sem thinking": o CLI não desliga o raciocínio adaptativo, e a saída ficou igual. O custo é preço por token, não raciocínio.
