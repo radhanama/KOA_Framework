@@ -521,6 +521,18 @@ O que essa rodada ensinou, mais do que os modelos:
 Custo da rodada: cerca de US$ 18 a preço de tabela, sem nenhuma mudança de comportamento aplicada. O que ela produziu foi a lista do que parar (troca de modelo onde a etapa pesa centavos ou onde não há régua), a lista do que medir (grupo de três, um preditor fora das células, a leitura em dois passos) e várias correções no que se afirmava antes.
 
 
+**Segunda rodada, no mesmo dia.** Duas etapas voltaram à fila, com atendimentos que a primeira rodada não tinha usado.
+
+- *Leitura em dois passos* (o modelo barato lê; o caro relê só quando a ação principal sai genérica): conserta a genérica (11 em 80, contra 17 do barato sozinho e 13 do caro) sem mudar a pessoa indicada. Mas na tela custa 4,4 vezes o barato, faz um pedido em cada quatro esperar o dobro, e com poucos pedidos por hora a economia sobre o caro desaparece, porque o cache do prompt esfria entre as releituras. Ficou como decisão de quem opera.
+- *Quem resolve.* Um candidato que soma os níveis da cascata com os atendimentos de abertura parecida deu, na pessoa indicada, 6 × 16 numa amostra nova e 5 × 9 na outra. Quem orquestrava escreveu, depois de ver a primeira, o critério "as duas juntas com p < 0,05", e anunciou o candidato como melhoria. O revisor mostrou que esse teste passa por acaso em 21% das vezes, não em 5%: era o mesmo erro que ele tinha apontado na rodada anterior, agora na decisão. O registro correto é "plausível, não confirmado". Ele mostrou também que 6 dos 14 acertos líquidos vinham de o solicitante escrever na abertura o nome de quem atende (sinal legítimo, que uma regra explícita aproveitaria de forma legível), e que a versão medida contornava regras do sistema (punha no grupo quem tinha parado, ignorava decisões da equipe). Nada foi implementado.
+- *O que entrou no sistema* foi uma regra de operação, não uma melhoria: quem não conclui nada na fila há 180 dias não entra no grupo de retirada. Antes do commit, a versão do código foi comparada item a item com a versão medida (zero diferenças em 192), e essa conferência pegou um defeito de implementação que os testes unitários não veriam.
+- *A régua do grupo* caiu de novo: nos atendimentos que a triagem resolve sem encaminhar, uma pessoa só conclui mais de 90%, e "os três que mais concluíram" ganha do sistema. É onde está a folga, e é uma pergunta diferente da que vinha sendo feita: antes de escolher o analista, saber se o atendimento vai para um analista.
+
+O protocolo ganhou um terceiro adendo: o teste que decide usa só itens que ninguém viu quando o critério foi escrito; o critério de validação é escrito antes da afinação, com o poder esperado; candidato que repete o sentido sem passar volta à fila como "plausível, não confirmado"; e mede-se a forma que vai ser aplicada, não a do harness.
+
+A lição desta rodada é sobre quem orquestra: separar amostras protege contra o agente que escolhe o melhor de vários, mas não protege contra o orquestrador que escreve o critério depois de ver parte do dado. O revisor independente foi o único controle que pegou isso, nas duas vezes.
+
+
 ## 11. O que generalizar para o framework
 
 - **Estado de pipeline e ingestão incremental:** feito (seção 3).
