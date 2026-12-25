@@ -607,6 +607,33 @@ A primeira versão da árvore tinha cinco passos que afirmavam o que o código n
 A árvore não muda nenhuma decisão. O que ela muda é quem consegue auditar: a regra que antes só aparecia como "resolveu 23 de 42" agora mostra de qual nível veio, por que não foi o nível acima, e a consulta para repetir a conta.
 
 
+### 10.12 A explicação aponta o defeito: o caso sem histórico (25/12/2026)
+
+No mesmo dia em que a árvore de decisão foi publicada, quem usa a tela triou um pedido de exemplo e perguntou por que ele tinha ido para a pessoa indicada. A árvore respondeu, e a resposta era um defeito: o assunto tinha caído em "Geral" (o módulo da ação pedida pertence à taxonomia de outra área), o pedido não trazia a unidade de quem pede, nenhum nível da cascata se aplicava, e a indicação vinha do cadastro de tratantes do sistema de origem, em ordem alfabética. Na própria árvore, o passo das ações pedidas dizia que outra pessoa tinha efetivado aquela ação 19 vezes.
+
+**O tamanho do problema.** Nos 1.456 atendimentos já usados nas rodadas anteriores, esse caminho decide 83 (5,7%), quase todos sem unidade, e acerta a pessoa em 3. Quem concluiu de fato só está no grupo de retirada em 20. Era o caminho mais fraco do sistema e nenhuma régua o tinha isolado, porque ele se dilui nos outros 94%.
+
+**A ideia óbvia, medida antes de construir.** O exemplo sugeria usar "quem efetivou a ação pedida" como recuo. Medido no dado já visto: acerta 7 de 83 nesse estrato, e usado antes dos outros níveis piora (50 × 17 e 100 × 52). As ações que caem ali são quase todas genéricas, e quem mais as efetivou é sempre a mesma pessoa. O exemplo era a exceção.
+
+**O que foi validado.** Duas formas simples iam bem no dado visto: "quem mais concluiu na área em 60 dias" (o trivial que a cascata vence em todo o resto) e "quem concluiu os atendimentos de abertura mais parecida e, sem parecido, quem mais concluiu". O plano fixou a primeira como candidata e a segunda como referência, com população nova (24 meses que o ciclo nunca tinha usado) e critério escrito antes. Só os atendimentos que podem ficar sem nível (sem unidade, ou com unidade nunca vista) precisaram de leitura: 324 de 1.631, por US$ 0,26.
+
+| Estrato sem histórico (39 atendimentos em cada amostra) | Afinação | Validação |
+|---|---|---|
+| Candidata: quem mais concluiu em 60 dias | 3 × 10, p = 0,09 | 2 × 7 (só descrição) |
+| Referência: parecidos e, sem parecido, quem mais concluiu | 1 × 17, p = 0,0001 | **1 × 12, p = 0,003** |
+
+A candidata não passou na afinação. A referência foi levada à validação com o desvio escrito antes de a amostra de validação ser aberta. O revisor independente examinou esse ponto e calculou a chance de o procedimento aprovar por acaso (3% no pior caso): o teste vale, e o registro é "confirmado com ressalva". O que está confirmado é que a regra vence o cadastro. Não está confirmado que olhar os parecidos renda mais que mandar direto a quem mais conclui: no período recente as duas formas empatam.
+
+**"Com mais dados seria melhor?"** A pergunta veio de quem usa, e três medidas baratas a responderam. (1) Mais meses de histórico não mudam nada: com o índice dos parecidos limitado a 3, 6, 12 ou 24 meses, ou inteiro, o acerto no estrato é o mesmo (55%). (2) O que pesa é o pedido ser recorrente: sem nenhum parecido, 39%; com 15 parecidos, 70%. (3) O dado que falta é um campo, não volume: a unidade de quem pede. Para saber quanto ela vale sem coletar nada, o campo foi escondido nos atendimentos que o têm: a pessoa certa cai de 52,2% para 38,7% com o código antigo e para 48,0% com a regra nova, que recupera 70% da perda. Tentar adivinhar a unidade pelo texto, pela assinatura ou pelo endereço citado piora o resultado. E a medição mostrou que o campo coletado é o do cadastro atual da pessoa, não o do momento da abertura.
+
+**A regra de quem usa.** A resposta de quem usa a "sempre vai faltar algo quando o tema é novo" foi uma decisão de operação: cada área tem uma pessoa responsável por triar os temas novos. Ela entrou na ordem (parecidos, pessoa declarada, quem mais concluiu, cadastro) como declaração da equipe, não como melhoria medida, e o registro diz isso: sem declaração, o sistema se comporta como foi medido, conferido item a item.
+
+Três coisas valem fora deste caso:
+
+- **A explicação serve a quem melhora o sistema, não só a quem o usa.** O defeito apareceu no primeiro dia de uso da árvore de decisão, por uma pergunta de quem conhece a operação, num caminho que as réguas agregadas não mostravam.
+- **O trivial que perde em geral pode ser o melhor recuo.** "Os mais ativos" perde para a cascata onde ela tem evidência (12% a 40% de acerto) e acerta mais da metade onde ela não tem nenhuma.
+- **Esconder um campo mede o valor de coletá-lo.** Antes de pedir um dado novo ao sistema de origem, dá para saber quanto ele vale tirando-o de onde ele já existe.
+
 ## 11. O que generalizar para o framework
 
 - **Estado de pipeline e ingestão incremental:** feito (seção 3).
@@ -657,6 +684,8 @@ A árvore não muda nenhuma decisão. O que ela muda é quem consegue auditar: a
   - "Resolve na triagem" implementada com as condições do revisor: quem faz a triagem é declarado pela equipe, a indicação corroborada não é trocada, a linha do tempo atrasada avisa.
   - Árvore de decisão na tela: cada passo da triagem com a pergunta, a resposta, os números e as consultas ao grafo que rodaram.
   - Parecer do revisor antes de publicar: dois defeitos na regra nova, cinco textos da árvore que afirmavam o que o código não fez, a indicada fora do próprio grupo, e a correção da conclusão sobre a busca tolerante (havia caso, no segundo nome).
+  - A árvore de decisão mostrou, por uma pergunta de quem usa, que o pedido sem histórico ia para o cadastro em ordem alfabética (3 certos em 83). Validado em atendimentos novos: quem concluiu os pedidos parecidos e, sem parecido, quem mais concluiu (1 × 17 e 1 × 12); a pessoa que a equipe declara para a triagem passa a receber os temas novos.
+  - Mais histórico não melhora esse caso; o dado que falta é a unidade de quem pede, medida escondendo o campo onde ele existe.
 - **2026-12-23**
   - Efeito da leitura do Haiku nas etapas seguintes. No roteamento final, a diferença fica dentro do ruído, que o próprio Sonnet mostra ao oscilar 6 casos em 256. Em quem resolve, a perda é de cerca de 2 pontos. Falta o grafo construído com o Haiku.
   - Sonnet "sem thinking": o CLI não desliga o raciocínio adaptativo, e a saída ficou igual. O custo é preço por token, não raciocínio.
