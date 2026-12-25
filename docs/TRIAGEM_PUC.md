@@ -96,10 +96,10 @@ Outras medições:
 
 As telas separam o trabalho:
 
-- **Triagem:** o pedido, para onde vai, os fatos-chave e quem resolve, com o grupo de retirada;
+- **Triagem:** o pedido, para onde vai, os fatos-chave e quem resolve, com o grupo de retirada, e a árvore de decisão do pedido, com as consultas ao grafo (seção 10.11);
 - **Competências:** o catálogo, com dono e natureza;
 - **Matriz de responsabilidade:** módulo × tipo de pedido → área;
-- **Equipes:** perfil declarado ou inferido;
+- **Equipes:** perfil declarado ou inferido, e quem faz a triagem da área;
 - **Decisões:** o registro de eventos.
 
 Cada ação na tela grava uma decisão da equipe, que passa a valer na hora. A API (FastAPI) fica separada do front (Next.js, no padrão visual institucional da DSI).
@@ -548,6 +548,64 @@ Antes do commit, a regra implementada no código foi comparada item a item com a
 
 **Balanço das três rodadas.** Cerca de US$ 25 de chamadas de LLM a preço de tabela, mais o uso dos agentes. Duas mudanças de comportamento: uma regra de operação e uma melhora confirmada (pessoa certa de 46,7% para 49,1% na validação; 51,4% com a segunda regra, se entrar). Nenhuma troca de modelo aplicada: onde havia régua, o modelo barato igualava ou tinha um viés identificável; onde não havia, a rodada serviu para mostrar que não havia. O que mais rendeu não foi testar modelos, foi descobrir o que as réguas mediam: três delas não venciam uma resposta fixa, e cinco números que vinham sendo citados deixaram de valer.
 
+### 10.11 Quarta rodada: aplicar o que passou e explicar cada decisão (25/12/2026)
+
+As três rodadas tinham deixado duas decisões com quem opera: o modelo da leitura de um pedido na tela, e se a segunda regra ("resolve na triagem") entrava. As duas foram tomadas, e a rodada tratou de aplicá-las pelo mesmo protocolo. Entraram também uma ideia nova, medida e descartada, e uma funcionalidade pedida por quem usa: ver como cada triagem foi decidida.
+
+**A troca de modelo, validada antes de entrar.** A leitura da tela passou do modelo caro para o barato. Antes de mudar a configuração, a escolha foi conferida na amostra de validação guardada desde a segunda rodada (80 atendimentos que ninguém tinha lido), um pedido por chamada, com cinco condições escritas antes de rodar: custo até 70% do atual, pessoa certa no máximo 2 itens abaixo, grupo sem perda significativa, no máximo 10 ações genéricas a mais, no máximo 2 falhas.
+
+| | Modelo caro | Modelo barato | Pareado |
+|---|---|---|---|
+| Pessoa certa em primeiro | 40 | 38 | 4 × 2, p = 0,69 |
+| Quem concluiu no grupo | 73 | 71 | 2 × 0 |
+| Ação principal genérica | 14 | 16 | 4 × 6 |
+| Custo por pedido (US$) | 0,033 | 0,0023 | 7% |
+| Tempo por pedido | 7,4 s | 7,7 s | |
+
+Passou nas cinco, a da pessoa no limite. O revisor refez a conta do que essa conferência consegue ver: com 80 itens, um modelo 3 pontos pior na pessoa passaria em metade das vezes. Ela garante que não há surpresa grande, não que os dois são iguais; a evidência mais forte são as quatro amostras da etapa juntas (320 itens: 8 × 12 na pessoa, entre −1,5 e +4,0 pontos). Nessas quatro, as duas leituras vencem "sem leitura" (22 × 44 e 15 × 41): a leitura vale cerca de 7 pontos na pessoa certa e o modelo barato os mantém. Onde ele perde é no que a tela mostra e no que entra no catálogo (mais pedidos em ação genérica). A decisão foi de custo, e o registro diz isso. O revisor corrigiu também uma frase do commit: os 80 atendimentos não eram "nunca lidos", tinham sido lidos por outro braço na véspera; o que nunca tinha sido feito era comparar as duas leituras neles.
+
+**Uma ideia de quem usa, descartada cedo demais, e depois aprovada cedo demais.** A regra do nome casa o primeiro nome exato. A sugestão foi usar busca tolerante (erro de digitação, apelido, grafia parecida) para achar o nome quando ele vem escrito de outro jeito. A primeira exploração, só nos 1.456 atendimentos já vistos, deu zero casos verdadeiros e dezenas de casamentos com outras palavras, e a ideia foi registrada como descartada. Quem usa respondeu que nem todo falso é inútil, que dava para melhorar o casamento, e que as coisas não deviam ser descartadas com tanta facilidade. Tinha razão em dois pontos de método: tinha sido medida uma forma só (erro de letra) com um critério só (a pessoa achada concluiu o atendimento), e nada tinha sido tentado para melhorá-la.
+
+A segunda passada, ainda só no dado já visto, abriu a pergunta: que outro nome o atendimento traz? Foram oito formas (a saudação depois da linha de assunto, os cabeçalhos de mensagem encadeada, "falei com Fulana", a forma tolerante presa ao vocativo, quem abriu o atendimento) em três usos (trocar a pessoa indicada, só entrar no grupo, só onde a regra exata não dispara), contando também quem participou sem concluir. O resultado teve três camadas:
+
+- a forma tolerante, presa ao vocativo, parou de errar (0 casamentos falsos, contra 22) e continuou sem achar nada: nestes dados ninguém escreve o nome de alguém da equipe de outro jeito;
+- **quem abriu o atendimento é da própria equipe** parecia o melhor sinal (4 × 14), mas, separado por período, invertia: num semestre a pessoa concluía 72 de 81 do que abria; no seguinte, 1 de 13, porque passou a abrir para outro resolver;
+- em vez de descartar o sinal instável, ele foi **condicionado ao próprio histórico**: só vale quando, nos 180 dias anteriores, a pessoa concluiu a maioria do que ela mesma abriu. Ficou 0 × 8 no dado visto, sem nenhum disparo no período em que a prática mudou.
+
+A regra foi medida em 3.069 atendimentos antigos que a etapa não tinha usado: na pessoa indicada, só a regra acerta em 10 e só o sistema em nenhum (p = 0,002), sem perda nas secundárias; 90 disparos, 86% de acerto. Chegou a ser ligada no código. **Não ficou.** Um segundo revisor refez as contas, não achou vazamento nem erro, e barrou pela leitura delas:
+
+- **a régua não media onde a regra roda.** O teste decide na abertura de cada atendimento; a regra só existe na triagem em lote dos que continuam abertos. De 163 disparos, 143 eram atendimentos abertos e concluídos no mesmo dia, que nenhum lote chega a ver. Nos 20 que ficaram abertos um dia ou mais, quem abriu concluiu 35%, e o pareado é 0 × 2;
+- **eram duas pessoas num episódio só.** Por item p = 0,002; por pessoa, 0,5. A amostra já vista tinha as mesmas duas, então não era réplica;
+- **o critério veio depois de uma olhada.** A precisão na população nova tinha sido vista num script descritivo antes de o critério ser escrito. Sem ajuste depois, mas o teste deixou de ser cego, e a decisão de rodá-lo dependeu do que se viu;
+- duas explicações escritas junto com o resultado ("a regra se desliga sozinha quando a prática muda"; "sem o histórico o sinal não serve") não tinham sido observadas.
+
+Ficou como plausível e não confirmada, com o código atrás de uma chave desligada, para ser medida só em atendimentos abertos há um dia ou mais. O efeito de hoje seria nulo de qualquer jeito: nenhum atendimento em aberto foi aberto por quem conclui na fila.
+
+O revisor independente acrescentou uma terceira passada, e com ela a correção mais incômoda da rodada: a conclusão "não há nome escrito de outro jeito" era falsa. As formas tolerantes tinham sido aplicadas só ao **primeiro** nome. Uma pessoa de nome composto é chamada pelo segundo nome em cerca de 100 aberturas, metade delas com a grafia comum, uma letra a menos que a do cadastro: exatamente o caso que a busca tolerante resolve, e que a ideia original previa. O dado para ver isso já estava num arquivo da primeira exploração, fora do relatório. Medido: reconhecer esse nome e trocar a pessoa indicada não ganha (7 × 9, porque a cascata já indica essa pessoa na maioria desses casos); colocá-la no grupo sem trocar a indicada dá 0 × 5. Ficou na fila, a validar. A ideia de quem usa estava certa sobre o dado; o erro foi de quem a testou.
+
+**A segunda regra, com as condições de quem revisou.** "Resolve na triagem" tinha passado no teste e ficado de fora porque dependia de saber quem faz a triagem. Entrou assim:
+
+- quem faz a triagem é **declarado pela equipe**, com data, num registro só de acréscimos; a tela sugere um nome pelo histórico, sem decidir por ele; sem declaração, a regra reconhece o pedido, avisa e não troca a indicação;
+- a regra **não troca uma indicação já corroborada** (o estado mais forte): nos dados medidos, das 15 trocas desse tipo, 8 estavam certas antes e 5 depois;
+- atendimento cuja linha do tempo ainda não foi coletada **não conta no voto**, e a tela avisa quando a linha do tempo fica atrás do grafo;
+- a decisão é mostrada como "resolver na triagem", não como encaminhamento.
+
+Antes do commit, o código aplicado foi comparado item a item com as formas medidas: a regra do nome não mudou em nenhum dos 1.456 atendimentos, e a forma conjunta só difere nos 15 itens em que a guarda nova segura a indicação corroborada, onde é igual ao controle. O que a produção tem e a medição não teve fica escrito: a pessoa declarada quando não é a do histórico, as guardas novas (achadas e conferidas na mesma amostra) e o pedido novo, em que todo o histórico vota. Hoje o efeito é zero, até a equipe declarar; com a pessoa do histórico, a estimativa é de 1 a 2,5 pontos na pessoa certa, não os 2,6 da validação.
+
+O revisor achou dois defeitos nesta implementação antes da publicação: o registro da declaração, lido sem tolerância, derrubaria a tela com uma linha gravada pela metade; e o vizinho sem linha do tempo, que a documentação dizia ficar fora do voto, entrava contando contra. Nenhum teste da medição os exercitava. Achou ainda, de lado, que a pessoa indicada podia estar fora do próprio grupo de retirada (inativa na área, às vezes no estado mais forte): corrigido, com 2 acertos a mais em 5 casos.
+
+**A árvore de decisão: como aquilo foi decidido.** Quem usa a tela pediu para ver a explicação de cada triagem, inclusive a consulta usada. A triagem passou a devolver, junto com a indicação, os passos na ordem em que decidiu: a leitura, a escolha da área (o modelo, a regra da equipe, a checagem dos fatos-chave, as recusas), a classificação, as ações pedidas, a decisão da equipe, a equipe ativa, cada nível da cascata (se decidiu, se só completou o grupo, se não tinha casos, se nem foi consultado), o estado com a conta que o definiu, as regras sobre o texto e o grupo de retirada. Cada passo traz a pergunta, a resposta, os números que pesaram, o método e as consultas ao grafo que de fato rodaram ali, com o Cypher, os parâmetros, o número de linhas e o tempo.
+
+Três escolhas de desenho valem fora deste caso:
+
+- **A explicação é o registro da execução, não um texto escrito depois.** As consultas são gravadas pelo próprio cliente do grafo enquanto a decisão roda, dentro de um bloco aberto por quem pede; cada passo leva as consultas feitas desde o passo anterior. Não há como a explicação mostrar uma consulta que não rodou.
+- **Quem não pede não paga.** Sem o bloco, nada é gravado e o resultado é o mesmo; a triagem em lote e os testes de regressão não mudam. A conferência item a item contra a forma medida continuou dando zero diferenças com a explicação no código.
+- **Os passos que não decidiram também aparecem.** "Não se aplica", "não foi consultado" e "disparou, mas uma guarda não deixou trocar" são respostas. É o que permite a quem conhece a área discordar do passo certo.
+
+A primeira versão da árvore tinha cinco passos que afirmavam o que o código não tinha feito ("nenhum nome citado" quando o nome estava lá e uma guarda o barrou; "a checagem mudou a área" quando a área não mudou). O revisor achou lendo cada texto contra a lógica; a correção foi fazer o código devolver o motivo, em vez de o texto supor. Uma explicação que registra a execução ainda pode mentir no rótulo.
+
+A árvore não muda nenhuma decisão. O que ela muda é quem consegue auditar: a regra que antes só aparecia como "resolveu 23 de 42" agora mostra de qual nível veio, por que não foi o nível acima, e a consulta para repetir a conta.
+
 
 ## 11. O que generalizar para o framework
 
@@ -561,6 +619,12 @@ Antes do commit, a regra implementada no código foi comparada item a item com a
 - **Curadoria de conhecimento não mapeado como etapa do framework** (seção 10): decisão posterior à leitura e por bloco, quatro saídas (alias, novo, revisar, descartar), entrada com definições e limites, travas de aplicação fora do prompt, registro só de acréscimos e medição de estabilidade por repetição.
 - **Proveniência na ancoragem:** distinguir o que a leitura ancorou do que foi resolvido depois (alias, forma normalizada), guardando o rótulo original e um desconto.
 - **Medir antes de adotar embedding:** recuperação, falsos amigos, limiar dentro e fora da amostra, agrupamento, tema e custo. Neste caso a memória de sinônimos rendeu mais que o modelo.
+- **Trilha de decisão como subproduto da execução** (seção 10.11): o cliente do grafo grava as consultas dentro de um bloco aberto por quem pede, e cada etapa anota a pergunta, a resposta e os números. A explicação mostrada ao usuário é esse registro, com custo zero quando ninguém pede.
+- **Validar a decisão já tomada antes de aplicá-la** (seção 10.11): quando a escolha é de quem opera (custo contra qualidade), guardar uma amostra intocada para conferir, com limites escritos antes, que a troca não traz surpresa.
+- **Explorar no dado já visto antes de construir, e não parar no primeiro negativo** (seção 10.11): contar casos verdadeiros e falsos de uma ideia nas amostras gastas custa minutos; mas um negativo com uma forma e um critério só não é um negativo da ideia. Antes de descartar: outra forma do sinal, usos mais fracos (recuo, entrada no grupo) e um critério de acerto menos estreito.
+- **Sinal que depende de uma prática: condicionar ao histórico recente do próprio sinal** (seção 10.11). Um sinal que funciona num período e inverte no outro não é ruído; é uma prática que mudou, e a regra pode perguntar "isto tem valido para esta pessoa nos últimos meses?". Aqui a ideia melhorou o resultado medido e ainda assim não passou na revisão: fica como hipótese de desenho, não como resultado.
+- **Medir onde a regra vai rodar** (seção 10.11). Uma regra avaliada em todos os itens e executada só num subconjunto (os que continuam abertos quando o lote passa) pode dever todo o seu ganho aos itens que ela nunca verá. O recorte de execução entra na definição da amostra, antes do teste.
+- **Unidade de análise: itens repetidos da mesma pessoa não são independentes.** Um p pequeno por item pode ser um episódio de uma pessoa só. Reportar também por pessoa e por período.
 - **Régua extrínseca para o vocabulário** (seção 10.6): avaliar um mapeamento rótulo → conceito pelo efeito numa variável que o dado já traz e que não depende de opinião (aqui, quem resolveu), em teste temporal e pareado. Declarar o que a régua não enxerga.
 
 ## 12. Diário
@@ -587,6 +651,12 @@ Antes do commit, a regra implementada no código foi comparada item a item com a
   - Revisão do catálogo distribuída por pessoa: cada pergunta vai para quem concluiu os atendimentos de onde ela saiu.
   - Ciclo de testes com um agente por etapa, protocolo comum, validação separada e revisor independente: nenhuma troca aplicada; a validação derrubou um ganho de p = 0,039, três réguas ficaram perto do trivial e o revisor corrigiu a leitura que o orquestrador fez dos resultados.
   - Segunda e terceira rodadas: um candidato anunciado como melhora foi rebaixado a "plausível, não confirmado" (critério escrito depois de ver parte do dado); com o critério fixado antes e amostras de 720 itens, duas regras sem LLM passaram, e uma entrou no sistema.
+- **2026-12-25**
+  - Quarta rodada: a leitura da tela passa para o modelo barato, validada antes em 80 atendimentos guardados (cinco condições escritas antes; 7% do custo).
+  - Busca tolerante do nome: descartada na primeira exploração e reaberta a pedido de quem usa. A segunda passada achou outro nome no atendimento (quem o abriu) e uma regra que ganhava sem perder (0 × 10 em 3.069 atendimentos antigos); um segundo revisor a barrou (a régua não media onde a regra roda; duas pessoas num episódio só; critério escrito depois de uma olhada). Plausível, não confirmada, desligada.
+  - "Resolve na triagem" implementada com as condições do revisor: quem faz a triagem é declarado pela equipe, a indicação corroborada não é trocada, a linha do tempo atrasada avisa.
+  - Árvore de decisão na tela: cada passo da triagem com a pergunta, a resposta, os números e as consultas ao grafo que rodaram.
+  - Parecer do revisor antes de publicar: dois defeitos na regra nova, cinco textos da árvore que afirmavam o que o código não fez, a indicada fora do próprio grupo, e a correção da conclusão sobre a busca tolerante (havia caso, no segundo nome).
 - **2026-12-23**
   - Efeito da leitura do Haiku nas etapas seguintes. No roteamento final, a diferença fica dentro do ruído, que o próprio Sonnet mostra ao oscilar 6 casos em 256. Em quem resolve, a perda é de cerca de 2 pontos. Falta o grafo construído com o Haiku.
   - Sonnet "sem thinking": o CLI não desliga o raciocínio adaptativo, e a saída ficou igual. O custo é preço por token, não raciocínio.
