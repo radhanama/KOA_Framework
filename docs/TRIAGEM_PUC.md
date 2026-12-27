@@ -634,6 +634,24 @@ Três coisas valem fora deste caso:
 - **O trivial que perde em geral pode ser o melhor recuo.** "Os mais ativos" perde para a cascata onde ela tem evidência (12% a 40% de acerto) e acerta mais da metade onde ela não tem nenhuma.
 - **Esconder um campo mede o valor de coletá-lo.** Antes de pedir um dado novo ao sistema de origem, dá para saber quanto ele vale tirando-o de onde ele já existe.
 
+### 10.13 A ingestão sai da máquina de quem desenvolve (26/12/2026)
+
+A base publicada era uma cópia da base da máquina de desenvolvimento, e ficava parada entre uma cópia e outra: a triagem no ar não aprendia com os atendimentos novos. A ingestão incremental, que já existia como pipeline, passou a rodar dentro do próprio serviço, uma vez por dia.
+
+**O que destravou.** A coleta dependia do login de uma pessoa no sistema de origem. O sistema de origem tem também uma interface de integração, só de leitura, liberada por endereço para os servidores da equipe, que o servidor alcança e a máquina de desenvolvimento não. O cliente de coleta ganhou um modo que usa essa interface, sem credencial pessoal.
+
+**Três diferenças entre as duas interfaces, que só o dado real mostrou:**
+
+- a de integração enxerga a organização inteira, não só a área de quem está logado: a coleta passou a pedir área por área e a gravar só as áreas pedidas (sem área, ela se recusa a rodar);
+- quem concluiu o atendimento vem em outro campo;
+- as mensagens de um atendimento são pedidas por outro identificador. Com o identificador da interface antiga, a resposta era um erro por item, que a coleta tolerava de propósito ("um item que falha não derruba a rodada"). Todos falhavam, e a rodada terminava como bem-sucedida, com a linha do tempo parada.
+
+Os dois últimos apareceram num **ensaio**: a pipeline inteira rodada numa cópia da base, contra um banco de teste, lendo a interface real por um túnel. Os testes unitários, com respostas simuladas, passavam. Quatro minutos de ensaio evitaram publicar uma ingestão que gravaria todo atendimento novo sem responsável e deixaria de coletar a linha do tempo sem avisar.
+
+**O que mudou de dono.** O catálogo vivo (o que a curadoria promove e a taxonomia acrescenta) passou a morar no volume do serviço, junto com o que a equipe registra pela tela; a cópia no repositório virou retrato. A máquina de desenvolvimento deixou de ser onde a base de produção é feita. Isso tem um custo para quem mede: o grafo de produção anda todo dia, e uma conferência item a item contra uma forma medida na semana anterior já não reproduz exatamente.
+
+**Na tela**, uma linha diz até quando a base vai, quando foi a última atualização, quantos atendimentos entraram e quando é a próxima; se a última rodada falhou, diz o motivo. A primeira rodada no servidor levou dois minutos e trouxe 171 atendimentos.
+
 ## 11. O que generalizar para o framework
 
 - **Estado de pipeline e ingestão incremental:** feito (seção 3).
@@ -652,6 +670,9 @@ Três coisas valem fora deste caso:
 - **Sinal que depende de uma prática: condicionar ao histórico recente do próprio sinal** (seção 10.11). Um sinal que funciona num período e inverte no outro não é ruído; é uma prática que mudou, e a regra pode perguntar "isto tem valido para esta pessoa nos últimos meses?". Aqui a ideia melhorou o resultado medido e ainda assim não passou na revisão: fica como hipótese de desenho, não como resultado.
 - **Medir onde a regra vai rodar** (seção 10.11). Uma regra avaliada em todos os itens e executada só num subconjunto (os que continuam abertos quando o lote passa) pode dever todo o seu ganho aos itens que ela nunca verá. O recorte de execução entra na definição da amostra, antes do teste.
 - **Unidade de análise: itens repetidos da mesma pessoa não são independentes.** Um p pequeno por item pode ser um episódio de uma pessoa só. Reportar também por pessoa e por período.
+- **Ensaio da pipeline em cópia, com a fonte real** (seção 10.13): antes de mover uma pipeline de ambiente ou de fonte, rodá-la inteira numa cópia da base contra um banco de teste. Respostas simuladas confirmam o que o autor já supunha sobre a fonte.
+- **Tolerância por item com alarme no total** (seção 10.13): "um item que falha não derruba a rodada" precisa do complemento "todos falharem derruba". Sem ele, a troca de fonte vira falha silenciosa, e o cursor anda.
+- **Fonte que enxerga mais do que o necessário: filtrar na coleta** (seção 10.13), não depois. O que não é da partição pedida não deve chegar ao disco.
 - **Régua extrínseca para o vocabulário** (seção 10.6): avaliar um mapeamento rótulo → conceito pelo efeito numa variável que o dado já traz e que não depende de opinião (aqui, quem resolveu), em teste temporal e pareado. Declarar o que a régua não enxerga.
 
 ## 12. Diário
@@ -686,6 +707,8 @@ Três coisas valem fora deste caso:
   - Parecer do revisor antes de publicar: dois defeitos na regra nova, cinco textos da árvore que afirmavam o que o código não fez, a indicada fora do próprio grupo, e a correção da conclusão sobre a busca tolerante (havia caso, no segundo nome).
   - A árvore de decisão mostrou, por uma pergunta de quem usa, que o pedido sem histórico ia para o cadastro em ordem alfabética (3 certos em 83). Validado em atendimentos novos: quem concluiu os pedidos parecidos e, sem parecido, quem mais concluiu (1 × 17 e 1 × 12); a pessoa que a equipe declara para a triagem passa a receber os temas novos.
   - Mais histórico não melhora esse caso; o dado que falta é a unidade de quem pede, medida escondendo o campo onde ele existe.
+- **2026-12-26**
+  - A ingestão diária passa a rodar dentro do serviço publicado, lendo o sistema de origem por uma interface de integração sem credencial pessoal. Ensaiada antes numa cópia da base: o ensaio pegou dois defeitos que os testes não viam (o campo de quem concluiu e o identificador das mensagens, que falhava em silêncio). Primeira rodada: 171 atendimentos em dois minutos.
 - **2026-12-23**
   - Efeito da leitura do Haiku nas etapas seguintes. No roteamento final, a diferença fica dentro do ruído, que o próprio Sonnet mostra ao oscilar 6 casos em 256. Em quem resolve, a perda é de cerca de 2 pontos. Falta o grafo construído com o Haiku.
   - Sonnet "sem thinking": o CLI não desliga o raciocínio adaptativo, e a saída ficou igual. O custo é preço por token, não raciocínio.
